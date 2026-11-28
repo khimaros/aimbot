@@ -80,7 +80,7 @@ setTimeout(() => {
   const rows = sorted(visible()).map(m => ({
     rank: m._rank, short: m.short, publisher: m.publisher,
     quant: (activeQuant(m) || {}).quant || null,
-    gib: (activeQuant(m) || {}).gib || null,
+    gib: activeQuant(m) ? residentGib(activeQuant(m)) : null,
     bpw: (activeQuant(m) || {}).bpw || null,
     retention: modelRetention(m),
     score: scored(m).value, have: scored(m).have, want: scored(m).want,
@@ -145,7 +145,7 @@ setTimeout(() => {
     return {title: x.t, help: x.help, rows: sorted(visible()).map(m => {
       const q = readQuant(m);
       return {rank: m._rank, short: m.short, quant: q ? q.quant : null,
-              publisher: q ? q.repo.split('/')[0] : null, gib: q ? q.gib : null,
+              publisher: q ? q.repo.split('/')[0] : null, gib: q ? residentGib(q) : null,
               fits: !!activeQuant(m), score: scored(m).value, cover: scored(m).cover,
               engines: [...(q ? rungEngines(m, q, crispasrNamed(m)) : m.engines || [])]};
     })};

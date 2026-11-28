@@ -1,0 +1,3385 @@
+//! roster fit, kv cache, retention curves, composite scoring, filtering,
+//! sorting, and column formatting -- the pure arithmetic shared by the cli
+//! and the wasm dashboard.
+
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+pub const BPW_DISAGREE: f64 = 0.25;
+pub const DRAFT_ACCEPT: f64 = 0.55;
+pub const FALLBACK_ENGINE: &str = "audio.cpp";
+pub const SHRINK_PRIOR: f64 = 50.0;
+pub const SHRINK_LAMBDA: f64 = 0.5;
+pub const COVER_FLOOR: f64 = 0.20;
+pub const MIN_BRIDGES: usize = 8;
+pub const UNKNOWN_TIER: &str = "unknown";
+
+#[derive(Clone, Debug)]
+pub struct ColumnDef {
+    pub k: &'static str,
+    pub t: &'static str,
+    pub num: bool,
+    pub help: &'static str,
+}
+
+#[derive(Clone, Debug)]
+pub struct ModalityDef {
+    pub k: &'static str,
+    pub t: &'static str,
+    pub help: &'static str,
+    pub about: &'static [&'static str],
+}
+
+#[derive(Clone, Debug)]
+pub struct FlagDef {
+    pub k: &'static str,
+    pub t: &'static str,
+    pub help: &'static str,
+}
+
+pub const COLUMNS: &[ColumnDef] = &[
+    ColumnDef {
+        k: "rank",
+        t: "#",
+        num: true,
+        help: "rank under the current weights. it renumbers when you change them",
+    },
+    ColumnDef {
+        k: "short",
+        t: "model",
+        num: false,
+        help: "the registry's name for it, and who publishes it",
+    },
+    ColumnDef {
+        k: "score",
+        t: "quality",
+        num: true,
+        help: "weighted mean of benchmark percentiles (requires at least 20% weight coverage)",
+    },
+    ColumnDef {
+        k: "evidence",
+        t: "evidence",
+        num: true,
+        help: "share of active benchmark weight measured for this model (under 20%, quality is hidden)",
+    },
+    ColumnDef {
+        k: "kind",
+        t: "kind",
+        num: false,
+        help: "what the registry classifies it as: text, speech, image, video, decision or a crispasr pipeline kind",
+    },
+    ColumnDef {
+        k: "params",
+        t: "params",
+        num: true,
+        help: "total parameters, counted from the weights that ship. a * means the vendor advertises a different number; hover for both",
+    },
+    ColumnDef {
+        k: "active",
+        t: "active",
+        num: true,
+        help: "parameters used per token. taken from the name a vendor encodes it in (-A3B), or artificial analysis where it has one. a dense model uses all of them, so it repeats the total",
+    },
+    ColumnDef {
+        k: "experts",
+        t: "experts",
+        num: true,
+        help: "active experts routed per token out of total experts",
+    },
+    ColumnDef {
+        k: "ctx",
+        t: "train ctx",
+        num: true,
+        help: "the window it was actually trained on. where a vendor ships a rope or yarn config the longer number is bought rather than trained, and this is the number before that",
+    },
+    ColumnDef {
+        k: "extctx",
+        t: "ext ctx",
+        num: true,
+        help: "how far rope or yarn scaling takes it, which is what the config reports and what llama.cpp reads out of the gguf. equal to the trained window unless the vendor ships a scaling config",
+    },
+    ColumnDef {
+        k: "fitctx",
+        t: "fits ctx",
+        num: true,
+        help: "longest f16 kv context that fits beside resident weights and reserve, capped at native context",
+    },
+    ColumnDef {
+        k: "quant",
+        t: "quant",
+        num: false,
+        help: "best fitting quant and publisher for the current hardware and runtime range",
+    },
+    ColumnDef {
+        k: "size",
+        t: "gib",
+        num: true,
+        help: "resident weight size in gib before kv cache (-l excludes lazy lookup table, +d includes drafter)",
+    },
+    ColumnDef {
+        k: "kv",
+        t: "kv gib",
+        num: true,
+        help: "f16 kv cache size in gib at the configured context length",
+    },
+    ColumnDef {
+        k: "keeps",
+        t: "keeps",
+        num: true,
+        help: "estimated fraction of full-precision quality retained at the selected quant",
+    },
+    ColumnDef {
+        k: "bpw",
+        t: "bpw",
+        num: true,
+        help: "average bits per weight of the selected quant file",
+    },
+    ColumnDef {
+        k: "tg",
+        t: "tg t/s",
+        num: true,
+        help: "estimated decode speed in tokens/sec from bandwidth, active weights, and speculative yield (second figure at full context)",
+    },
+    ColumnDef {
+        k: "pp",
+        t: "pp t/s",
+        num: true,
+        help: "estimated prefill speed in tokens/sec from compute and active parameters",
+    },
+    ColumnDef {
+        k: "scicode",
+        t: "aa4 scicode",
+        num: true,
+        help: "scicode pass rate on artificial analysis' harness, from the v4 board. intelligence index v5 dropped it, so it carries less weight than frontiercode",
+    },
+    ColumnDef {
+        k: "tbench",
+        t: "aa4 tbench",
+        num: true,
+        help: "terminal-bench 2.1 pass rate: tool use and multi-step terminal work, from the v4 board. it carries less weight than terminal-bench 4.0 on v5",
+    },
+    ColumnDef {
+        k: "gbench",
+        t: "gbench",
+        num: true,
+        help: "gbench agentic coding score. models play generated games, so there is no problem set to train against",
+    },
+    ColumnDef {
+        k: "swe",
+        t: "swe-reb",
+        num: true,
+        help: "swe-rebench resolved rate, on pull requests merged after the model shipped",
+    },
+    ColumnDef {
+        k: "arena",
+        t: "arena",
+        num: true,
+        help: "lmarena rating, style controlled. human preference rather than a grader",
+    },
+    ColumnDef {
+        k: "community",
+        t: "community",
+        num: true,
+        help: "mentions on r/LocalLLaMA, and how many of the opinionated ones were positive",
+    },
+    ColumnDef {
+        k: "langs",
+        t: "best langs",
+        num: false,
+        help: "the languages gbench scored it highest on",
+    },
+    ColumnDef {
+        k: "bestfor",
+        t: "best for",
+        num: false,
+        help: "the uses where it lands in the top third of the models measured on them",
+    },
+    ColumnDef {
+        k: "think",
+        t: "thinking",
+        num: false,
+        help: "the thinking levels its chat template takes, with the default in bold",
+    },
+    ColumnDef {
+        k: "profiles",
+        t: "profiles",
+        num: false,
+        help: "the sampling profiles the registry defines for it",
+    },
+    ColumnDef {
+        k: "spec",
+        t: "draft",
+        num: false,
+        help: "the speculative decoding method it supports, if any",
+    },
+    ColumnDef {
+        k: "license",
+        t: "license",
+        num: false,
+        help: "declared licence and classification tier (permissive, restricted, or unknown)",
+    },
+    ColumnDef {
+        k: "downloads",
+        t: "downloads",
+        num: true,
+        help: "huggingface downloads last month. adoption, not quality",
+    },
+    ColumnDef {
+        k: "repo",
+        t: "repo",
+        num: false,
+        help: "the huggingface repo. every join in this registry is keyed on it",
+    },
+    ColumnDef {
+        k: "updated",
+        t: "updated",
+        num: false,
+        help: "the newest day the captures hold for this model: the last change to its weights or to a gguf repo carried here, or the day its assessment was written. not when the page was built",
+    },
+];
+
+pub const MODALITIES: &[ModalityDef] = &[
+    ModalityDef {
+        k: "text",
+        t: "language models",
+        help: "chat and completion language models",
+        about: &["text"],
+    },
+    ModalityDef {
+        k: "any2t",
+        t: "any to text",
+        help: "everything that emits text, which is the language models plus the transcribers -- a wider roster than that one and a different one",
+        about: &["text", "transcribes"],
+    },
+    ModalityDef {
+        k: "t2t",
+        t: "text to text",
+        help: "text in, text out, and nothing else in",
+        about: &["text"],
+    },
+    ModalityDef {
+        k: "v2t",
+        t: "vision to text",
+        help: "takes images in, according to its own config",
+        about: &["text"],
+    },
+    ModalityDef {
+        k: "a2t",
+        t: "audio to text",
+        help: "transcription: audio in, text out, whether that is all it does or one of several things",
+        about: &["transcribes"],
+    },
+    ModalityDef {
+        k: "t2a",
+        t: "text to audio",
+        help: "speech synthesis",
+        about: &["synthesizes"],
+    },
+    ModalityDef {
+        k: "t2i",
+        t: "text to image",
+        help: "image generation",
+        about: &["draws"],
+    },
+    ModalityDef {
+        k: "t2v",
+        t: "text to video",
+        help: "video generation, on the same stable-diffusion.cpp binary as the image models. no board this repo collects rates them, so they carry no score",
+        about: &["animates"],
+    },
+    ModalityDef {
+        k: "t2e",
+        t: "text to embeddings",
+        help: "embedding models",
+        about: &[],
+    },
+    ModalityDef {
+        k: "decision",
+        t: "decisions",
+        help: "typed decisions in one forward pass: a probability per option and nothing generated. jevbench and artificial analysis' decision index rate them, and both score whether a model knows when it is wrong",
+        about: &["decides"],
+    },
+    ModalityDef {
+        k: "diar",
+        t: "diarization",
+        help: "weights --diarize loads, beside an ASR model or in place of a whole method. they transcribe nothing and are scored by nobody",
+        about: &[],
+    },
+    ModalityDef {
+        k: "post",
+        t: "transcript post",
+        help: "punctuation and language id, applied to a transcript after it exists. crispasr runs them by flag rather than by --backend, and no board scores them",
+        about: &[],
+    },
+    ModalityDef {
+        k: "mt",
+        t: "translation",
+        help: "text in, text in another language out. crispasr loads them to translate a transcript, and they are scored by nobody here",
+        about: &[],
+    },
+    ModalityDef {
+        k: "sound",
+        t: "music & effects",
+        help: "music and sound-effect generation. audio.cpp runs them by --family, and no board this repo collects scores them",
+        about: &[],
+    },
+    ModalityDef {
+        k: "audio",
+        t: "audio to audio",
+        help: "audio in, other audio out: source separation, enhancement and super-resolution, voice conversion, codecs. audio.cpp runs them, and nothing here scores them",
+        about: &[],
+    },
+    ModalityDef {
+        k: "detect",
+        t: "audio analysis",
+        help: "audio in, a label out: voice activity, wake words, end of turn, sound tags, forced alignment and transcription to notes. audio.cpp runs them, and nothing here scores them",
+        about: &[],
+    },
+];
+
+pub const FLAGS: &[FlagDef] = &[
+    FlagDef {
+        k: "draft",
+        t: "speculative",
+        help: "the registry records a speculative decoding method for it",
+    },
+    FlagDef {
+        k: "think",
+        t: "thinking knob",
+        help: "its chat template reads a thinking control",
+    },
+    FlagDef {
+        k: "fits",
+        t: "fits vram",
+        help: "hide models with no quant that fits available memory",
+    },
+];
+
+pub const MOD_RENAMED: &[(&str, &str)] = &[("decide", "decision")];
+
+#[derive(Clone, Debug)]
+pub struct Rung {
+    pub repo: String,
+    pub quant: String,
+    pub file: String,
+    pub gib: Option<f64>,
+    pub lookup_gib: Option<f64>,
+    pub bpw: Option<f64>,
+    pub real_bpw: Option<f64>,
+    pub core_bpw: Option<f64>,
+    pub speculative: Option<bool>,
+    pub crispasr_backend: Option<String>,
+    pub engines_only: Option<Vec<String>>,
+    pub engines_not: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct AttnGeom {
+    pub full_layers: f64,
+    pub other_layers: f64,
+    pub kv_heads: f64,
+    pub head_dim: f64,
+    pub latent: f64,
+    pub window: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct FacetEntry {
+    pub value: f64,
+    pub pct: Option<f64>,
+    pub cohort_from: Option<String>,
+    pub mentions: Option<i64>,
+    pub approval: Option<i64>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Model {
+    pub idx: usize,
+    pub repo: String,
+    pub short: String,
+    pub publisher: String,
+    pub kind: String,
+    pub native_low_bpw: bool,
+    pub has_decides: bool,
+    pub updated: Option<String>,
+    pub params_total_b: Option<f64>,
+    pub params_active_b: Option<f64>,
+    pub advertised_total_b: Option<f64>,
+    pub advertised_active_b: Option<f64>,
+    pub experts: Option<i64>,
+    pub experts_active: Option<i64>,
+    pub context_native: Option<f64>,
+    pub context_trained: Option<f64>,
+    pub attn: Option<AttnGeom>,
+    pub mod_in: Vec<String>,
+    pub mod_out: Vec<String>,
+    pub engines: Vec<String>,
+    pub model_crispasr_backend: bool,
+    pub gufo_rungs: Vec<(String, String)>,
+    pub repo_order: Vec<String>,
+    pub choices: Vec<Rung>,
+    pub spec_type: String,
+    pub spec_n_max: Option<usize>,
+    pub draft_gib: f64,
+    pub fit_curve: Option<Vec<(f64, f64)>>,
+    pub n_eff: Option<f64>,
+    pub facets: BTreeMap<String, FacetEntry>,
+    pub languages: Vec<String>,
+    pub best_for: Vec<String>,
+    pub think_knob: bool,
+    pub think_kind: String,
+    pub think_accepts: Vec<String>,
+    pub think_has_default: bool,
+    pub profiles: Vec<String>,
+    pub license_id: Option<String>,
+    pub license_tier: String,
+    pub downloads: Option<i64>,
+    pub haystack: String,
+}
+
+#[derive(Clone, Debug)]
+struct MeasuredCurve {
+    quant_repo: String,
+    discounts: bool,
+    superseded: HashSet<String>,
+    points: Vec<(f64, f64)>,
+}
+
+#[derive(Clone, Debug)]
+struct RetParams {
+    b0: f64,
+    c: f64,
+    alpha: f64,
+    p: f64,
+}
+
+#[derive(Clone, Debug)]
+struct PresetDef {
+    k: String,
+    t: String,
+    base: bool,
+    drop_prefixes: Vec<String>,
+    weights: BTreeMap<String, f64>,
+}
+
+#[derive(Clone, Debug)]
+struct LicenseTier {
+    k: String,
+    t: String,
+    help: String,
+}
+
+#[derive(Clone, Debug)]
+struct RuntimeDef {
+    k: String,
+    gguf: bool,
+}
+
+#[derive(Clone, Debug)]
+struct Bridge {
+    old: Vec<f64>,
+    now: Vec<f64>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScoreResult {
+    pub value: Option<f64>,
+    pub have: usize,
+    pub want: usize,
+    pub cover: f64,
+    pub provisional: bool,
+    pub board: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct TgEstimate {
+    pub empty: f64,
+    pub full: f64,
+    pub draft: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct RankedRow {
+    pub model_idx: usize,
+    pub expanded_quant: Option<Rung>,
+    pub rank: usize,
+    pub score: ScoreResult,
+}
+
+#[derive(Clone, Debug)]
+pub struct FilterCount {
+    pub k: String,
+    pub t: String,
+    pub dropped: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct QuerySettings {
+    pub ram: Option<f64>,
+    pub reserve: Option<f64>,
+    pub ctx: Option<f64>,
+    pub cap: Option<String>,
+    pub floor: Option<String>,
+    pub bandwidth: Option<f64>,
+    pub flops: Option<f64>,
+    pub raw: Option<bool>,
+    pub lazy: Option<bool>,
+    pub ladder: Option<bool>,
+    pub all: bool,
+    pub modalities: Vec<String>,
+    pub flags: Vec<String>,
+    pub engines: Vec<String>,
+    pub licenses: Vec<String>,
+    pub publishers: Vec<String>,
+    pub min_params: Option<f64>,
+    pub max_params: Option<f64>,
+    pub grep: Option<String>,
+    pub weights: Option<String>,
+    pub sort: Option<String>,
+    pub asc: Option<bool>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Roster {
+    pub models: Vec<Model>,
+    base_weights: BTreeMap<String, f64>,
+    pub weights: BTreeMap<String, f64>,
+    caps: Vec<(String, f64)>,
+    floors: Vec<(String, f64)>,
+    presets: Vec<PresetDef>,
+    runtimes: Vec<RuntimeDef>,
+    licenses: Vec<LicenseTier>,
+    successors: Vec<(String, String)>,
+    board_needs: HashMap<String, String>,
+    scaled_set: HashSet<String>,
+    code_set: HashSet<String>,
+    sensitivity: HashMap<String, f64>,
+    scale_map: HashMap<String, String>,
+    ret_params: Option<RetParams>,
+    fitted_points: Vec<(f64, f64)>,
+    median_points: Option<Vec<(f64, f64)>>,
+    measured: HashMap<String, Vec<MeasuredCurve>>,
+    kind_facets: HashMap<String, HashSet<String>>,
+
+    // hardware + speed config
+    pub budget: Option<f64>,
+    pub reserve: f64,
+    pub min_ctx: f64,
+    pub cap: String,
+    pub floor: String,
+    pub bandwidth: f64,
+    pub flops: f64,
+    bw_efficiency: f64,
+    flops_efficiency: f64,
+    kv_bytes: f64,
+    pub effective: bool,
+    pub lazy: bool,
+    pub all_quants: bool,
+
+    // filters + view state (insertion-ordered vecs match js Set order)
+    pub q: String,
+    pub pubs: Vec<String>,
+    pub mods: Vec<String>,
+    pub flags: Vec<String>,
+    pub engines: Vec<String>,
+    pub filter_licenses: Vec<String>,
+    pub min_params: Option<f64>,
+    pub max_params: Option<f64>,
+    pub sort_k: String,
+    pub sort_dir: i32,
+    pub order: Vec<String>,
+    pub hidden: HashSet<String>,
+
+    // caches invalidated on state mutation
+    ret_cache: Vec<Option<f64>>,
+    pct_cache: HashMap<String, Vec<f64>>,
+    pct_cache_ready: bool,
+    bridge_cache: HashMap<String, Option<Bridge>>,
+    score_cache: Vec<Option<ScoreResult>>,
+}
+
+/// js-compatible `Math.round`: half toward +infinity.
+pub fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+/// js-compatible `toFixed(d)` formatting (exact binary float, half away from zero).
+pub fn fmt_num(v: f64, d: usize) -> String {
+    if !v.is_finite() {
+        return format!("{}", v);
+    }
+    let neg = v < 0.0;
+    let expanded = format!("{:.*}", d + 20, v.abs());
+    let dot = expanded.find('.').unwrap_or(expanded.len());
+    let mut digits: Vec<u8> = expanded[..dot]
+        .bytes()
+        .chain(expanded[dot + 1..dot + 1 + d].bytes())
+        .collect();
+    let round_up = expanded.as_bytes()[dot + 1 + d] >= b'5';
+    if round_up {
+        let mut carry = true;
+        for b in digits.iter_mut().rev() {
+            if carry {
+                if *b == b'9' {
+                    *b = b'0';
+                } else {
+                    *b += 1;
+                    carry = false;
+                }
+            }
+        }
+        if carry {
+            digits.insert(0, b'1');
+        }
+    }
+    let all_zero = digits.iter().all(|&b| b == b'0');
+    let int_len = digits.len() - d;
+    let mut out = String::with_capacity(digits.len() + 2);
+    if neg && !all_zero {
+        out.push('-');
+    }
+    for &b in &digits[..int_len] {
+        out.push(b as char);
+    }
+    if d > 0 {
+        out.push('.');
+        for &b in &digits[int_len..] {
+            out.push(b as char);
+        }
+    }
+    out
+}
+
+fn fmt_round1(v: f64) -> String {
+    let r = js_round(v * 10.0) / 10.0;
+    if (r - r.trunc()).abs() < 1e-9 {
+        format!("{}", r as i64)
+    } else {
+        format!("{:.1}", r)
+    }
+}
+
+fn fmt_ctx(v: Option<f64>) -> String {
+    match v {
+        None | Some(0.0) => String::new(),
+        Some(n) if n >= 1000.0 => format!("{}k", js_round(n / 1024.0) as i64),
+        Some(n) => format!("{}", n as i64),
+    }
+}
+
+fn fmt_pct(v: f64) -> String {
+    format!("{}%", js_round(v * 100.0) as i64)
+}
+
+fn fmt_tps(v: f64) -> String {
+    if v >= 100.0 {
+        format!("{}", js_round(v) as i64)
+    } else {
+        fmt_num(v, 1)
+    }
+}
+
+fn fmt_comma(n: i64) -> String {
+    let neg = n < 0;
+    let s = n.unsigned_abs().to_string();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    if neg { format!("-{}", out) } else { out }
+}
+
+fn prose_text(v: Option<&Value>) -> String {
+    let Some(v) = v else {
+        return String::new();
+    };
+    if v.is_null() {
+        return String::new();
+    }
+    let items: Vec<&Value> = match v {
+        Value::Array(a) => a.iter().collect(),
+        other => vec![other],
+    };
+    let mut out = String::new();
+    for p in items {
+        if let Some(s) = p.as_str() {
+            out.push_str(s);
+        } else if let Some(s) = p.get("shown").and_then(Value::as_str) {
+            out.push_str(s);
+        }
+    }
+    out
+}
+
+fn str_list(v: Option<&Value>) -> Vec<String> {
+    v.and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(String::from)
+        .collect()
+}
+
+fn dedup_vec(items: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut out = Vec::new();
+    for s in items {
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    out
+}
+
+fn points_list(v: Option<&Value>) -> Vec<(f64, f64)> {
+    v.and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let a = p.as_array()?;
+            Some((a.first()?.as_f64()?, a.get(1)?.as_f64()?))
+        })
+        .collect()
+}
+
+fn monotone(pts: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    struct Block {
+        xs: Vec<f64>,
+        sum: f64,
+        n: usize,
+    }
+    let mut blocks: Vec<Block> = Vec::new();
+    for &(x, y) in pts {
+        blocks.push(Block {
+            xs: vec![x],
+            sum: y,
+            n: 1,
+        });
+        while blocks.len() > 1 {
+            let len = blocks.len();
+            let prev_avg = blocks[len - 2].sum / blocks[len - 2].n as f64;
+            let last_avg = blocks[len - 1].sum / blocks[len - 1].n as f64;
+            if prev_avg > last_avg {
+                let b = blocks.pop().unwrap();
+                let a = blocks.last_mut().unwrap();
+                a.xs.extend(b.xs);
+                a.sum += b.sum;
+                a.n += b.n;
+            } else {
+                break;
+            }
+        }
+    }
+    blocks
+        .into_iter()
+        .flat_map(|b| {
+            let avg = b.sum / b.n as f64;
+            b.xs.into_iter().map(move |x| (x, avg))
+        })
+        .collect()
+}
+
+fn interpolate(c: &[(f64, f64)], bpw: f64) -> f64 {
+    if c.is_empty() {
+        return 1.0;
+    }
+    if bpw <= c[0].0 {
+        return c[0].1;
+    }
+    for w in c.windows(2) {
+        let (x0, y0) = w[0];
+        let (x1, y1) = w[1];
+        if bpw >= x0 && bpw <= x1 {
+            return y0 + (y1 - y0) * (bpw - x0) / (x1 - x0);
+        }
+    }
+    1.0
+}
+
+fn spread_ties(xs: &[f64]) -> Vec<f64> {
+    let mut out = xs.to_vec();
+    let mut i = 0;
+    while i < xs.len() {
+        let mut j = i;
+        while j + 1 < xs.len() && xs[j + 1] == xs[i] {
+            j += 1;
+        }
+        if j > i {
+            let v = xs[i];
+            let prev = if i > 0 { xs[i - 1] } else { 0.0 };
+            let next_up = if j + 1 < xs.len() { xs[j + 1] } else { 100.0 };
+            let half = (v - prev).min(next_up - v);
+            for (k, slot) in out.iter_mut().enumerate().take(j + 1).skip(i) {
+                *slot = (v - half) + 2.0 * half * (k - i) as f64 / (j - i) as f64;
+            }
+        }
+        i = j + 1;
+    }
+    out
+}
+
+/// case-insensitive collation approximating js `en-US` `localeCompare`.
+fn locale_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let mut ai = a.chars();
+    let mut bi = b.chars();
+    let mut tie = std::cmp::Ordering::Equal;
+    loop {
+        match (ai.next(), bi.next()) {
+            (None, None) => return tie,
+            (None, Some(_)) => return std::cmp::Ordering::Less,
+            (Some(_), None) => return std::cmp::Ordering::Greater,
+            (Some(ac), Some(bc)) => {
+                let al = ac.to_ascii_lowercase();
+                let bl = bc.to_ascii_lowercase();
+                if al != bl {
+                    return al.cmp(&bl);
+                }
+                if tie == std::cmp::Ordering::Equal && ac != bc {
+                    // in en-US locale, lowercase sorts before uppercase
+                    tie = if ac.is_ascii_lowercase() && bc.is_ascii_uppercase() {
+                        std::cmp::Ordering::Less
+                    } else if ac.is_ascii_uppercase() && bc.is_ascii_lowercase() {
+                        std::cmp::Ordering::Greater
+                    } else {
+                        ac.cmp(&bc)
+                    };
+                }
+            }
+        }
+    }
+}
+
+fn tag_bits(tag: &str) -> Option<f64> {
+    let up = tag.to_ascii_uppercase();
+    let s = up
+        .strip_prefix("UD-")
+        .or_else(|| up.strip_prefix("AD-"))
+        .unwrap_or(&up);
+    let rest = if let Some(r) = s.strip_prefix("BF").or_else(|| s.strip_prefix('F')) {
+        r
+    } else {
+        s.strip_prefix("IQ").or_else(|| s.strip_prefix('Q'))?
+    };
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        None
+    } else {
+        digits.parse::<f64>().ok()
+    }
+}
+
+pub fn rung_bpw(c: &Rung) -> Option<f64> {
+    match (c.real_bpw, c.bpw) {
+        (Some(rb), Some(b)) if rb != 0.0 && b != 0.0 && (rb - b).abs() / b > BPW_DISAGREE => {
+            Some(rb)
+        }
+        (_, b) => b,
+    }
+}
+
+fn parse_model(idx: usize, v: &Value) -> Model {
+    let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let facts = v.get("facts").unwrap_or(&Value::Null);
+    let params = v.get("params").unwrap_or(&Value::Null);
+    let card = v.get("card").unwrap_or(&Value::Null);
+    let hub = card.get("hub").unwrap_or(&Value::Null);
+    let derived = v.get("derived").unwrap_or(&Value::Null);
+    let spec = v.get("speculative").unwrap_or(&Value::Null);
+    let think = v.get("thinking").unwrap_or(&Value::Null);
+    let lic = v.get("license").unwrap_or(&Value::Null);
+    let mods = v.get("modalities").unwrap_or(&Value::Null);
+
+    let attn = facts
+        .get("attn")
+        .and_then(Value::as_object)
+        .map(|a| AttnGeom {
+            full_layers: a.get("full_layers").and_then(Value::as_f64).unwrap_or(0.0),
+            other_layers: a.get("other_layers").and_then(Value::as_f64).unwrap_or(0.0),
+            kv_heads: a.get("kv_heads").and_then(Value::as_f64).unwrap_or(0.0),
+            head_dim: a.get("head_dim").and_then(Value::as_f64).unwrap_or(0.0),
+            latent: a.get("latent").and_then(Value::as_f64).unwrap_or(0.0),
+            window: a.get("window").and_then(Value::as_f64).unwrap_or(0.0),
+        });
+
+    let mut repo_order = Vec::new();
+    let mut choices = Vec::new();
+    let mut seen_keys = HashSet::new();
+    for r in v
+        .get("repos")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let rrepo = r
+            .get("repo")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        repo_order.push(rrepo.clone());
+        let r_spec = r.get("speculative").and_then(Value::as_bool);
+        let r_crisp = r
+            .get("crispasr")
+            .and_then(|c| c.get("backend"))
+            .and_then(Value::as_str)
+            .map(String::from);
+        let r_only = r.get("engines_only").and_then(Value::as_array).map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect::<Vec<_>>()
+        });
+        let r_not = str_list(r.get("engines_not"));
+        for a in r
+            .get("available")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let quant = a
+                .get("quant")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let key = format!("{}:{}", rrepo, quant);
+            if !seen_keys.insert(key) {
+                continue;
+            }
+            let file = a
+                .get("file")
+                .and_then(Value::as_str)
+                .filter(|x| !x.is_empty())
+                .map(String::from)
+                .unwrap_or_else(|| quant.clone());
+            let a_only = a.get("engines_only").and_then(Value::as_array).map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .map(String::from)
+                    .collect::<Vec<_>>()
+            });
+            let mut engines_not = r_not.clone();
+            engines_not.extend(str_list(a.get("engines_not")));
+            choices.push(Rung {
+                repo: rrepo.clone(),
+                quant,
+                file,
+                gib: a.get("gib").and_then(Value::as_f64),
+                lookup_gib: a.get("lookup_gib").and_then(Value::as_f64),
+                bpw: a.get("bpw").and_then(Value::as_f64),
+                real_bpw: a.get("real_bpw").and_then(Value::as_f64),
+                core_bpw: a.get("core_bpw").and_then(Value::as_f64),
+                speculative: r_spec,
+                crispasr_backend: r_crisp.clone(),
+                engines_only: a_only.or_else(|| r_only.clone()),
+                engines_not,
+            });
+        }
+    }
+
+    let gufo_rungs = v
+        .get("gufo")
+        .and_then(|g| g.get("rungs"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            Some((
+                r.get("repo")?.as_str()?.to_string(),
+                r.get("quant")?.as_str()?.to_string(),
+            ))
+        })
+        .collect();
+
+    let mut facets = BTreeMap::new();
+    for (k, fv) in v
+        .get("facets")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let Some(val) = fv.get("value").and_then(Value::as_f64) else {
+            continue;
+        };
+        facets.insert(
+            k.clone(),
+            FacetEntry {
+                value: val,
+                pct: fv.get("pct").and_then(Value::as_f64),
+                cohort_from: fv
+                    .get("cohort_from")
+                    .and_then(Value::as_str)
+                    .map(String::from),
+                mentions: fv.get("mentions").and_then(Value::as_i64),
+                approval: fv.get("approval").and_then(Value::as_i64),
+            },
+        );
+    }
+
+    let languages = v
+        .get("languages")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|l| l.get("lang").and_then(Value::as_str).map(String::from))
+        .collect();
+    let best_for = str_list(derived.get("best_for"));
+    let profiles: Vec<String> = v
+        .get("sampling")
+        .and_then(Value::as_object)
+        .map(|o| o.keys().cloned().collect())
+        .unwrap_or_default();
+    let tasks_str = v
+        .get("tasks")
+        .and_then(Value::as_object)
+        .map(|o| o.keys().cloned().collect::<Vec<_>>().join(" "))
+        .unwrap_or_default();
+    let hay_parts = [
+        s("repo"),
+        s("short"),
+        s("match"),
+        facts
+            .get("arch")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        facts
+            .get("model_type")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        prose_text(v.get("notes")),
+        card.get("summary")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        best_for.join(" "),
+        str_list(hub.get("tags")).join(" "),
+        tasks_str,
+        repo_order.join(" "),
+    ];
+    let haystack = hay_parts.join(" ").to_lowercase();
+
+    let think_has_default = think.get("default").is_some_and(|x| !x.is_null())
+        || think.get("gate_default").is_some_and(|x| !x.is_null());
+
+    Model {
+        idx,
+        repo: s("repo"),
+        short: s("short"),
+        publisher: s("publisher"),
+        kind: s("kind"),
+        native_low_bpw: v
+            .get("native_low_bpw")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        has_decides: v
+            .get("decides")
+            .is_some_and(|x| !x.is_null() && x != &json!(false)),
+        updated: v.get("updated").and_then(Value::as_str).map(String::from),
+        params_total_b: facts.get("params_total_b").and_then(Value::as_f64),
+        params_active_b: facts.get("params_active_b").and_then(Value::as_f64),
+        advertised_total_b: params.get("advertised_total_b").and_then(Value::as_f64),
+        advertised_active_b: params.get("advertised_active_b").and_then(Value::as_f64),
+        experts: facts.get("experts").and_then(Value::as_i64),
+        experts_active: facts.get("experts_active").and_then(Value::as_i64),
+        context_native: facts.get("context_native").and_then(Value::as_f64),
+        context_trained: facts.get("context_trained").and_then(Value::as_f64),
+        attn,
+        mod_in: str_list(mods.get("input")),
+        mod_out: str_list(mods.get("output")),
+        engines: str_list(v.get("engines")),
+        model_crispasr_backend: v
+            .get("crispasr")
+            .and_then(|c| c.get("backend"))
+            .and_then(Value::as_str)
+            .is_some_and(|b| !b.is_empty()),
+        gufo_rungs,
+        repo_order,
+        choices,
+        spec_type: spec
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        spec_n_max: spec
+            .get("n_max")
+            .and_then(Value::as_u64)
+            .map(|n| n as usize),
+        draft_gib: spec
+            .get("draft")
+            .and_then(|d| d.get("gib"))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0),
+        fit_curve: v.get("fit_curve").map(|x| points_list(Some(x))),
+        n_eff: v.get("n_eff").and_then(Value::as_f64),
+        facets,
+        languages,
+        best_for,
+        think_knob: think.get("knob").is_some_and(|x| match x {
+            Value::Bool(b) => *b,
+            Value::String(s) => !s.is_empty(),
+            Value::Null => false,
+            _ => true,
+        }),
+        think_kind: think
+            .get("kind")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        think_accepts: str_list(think.get("accepts")),
+        think_has_default,
+        profiles,
+        license_id: lic.get("id").and_then(Value::as_str).map(String::from),
+        license_tier: lic
+            .get("tier")
+            .and_then(Value::as_str)
+            .unwrap_or(UNKNOWN_TIER)
+            .to_string(),
+        downloads: hub.get("downloads").and_then(Value::as_i64),
+        haystack,
+    }
+}
+
+impl Roster {
+    pub fn from_value(payload: &Value) -> Result<Self, String> {
+        let cfg = payload.get("config").ok_or("payload missing config")?;
+        let ret = payload
+            .get("retention")
+            .ok_or("payload missing retention")?;
+        let models: Vec<Model> = payload
+            .get("models")
+            .and_then(Value::as_array)
+            .ok_or("payload missing models")?
+            .iter()
+            .enumerate()
+            .map(|(i, m)| parse_model(i, m))
+            .collect();
+
+        let base_weights: BTreeMap<String, f64> = payload
+            .get("weights")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((k.clone(), v.as_f64()?)))
+            .collect();
+
+        let caps = cfg
+            .get("caps")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|c| {
+                let k = c.get("k")?.as_str()?.to_string();
+                let bpw = c
+                    .get("bpw")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(f64::INFINITY);
+                Some((k, bpw))
+            })
+            .collect();
+        let floors = cfg
+            .get("floors")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|c| {
+                Some((
+                    c.get("k")?.as_str()?.to_string(),
+                    c.get("bpw").and_then(Value::as_f64).unwrap_or(0.0),
+                ))
+            })
+            .collect();
+        let presets = cfg
+            .get("presets")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|p| {
+                let k = p.get("k")?.as_str()?.to_string();
+                let t = p
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let base = p.get("base").and_then(Value::as_bool).unwrap_or(false)
+                    || p.get("base").is_some_and(|v| v.is_string());
+                let drop_prefixes = str_list(p.get("drop_prefixes"));
+                let weights = p
+                    .get("weights")
+                    .and_then(Value::as_object)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|(wk, wv)| Some((wk.clone(), wv.as_f64()?)))
+                    .collect();
+                Some(PresetDef {
+                    k,
+                    t,
+                    base,
+                    drop_prefixes,
+                    weights,
+                })
+            })
+            .collect();
+        let runtimes = cfg
+            .get("runtimes")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|r| {
+                Some(RuntimeDef {
+                    k: r.get("k")?.as_str()?.to_string(),
+                    gguf: r.get("gguf").and_then(Value::as_bool).unwrap_or(true),
+                })
+            })
+            .collect();
+        let licenses = payload
+            .get("licenses")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|l| {
+                let k = l.get("k")?.as_str()?.to_string();
+                let t = l
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&k)
+                    .to_string();
+                let help = l
+                    .get("help")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                Some(LicenseTier { k, t, help })
+            })
+            .collect();
+        let successors = cfg
+            .get("successors")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|p| {
+                let a = p.as_array()?;
+                Some((
+                    a.first()?.as_str()?.to_string(),
+                    a.get(1)?.as_str()?.to_string(),
+                ))
+            })
+            .collect();
+        let board_needs = payload
+            .get("board_needs")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+            .collect();
+
+        let scaled_set: HashSet<String> = str_list(ret.get("scaled")).into_iter().collect();
+        let code_set: HashSet<String> = if ret.get("code").is_some_and(|v| !v.is_null()) {
+            str_list(ret.get("code")).into_iter().collect()
+        } else {
+            scaled_set.clone()
+        };
+        let sensitivity = ret
+            .get("sensitivity")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((k.clone(), v.as_f64()?)))
+            .collect();
+        let scale_map = ret
+            .get("scale")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+            .collect();
+        let ret_params = ret.get("params").and_then(Value::as_object).and_then(|p| {
+            Some(RetParams {
+                b0: p.get("b0")?.as_f64()?,
+                c: p.get("c")?.as_f64()?,
+                alpha: p.get("alpha")?.as_f64()?,
+                p: p.get("p")?.as_f64()?,
+            })
+        });
+        let fitted_points = points_list(ret.get("fitted").and_then(|f| f.get("points")));
+        let median_points = ret
+            .get("median")
+            .and_then(|m| m.get("points"))
+            .map(|p| points_list(Some(p)))
+            .filter(|v| !v.is_empty());
+
+        let mut measured: HashMap<String, Vec<MeasuredCurve>> = HashMap::new();
+        for (repo, list) in ret
+            .get("measured")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            let curves = list
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|c| MeasuredCurve {
+                    quant_repo: c
+                        .get("quant_repo")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    discounts: c.get("discounts").and_then(Value::as_bool).unwrap_or(false),
+                    superseded: str_list(c.get("ref").and_then(|r| r.get("superseded")))
+                        .into_iter()
+                        .collect(),
+                    points: monotone(&points_list(c.get("points"))),
+                })
+                .collect();
+            measured.insert(repo.clone(), curves);
+        }
+
+        let mut kind_facets: HashMap<String, HashSet<String>> = HashMap::new();
+        for m in &models {
+            let entry = kind_facets.entry(m.kind.clone()).or_default();
+            for k in m.facets.keys() {
+                entry.insert(k.clone());
+            }
+        }
+
+        let hw = cfg.get("hardware").unwrap_or(&Value::Null);
+        let speed = cfg.get("speed").unwrap_or(&Value::Null);
+        let cols_cfg = cfg.get("columns").unwrap_or(&Value::Null);
+        let filt_cfg = cfg.get("filters").unwrap_or(&Value::Null);
+
+        let mut order = str_list(cols_cfg.get("order"));
+        for c in COLUMNS {
+            if !order.iter().any(|k| k == c.k) {
+                order.push(c.k.to_string());
+            }
+        }
+        let hidden: HashSet<String> = str_list(cols_cfg.get("hidden")).into_iter().collect();
+        let n_models = models.len();
+
+        Ok(Self {
+            models,
+            weights: base_weights.clone(),
+            base_weights,
+            caps,
+            floors,
+            presets,
+            runtimes,
+            licenses,
+            successors,
+            board_needs,
+            scaled_set,
+            code_set,
+            sensitivity,
+            scale_map,
+            ret_params,
+            fitted_points,
+            median_points,
+            measured,
+            kind_facets,
+            budget: hw.get("budget").and_then(Value::as_f64),
+            reserve: hw.get("reserve").and_then(Value::as_f64).unwrap_or(0.0),
+            min_ctx: hw.get("minCtx").and_then(Value::as_f64).unwrap_or(0.0),
+            cap: hw
+                .get("cap")
+                .and_then(Value::as_str)
+                .unwrap_or("q8")
+                .to_string(),
+            floor: hw
+                .get("floor")
+                .and_then(Value::as_str)
+                .unwrap_or("none")
+                .to_string(),
+            bandwidth: hw.get("bandwidth").and_then(Value::as_f64).unwrap_or(0.0),
+            flops: hw.get("flops").and_then(Value::as_f64).unwrap_or(0.0),
+            bw_efficiency: speed
+                .get("bandwidth_efficiency")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0),
+            flops_efficiency: speed
+                .get("flops_efficiency")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0),
+            kv_bytes: speed.get("kv_bytes").and_then(Value::as_f64).unwrap_or(2.0),
+            effective: true,
+            lazy: true,
+            all_quants: false,
+            q: String::new(),
+            pubs: Vec::new(),
+            mods: dedup_vec(str_list(filt_cfg.get("modalities"))),
+            flags: dedup_vec(str_list(filt_cfg.get("flags"))),
+            engines: dedup_vec(str_list(filt_cfg.get("engines"))),
+            filter_licenses: dedup_vec(str_list(filt_cfg.get("licenses"))),
+            min_params: None,
+            max_params: None,
+            sort_k: "score".to_string(),
+            sort_dir: -1,
+            order,
+            hidden,
+            ret_cache: vec![None; n_models],
+            pct_cache: HashMap::new(),
+            pct_cache_ready: false,
+            bridge_cache: HashMap::new(),
+            score_cache: vec![None; n_models],
+        })
+    }
+
+    pub fn clear_caches(&mut self) {
+        self.ret_cache.fill(None);
+        self.pct_cache.clear();
+        self.pct_cache_ready = false;
+        self.bridge_cache.clear();
+        self.score_cache.fill(None);
+    }
+
+    pub fn apply_settings(&mut self, o: &QuerySettings) {
+        if let Some(ram) = o.ram {
+            self.budget = if ram > 0.0 { Some(ram) } else { None };
+        }
+        if let Some(r) = o.reserve {
+            self.reserve = r;
+        }
+        if let Some(c) = o.ctx {
+            self.min_ctx = c;
+        }
+        if let Some(cap) = &o.cap
+            && !cap.is_empty()
+        {
+            self.cap = cap.clone();
+        }
+        if let Some(floor) = &o.floor
+            && !floor.is_empty()
+        {
+            self.floor = floor.clone();
+        }
+        if let Some(bw) = o.bandwidth {
+            self.bandwidth = bw;
+        }
+        if let Some(fl) = o.flops {
+            self.flops = fl;
+        }
+        if let Some(raw) = o.raw {
+            self.effective = !raw;
+        }
+        if let Some(lazy) = o.lazy {
+            self.lazy = lazy;
+        }
+        if let Some(ladder) = o.ladder {
+            self.all_quants = ladder;
+        }
+        if o.all {
+            self.mods.clear();
+            self.flags.clear();
+            self.engines.clear();
+            self.filter_licenses.clear();
+        }
+        if !o.modalities.is_empty() {
+            self.mods = dedup_vec(o.modalities.iter().map(|m| {
+                MOD_RENAMED
+                    .iter()
+                    .find(|(old, _)| *old == m.as_str())
+                    .map(|(_, new)| (*new).to_string())
+                    .unwrap_or_else(|| m.clone())
+            }));
+        }
+        if !o.flags.is_empty() {
+            self.flags = dedup_vec(o.flags.iter().cloned());
+        }
+        if !o.engines.is_empty() {
+            self.engines = dedup_vec(o.engines.iter().cloned());
+        }
+        if !o.licenses.is_empty() {
+            self.filter_licenses = dedup_vec(o.licenses.iter().cloned());
+        }
+        if !o.publishers.is_empty() {
+            self.pubs = dedup_vec(o.publishers.iter().cloned());
+        }
+        if let Some(minp) = o.min_params {
+            self.min_params = Some(minp);
+        }
+        if let Some(maxp) = o.max_params {
+            self.max_params = Some(maxp);
+        }
+        if let Some(g) = &o.grep
+            && !g.is_empty()
+        {
+            self.q = g.clone();
+        }
+        if let Some(w_name) = &o.weights
+            && let Some(p) = self.presets.iter().find(|p| p.k == *w_name).cloned()
+        {
+            self.weights = if !p.base {
+                p.weights
+            } else {
+                let mut w = self.base_weights.clone();
+                for pre in &p.drop_prefixes {
+                    w.retain(|k, _| !k.starts_with(pre));
+                }
+                w
+            };
+        }
+        if let Some(sk) = &o.sort {
+            let num = col_def(sk).is_some_and(|c| c.num);
+            self.sort_k = sk.clone();
+            self.sort_dir = match o.asc {
+                None => {
+                    if num {
+                        -1
+                    } else {
+                        1
+                    }
+                }
+                Some(true) => 1,
+                Some(false) => -1,
+            };
+        } else if let Some(asc) = o.asc {
+            self.sort_dir = if asc { 1 } else { -1 };
+        }
+        self.clear_caches();
+    }
+
+    /// sync full ui state from js (used by wasm dashboard), invalidating only
+    /// the caches affected by fields that actually moved.
+    pub fn sync_state(&mut self, s: &Value) {
+        let mut cohort_dirty = false;
+        let mut score_dirty = false;
+        if let Some(w) = s.get("weights").and_then(Value::as_object) {
+            let next: BTreeMap<String, f64> = w
+                .iter()
+                .filter_map(|(k, v)| Some((k.clone(), v.as_f64()?)))
+                .collect();
+            if next != self.weights {
+                self.weights = next;
+                score_dirty = true;
+            }
+        }
+        if let Some(v) = s.get("budget") {
+            let next = v.as_f64().filter(|x| *x > 0.0);
+            if next != self.budget {
+                self.budget = next;
+                cohort_dirty = true;
+            }
+        }
+        if let Some(v) = s.get("reserve").and_then(Value::as_f64)
+            && v != self.reserve
+        {
+            self.reserve = v;
+            cohort_dirty = true;
+        }
+        if let Some(v) = s.get("minCtx").and_then(Value::as_f64)
+            && v != self.min_ctx
+        {
+            self.min_ctx = v;
+            cohort_dirty = true;
+        }
+        if let Some(v) = s.get("cap").and_then(Value::as_str)
+            && v != self.cap
+        {
+            self.cap = v.to_string();
+            cohort_dirty = true;
+        }
+        if let Some(v) = s.get("floor").and_then(Value::as_str)
+            && v != self.floor
+        {
+            self.floor = v.to_string();
+            cohort_dirty = true;
+        }
+        if let Some(v) = s.get("bandwidth").and_then(Value::as_f64) {
+            self.bandwidth = v;
+        }
+        if let Some(v) = s.get("flops").and_then(Value::as_f64) {
+            self.flops = v;
+        }
+        if let Some(v) = s.get("effective").and_then(Value::as_bool)
+            && v != self.effective
+        {
+            self.effective = v;
+            cohort_dirty = true;
+        }
+        if let Some(v) = s.get("lazy").and_then(Value::as_bool)
+            && v != self.lazy
+        {
+            self.lazy = v;
+            cohort_dirty = true;
+        }
+        if let Some(v) = s.get("allQuants").and_then(Value::as_bool) {
+            self.all_quants = v;
+        }
+        if let Some(f) = s.get("filters") {
+            self.q = f.get("q").and_then(Value::as_str).unwrap_or("").to_string();
+            self.pubs = dedup_vec(str_list(f.get("pubs")));
+            let next_mods = dedup_vec(str_list(f.get("mods")));
+            if next_mods != self.mods {
+                self.mods = next_mods;
+                score_dirty = true;
+            }
+            self.flags = dedup_vec(str_list(f.get("flags")));
+            let next_engines = dedup_vec(str_list(f.get("engines")));
+            if next_engines != self.engines {
+                self.engines = next_engines;
+                cohort_dirty = true;
+            }
+            self.filter_licenses = dedup_vec(str_list(f.get("licenses")));
+            self.min_params = f.get("minParams").and_then(Value::as_f64);
+            self.max_params = f.get("maxParams").and_then(Value::as_f64);
+        }
+        if let Some(so) = s.get("sort") {
+            if let Some(k) = so.get("k").and_then(Value::as_str) {
+                self.sort_k = k.to_string();
+            }
+            if let Some(d) = so.get("dir").and_then(Value::as_i64) {
+                self.sort_dir = d as i32;
+            }
+        }
+        if let Some(ord) = s.get("order") {
+            let v = str_list(Some(ord));
+            if !v.is_empty() {
+                self.order = v;
+            }
+        }
+        if let Some(hid) = s.get("hidden") {
+            self.hidden = str_list(Some(hid)).into_iter().collect();
+        }
+        if cohort_dirty {
+            self.clear_caches();
+        } else if score_dirty {
+            self.score_cache.fill(None);
+        }
+    }
+
+    fn usable(&self) -> Option<f64> {
+        self.budget.map(|b| (b - self.reserve).max(0.0))
+    }
+
+    fn cap_bpw(&self) -> f64 {
+        if self.cap.is_empty() || self.cap == "none" {
+            return f64::INFINITY;
+        }
+        if let Some((_, b)) = self.caps.iter().find(|(k, _)| k == &self.cap) {
+            return *b;
+        }
+        self.cap
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(f64::INFINITY)
+    }
+
+    fn floor_bpw(&self) -> f64 {
+        if self.floor.is_empty() || self.floor == "none" {
+            return 0.0;
+        }
+        if let Some((_, b)) = self.floors.iter().find(|(k, _)| k == &self.floor) {
+            return *b;
+        }
+        self.floor
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(0.0)
+    }
+
+    fn cap_bits(&self) -> f64 {
+        if self.cap.is_empty() || self.cap == "none" {
+            return f64::INFINITY;
+        }
+        if self.cap.starts_with(['q', 'Q', 'f', 'F'])
+            && let Some(n) = self.cap.get(1..).and_then(|s| s.parse::<f64>().ok())
+            && n.is_finite()
+            && n > 0.0
+        {
+            return n;
+        }
+        self.cap_bpw()
+    }
+
+    pub fn active_b(&self, m: &Model) -> Option<f64> {
+        let total = m.params_total_b;
+        let a = m.params_active_b.or(m.advertised_active_b).or_else(|| {
+            if m.experts.is_some_and(|e| e != 0) {
+                None
+            } else {
+                total
+            }
+        })?;
+        match total {
+            Some(t) if t != 0.0 => Some(a.min(t)),
+            _ => Some(a),
+        }
+    }
+
+    fn kv_per_token(&self, a: &AttnGeom) -> f64 {
+        if a.latent != 0.0 {
+            a.latent * self.kv_bytes
+        } else {
+            2.0 * a.kv_heads * a.head_dim * self.kv_bytes
+        }
+    }
+
+    pub fn kv_gib(&self, m: &Model, ctx: f64) -> f64 {
+        let Some(a) = &m.attn else {
+            return 0.0;
+        };
+        if ctx == 0.0 {
+            return 0.0;
+        }
+        let per_tok = self.kv_per_token(a);
+        let windowed = if a.window != 0.0 {
+            a.other_layers * ctx.min(a.window)
+        } else {
+            0.0
+        };
+        per_tok * (a.full_layers * ctx + windowed) / 1024_f64.powi(3)
+    }
+
+    pub fn want_ctx(&self, m: &Model) -> f64 {
+        match m.context_native {
+            Some(n) if n != 0.0 => self.min_ctx.min(n),
+            _ => self.min_ctx,
+        }
+    }
+
+    pub fn train_ctx(&self, m: &Model) -> Option<f64> {
+        m.context_trained
+            .filter(|v| *v != 0.0)
+            .or(m.context_native.filter(|v| *v != 0.0))
+    }
+
+    pub fn draft_gib(&self, m: &Model, q: Option<&Rung>) -> f64 {
+        if q.is_some_and(|c| c.speculative == Some(false)) {
+            0.0
+        } else {
+            m.draft_gib
+        }
+    }
+
+    pub fn draft_yield(&self, m: &Model, q: Option<&Rung>) -> f64 {
+        if m.spec_type.is_empty() || q.is_some_and(|c| c.speculative == Some(false)) {
+            return 1.0;
+        }
+        let n = m.spec_n_max.filter(|x| *x > 0).unwrap_or(3);
+        let mut out = 1.0;
+        let mut p = 1.0;
+        for _ in 0..n {
+            p *= DRAFT_ACCEPT;
+            out += p;
+        }
+        out
+    }
+
+    fn gufo_loads(&self, m: &Model, c: &Rung) -> bool {
+        m.gufo_rungs
+            .iter()
+            .any(|(r, q)| r == &c.repo && q == &c.quant)
+    }
+
+    fn rung_engines(&self, m: &Model, c: &Rung, named: bool) -> HashSet<String> {
+        if let Some(only) = &c.engines_only {
+            return only.iter().cloned().collect();
+        }
+        let mut out = HashSet::new();
+        if c.crispasr_backend.as_deref().is_some_and(|b| !b.is_empty()) {
+            out.insert("crispasr".to_string());
+        } else if named {
+            for e in &m.engines {
+                if e != "crispasr" {
+                    out.insert(e.clone());
+                }
+            }
+        } else {
+            if m.model_crispasr_backend {
+                out.insert("crispasr".to_string());
+            }
+            for e in &m.engines {
+                out.insert(e.clone());
+            }
+        }
+        if !self.gufo_loads(m, c) {
+            out.remove("gufo");
+        }
+        for e in &c.engines_not {
+            out.remove(e);
+        }
+        out
+    }
+
+    pub fn rung_pool<'a>(&self, m: &'a Model) -> Vec<&'a Rung> {
+        if self.engines.is_empty() {
+            return m.choices.iter().collect();
+        }
+        let named = m
+            .choices
+            .iter()
+            .any(|c| c.crispasr_backend.as_deref().is_some_and(|b| !b.is_empty()));
+        let mut pool = Vec::new();
+        let mut others = Vec::new();
+        for c in &m.choices {
+            let engs = self.rung_engines(m, c, named);
+            let matched: Vec<&String> = engs.iter().filter(|e| self.engines.contains(*e)).collect();
+            if !matched.is_empty() {
+                pool.push(c);
+                if matched.iter().any(|e| e.as_str() != FALLBACK_ENGINE) {
+                    others.push(c);
+                }
+            }
+        }
+        if others.is_empty() { pool } else { others }
+    }
+
+    pub fn lazy_gib(&self, c: &Rung) -> f64 {
+        if self.lazy {
+            c.lookup_gib.unwrap_or(0.0)
+        } else {
+            0.0
+        }
+    }
+
+    pub fn resident_gib(&self, c: &Rung) -> Option<f64> {
+        c.gib.map(|g| (g - self.lazy_gib(c)).max(0.0))
+    }
+
+    fn affordable<'a>(&self, m: &Model, all: &[&'a Rung], room: f64) -> Vec<&'a Rung> {
+        let fits: Vec<&'a Rung> = all
+            .iter()
+            .copied()
+            .filter(|c| {
+                c.gib.is_some_and(|g| g != 0.0) && self.resident_gib(c).is_some_and(|r| r <= room)
+            })
+            .collect();
+        if m.kind != "text" {
+            let bits = self.cap_bits();
+            let under: Vec<&'a Rung> = fits
+                .iter()
+                .copied()
+                .filter(|c| tag_bits(&c.quant).unwrap_or(0.0) <= bits)
+                .collect();
+            return if under.is_empty() { fits } else { under };
+        }
+        let ceiling = self.cap_bpw();
+        let bottom = if m.native_low_bpw {
+            0.0
+        } else {
+            self.floor_bpw()
+        };
+        fits.into_iter()
+            .filter(|c| {
+                let Some(b) = c.bpw.filter(|x| *x != 0.0) else {
+                    return true;
+                };
+                let rb = rung_bpw(c).unwrap_or(b);
+                rb <= ceiling && rb >= bottom
+            })
+            .collect()
+    }
+
+    pub fn retention_param(&self, bpw: f64, n_eff: f64) -> f64 {
+        let Some(pr) = &self.ret_params else {
+            return 0.0;
+        };
+        if bpw >= 16.0 {
+            return 1.0;
+        }
+        if bpw <= pr.b0 {
+            return 0.0;
+        }
+        let n = if n_eff == 0.0 { 32.0 } else { n_eff.max(1.0) };
+        1.0 / (1.0 + pr.c * n.powf(-pr.alpha) * (bpw - pr.b0).powf(-pr.p))
+    }
+
+    fn fit_of<'a>(&'a self, m: &'a Model) -> &'a [(f64, f64)] {
+        m.fit_curve
+            .as_deref()
+            .filter(|p| !p.is_empty())
+            .unwrap_or(&self.fitted_points)
+    }
+
+    fn n_eff_of(&self, m: &Model) -> f64 {
+        if m.fit_curve.is_some()
+            && let Some(n) = m.n_eff
+            && n != 0.0
+        {
+            return n;
+        }
+        32.0
+    }
+
+    fn measured_for<'a>(&'a self, m: &Model, q: Option<&Rung>) -> Option<&'a MeasuredCurve> {
+        let q = q?;
+        self.measured
+            .get(&m.repo)?
+            .iter()
+            .find(|c| c.discounts && c.quant_repo == q.repo && !c.superseded.contains(&q.quant))
+    }
+
+    fn curve_kind(&self, m: &Model, q: Option<&Rung>) -> &'static str {
+        if self.measured_for(m, q).is_some() {
+            "measured"
+        } else if self.median_points.is_some() {
+            "median"
+        } else {
+            "fitted"
+        }
+    }
+
+    fn read_fit(&self, pts: &[(f64, f64)], n_eff: f64, bpw: f64) -> f64 {
+        if !pts.is_empty() && bpw < pts[0].0 {
+            self.retention_param(bpw, n_eff).min(pts[0].1)
+        } else {
+            interpolate(pts, bpw)
+        }
+    }
+
+    pub fn retention(&self, bpw: f64, m: &Model, q: Option<&Rung>) -> f64 {
+        let n_eff = self.n_eff_of(m);
+        if let Some(mine) = self.measured_for(m, q) {
+            if !mine.points.is_empty() && bpw < mine.points[0].0 {
+                return self
+                    .read_fit(self.fit_of(m), n_eff, bpw)
+                    .min(mine.points[0].1);
+            }
+            return interpolate(&mine.points, bpw);
+        }
+        if let Some(med) = &self.median_points {
+            return interpolate(med, bpw);
+        }
+        self.read_fit(self.fit_of(m), n_eff, bpw)
+    }
+
+    pub fn retention_bpw(&self, m: &Model, q: &Rung) -> Option<f64> {
+        if let Some(cb) = q.core_bpw
+            && cb != 0.0
+            && self.curve_kind(m, Some(q)) != "measured"
+        {
+            return Some(cb);
+        }
+        rung_bpw(q)
+    }
+
+    fn by_quality<'a>(&self, list: &[&'a Rung], m: &Model) -> Vec<&'a Rung> {
+        let bits = |c: &Rung| -> f64 {
+            if rung_bpw(c).is_some_and(|b| b != 0.0) {
+                self.retention_bpw(m, c).unwrap_or(-1.0)
+            } else {
+                -1.0
+            }
+        };
+        let kept = |c: &Rung| -> f64 {
+            if m.native_low_bpw || !rung_bpw(c).is_some_and(|b| b != 0.0) {
+                0.0
+            } else {
+                self.retention(self.retention_bpw(m, c).unwrap_or(0.0), m, Some(c))
+            }
+        };
+        let rank = |c: &Rung| -> usize {
+            m.repo_order
+                .iter()
+                .position(|r| r == &c.repo)
+                .unwrap_or(m.repo_order.len())
+        };
+        let mut best: HashMap<&str, (f64, f64)> = HashMap::new();
+        for &c in list {
+            let e = best
+                .entry(c.quant.as_str())
+                .or_insert((f64::NEG_INFINITY, f64::NEG_INFINITY));
+            e.0 = e.0.max(kept(c));
+            e.1 = e.1.max(bits(c));
+        }
+        let mut out = list.to_vec();
+        out.sort_by(|a, b| {
+            let ba = best[a.quant.as_str()];
+            let bb = best[b.quant.as_str()];
+            bb.0.total_cmp(&ba.0)
+                .then_with(|| bb.1.total_cmp(&ba.1))
+                .then_with(|| {
+                    let sa = if a.speculative == Some(false) { 1 } else { 0 };
+                    let sb = if b.speculative == Some(false) { 1 } else { 0 };
+                    sa.cmp(&sb)
+                })
+                .then_with(|| rank(a).cmp(&rank(b)))
+                .then_with(|| kept(b).total_cmp(&kept(a)))
+                .then_with(|| bits(b).total_cmp(&bits(a)))
+                .then_with(|| {
+                    a.gib
+                        .unwrap_or(f64::INFINITY)
+                        .total_cmp(&b.gib.unwrap_or(f64::INFINITY))
+                })
+                .then_with(|| locale_cmp(&a.repo, &b.repo))
+                .then_with(|| locale_cmp(&a.quant, &b.quant))
+        });
+        out
+    }
+
+    fn best_of<'a>(&self, m: &Model, all: &[&'a Rung]) -> Option<&'a Rung> {
+        if all.is_empty() {
+            return None;
+        }
+        if !all.iter().any(|c| c.gib.is_some_and(|g| g != 0.0)) {
+            return self.by_quality(all, m).into_iter().next();
+        }
+        if self.budget.is_none_or(|b| b == 0.0) {
+            let aff = self.affordable(m, all, f64::INFINITY);
+            return self
+                .by_quality(&aff, m)
+                .into_iter()
+                .next()
+                .or_else(|| self.by_quality(all, m).into_iter().next());
+        }
+        let room = self.usable().unwrap_or(0.0)
+            - self.kv_gib(m, self.want_ctx(m))
+            - self.draft_gib(m, None);
+        let fits = self.affordable(m, all, room);
+        self.by_quality(&fits, m).into_iter().next()
+    }
+
+    pub fn best_rung<'a>(&self, m: &'a Model) -> Option<&'a Rung> {
+        let pool = self.rung_pool(m);
+        self.best_of(m, &pool)
+    }
+
+    pub fn smallest_rung<'a>(&self, m: &'a Model) -> Option<&'a Rung> {
+        let all = self.rung_pool(m);
+        let sized: Vec<&'a Rung> = all
+            .iter()
+            .copied()
+            .filter(|c| c.gib.is_some_and(|g| g != 0.0))
+            .collect();
+        if sized.is_empty() {
+            return self.by_quality(&all, m).into_iter().last();
+        }
+        sized.into_iter().reduce(|a, b| {
+            if self.resident_gib(b).unwrap_or(f64::INFINITY)
+                < self.resident_gib(a).unwrap_or(f64::INFINITY)
+            {
+                b
+            } else {
+                a
+            }
+        })
+    }
+
+    pub fn active_quant<'a>(&self, m: &'a Model, exp: Option<&'a Rung>) -> Option<&'a Rung> {
+        match exp {
+            Some(q) => Some(q),
+            None => self.best_rung(m),
+        }
+    }
+
+    pub fn read_quant<'a>(&self, m: &'a Model, exp: Option<&'a Rung>) -> Option<&'a Rung> {
+        self.active_quant(m, exp).or_else(|| self.smallest_rung(m))
+    }
+
+    pub fn fits_budget(&self, m: &Model) -> bool {
+        self.budget.is_none_or(|b| b == 0.0)
+            || m.choices.is_empty()
+            || self.rung_pool(m).is_empty()
+            || self.best_rung(m).is_some()
+    }
+
+    pub fn fitting_quants<'a>(&self, m: &'a Model) -> Vec<&'a Rung> {
+        let all = self.rung_pool(m);
+        if all.is_empty() {
+            return Vec::new();
+        }
+        if self.budget.is_none_or(|b| b == 0.0)
+            || !all.iter().any(|c| c.gib.is_some_and(|g| g != 0.0))
+        {
+            return self.read_quant(m, None).into_iter().collect();
+        }
+        if !self.flags.iter().any(|f| f == "fits") {
+            return self.by_quality(&all, m);
+        }
+        let room = self.usable().unwrap_or(0.0)
+            - self.kv_gib(m, self.want_ctx(m))
+            - self.draft_gib(m, None);
+        let aff = self.affordable(m, &all, room);
+        self.by_quality(&aff, m)
+    }
+
+    pub fn fit_context(&self, m: &Model, exp: Option<&Rung>) -> Option<f64> {
+        let budget = self.budget.filter(|b| *b != 0.0)?;
+        let _ = budget;
+        let q = self.active_quant(m, exp)?;
+        let qgib = q.gib.filter(|g| *g != 0.0)?;
+        let res = (qgib - self.lazy_gib(q)).max(0.0);
+        let a = m.attn.as_ref()?;
+        let native = m.context_native.filter(|n| *n != 0.0)?;
+        let room =
+            (self.usable().unwrap_or(0.0) - res - self.draft_gib(m, Some(q))) * 1024_f64.powi(3);
+        if room <= 0.0 {
+            return Some(0.0);
+        }
+        let per_tok = self.kv_per_token(a);
+        let windowed = if a.window != 0.0 {
+            a.other_layers * a.window * per_tok
+        } else {
+            0.0
+        };
+        let ctx = (room - windowed) / (per_tok * a.full_layers);
+        if ctx.is_nan() {
+            return Some(0.0);
+        }
+        Some(ctx.floor().min(native).max(0.0))
+    }
+
+    pub fn tg_tps(&self, m: &Model, exp: Option<&Rung>) -> Option<TgEstimate> {
+        if self.bandwidth == 0.0 {
+            return None;
+        }
+        let q = self.active_quant(m, exp)?;
+        let bpw = q.bpw.filter(|b| *b != 0.0)?;
+        let a = self.active_b(m)?;
+        let eff = self.bandwidth * 1e9 * self.bw_efficiency;
+        let weights = a * 1e9 * bpw / 8.0;
+        let y = self.draft_yield(m, Some(q));
+        Some(TgEstimate {
+            empty: y * eff / weights,
+            full: y * eff / (weights + self.kv_gib(m, self.want_ctx(m)) * 1024_f64.powi(3)),
+            draft: y,
+        })
+    }
+
+    pub fn pp_tps(&self, m: &Model) -> Option<f64> {
+        if self.flops == 0.0 {
+            return None;
+        }
+        let a = self.active_b(m)?;
+        Some(self.flops * 1e12 * self.flops_efficiency / (2.0 * a * 1e9))
+    }
+
+    pub fn rung_keeps(&self, m: &Model, exp: Option<&Rung>) -> Option<f64> {
+        if m.native_low_bpw {
+            return None;
+        }
+        let q = self.active_quant(m, exp)?;
+        let rb = rung_bpw(q).filter(|b| *b != 0.0)?;
+        let _ = rb;
+        let bpw = self.retention_bpw(m, q)?;
+        Some(self.retention(bpw, m, Some(q)))
+    }
+
+    pub fn model_retention(&self, m: &Model, exp: Option<&Rung>) -> f64 {
+        if self.effective {
+            self.rung_keeps(m, exp).unwrap_or(1.0)
+        } else {
+            1.0
+        }
+    }
+
+    fn discounted(&self, m: &Model) -> bool {
+        m.facets.keys().any(|k| self.scaled_set.contains(k))
+    }
+
+    fn facet_value_with_ret(&self, m: &Model, r: f64, key: &str) -> f64 {
+        let v = m.facets[key].value;
+        if !self.effective || !self.scaled_set.contains(key) || r >= 1.0 {
+            return v;
+        }
+        let sens = self.sensitivity.get(key).copied().unwrap_or(1.0);
+        let fr = r.max(0.0).powf(sens);
+        if fr >= 1.0 {
+            return v;
+        }
+        match self
+            .scale_map
+            .get(key)
+            .map(String::as_str)
+            .unwrap_or("ratio")
+        {
+            "signed_100" => (v + 100.0) * fr - 100.0,
+            "mcq4" => {
+                if v > 0.25 {
+                    0.25 + (v - 0.25) * fr
+                } else {
+                    v
+                }
+            }
+            _ => {
+                if v > 0.0 {
+                    v * fr
+                } else {
+                    v
+                }
+            }
+        }
+    }
+
+    pub fn facet_value(&self, m: &Model, exp: Option<&Rung>, key: &str) -> f64 {
+        let r = match exp {
+            None => self
+                .ret_cache
+                .get(m.idx)
+                .and_then(|x| *x)
+                .unwrap_or_else(|| self.model_retention(m, None)),
+            Some(_) => self.model_retention(m, exp),
+        };
+        self.facet_value_with_ret(m, r, key)
+    }
+
+    fn ensure_ret_cache(&mut self) {
+        for i in 0..self.models.len() {
+            if self.ret_cache[i].is_none() {
+                self.ret_cache[i] = Some(self.model_retention(&self.models[i], None));
+            }
+        }
+    }
+
+    fn ensure_pct_cache(&mut self) {
+        if self.pct_cache_ready {
+            return;
+        }
+        self.ensure_ret_cache();
+        self.pct_cache.clear();
+        let mut all_keys: HashSet<String> = HashSet::new();
+        for m in &self.models {
+            for k in m.facets.keys() {
+                if self.scaled_set.contains(k) {
+                    all_keys.insert(k.clone());
+                }
+            }
+        }
+        for k in all_keys {
+            let vals: Vec<f64> = self
+                .models
+                .iter()
+                .filter(|m| m.facets.contains_key(&k))
+                .map(|m| self.facet_value_with_ret(m, self.ret_cache[m.idx].unwrap_or(1.0), &k))
+                .collect();
+            self.pct_cache.insert(k, vals);
+        }
+        self.pct_cache_ready = true;
+    }
+
+    fn facet_pct_raw(&mut self, m_idx: usize, exp: Option<&Rung>, key: &str) -> Option<f64> {
+        let f_pct = self.models[m_idx].facets.get(key)?.pct;
+        if !self.effective || !self.scaled_set.contains(key) {
+            return f_pct;
+        }
+        self.ensure_pct_cache();
+        let pop = self.pct_cache.get(key)?;
+        if pop.len() < 2 {
+            return None;
+        }
+        let v = self.facet_value(&self.models[m_idx], exp, key);
+        let below = pop.iter().filter(|&&x| x < v).count() as f64;
+        let eq_n = pop.iter().filter(|&&x| x == v).count() as f64;
+        Some(js_round(100.0 * (below + 0.5 * eq_n) / pop.len() as f64))
+    }
+
+    fn facet_pct(&mut self, m_idx: usize, exp: Option<&Rung>, key: &str) -> Option<f64> {
+        let keys: Vec<String> = if let Some(prefix) = key.strip_suffix(".*") {
+            let dot = format!("{}.", prefix);
+            self.models[m_idx]
+                .facets
+                .keys()
+                .filter(|k| k.starts_with(&dot))
+                .cloned()
+                .collect()
+        } else if self.models[m_idx].facets.contains_key(key) {
+            vec![key.to_string()]
+        } else {
+            Vec::new()
+        };
+        let mut sum = 0.0;
+        let mut count = 0usize;
+        for k in keys {
+            if let Some(p) = self.facet_pct_raw(m_idx, exp, &k) {
+                sum += p;
+                count += 1;
+            }
+        }
+        if count == 0 {
+            None
+        } else {
+            Some(sum / count as f64)
+        }
+    }
+
+    fn can(&self, m: &Model) -> HashSet<&'static str> {
+        let mut out = HashSet::new();
+        if m.kind == "text" {
+            out.insert("text");
+        }
+        if m.mod_in.iter().any(|x| x == "audio") && m.mod_out.iter().any(|x| x == "text") {
+            out.insert("transcribes");
+        }
+        if m.mod_out.iter().any(|x| x == "audio") {
+            out.insert("synthesizes");
+        }
+        if m.mod_out.iter().any(|x| x == "image") {
+            out.insert("draws");
+        }
+        if m.mod_out.iter().any(|x| x == "video") {
+            out.insert("animates");
+        }
+        if m.kind == "decision" {
+            out.insert("decides");
+        }
+        out
+    }
+
+    fn asked(&self, m: &Model, key: &str) -> bool {
+        let prefix = key.split('.').next().unwrap_or("");
+        if let Some(need) = self.board_needs.get(prefix) {
+            return self.can(m).contains(need.as_str());
+        }
+        let Some(have) = self.kind_facets.get(&m.kind) else {
+            return false;
+        };
+        if let Some(pre) = key.strip_suffix(".*") {
+            let dot = format!("{}.", pre);
+            have.iter().any(|k| k.starts_with(&dot))
+        } else {
+            have.contains(key)
+        }
+    }
+
+    fn asking_about(&self) -> Option<HashSet<&'static str>> {
+        if self.mods.is_empty() {
+            return None;
+        }
+        let mut out = HashSet::new();
+        for k in &self.mods {
+            if let Some(md) = MODALITIES.iter().find(|x| x.k == k) {
+                for &c in md.about {
+                    out.insert(c);
+                }
+            }
+        }
+        Some(out)
+    }
+
+    fn relevant(&self, key: &str) -> bool {
+        let prefix = key.split('.').next().unwrap_or("");
+        let Some(need) = self.board_needs.get(prefix) else {
+            return true;
+        };
+        match self.asking_about() {
+            None => true,
+            Some(about) => about.contains(need.as_str()),
+        }
+    }
+
+    fn next_version(&self, key: &str) -> Option<String> {
+        self.successors
+            .iter()
+            .find(|(a, _)| a == key)
+            .map(|(_, b)| b.clone())
+    }
+
+    fn chain_of(&self, key: &str) -> Vec<String> {
+        let mut head = key.to_string();
+        while let Some((prev, _)) = self.successors.iter().find(|(_, b)| b == &head) {
+            head = prev.clone();
+        }
+        let mut out = vec![head];
+        while let Some(next) = self.next_version(out.last().unwrap()) {
+            out.push(next);
+        }
+        out
+    }
+
+    fn bridges(&mut self, old: &str, now: &str) -> Option<Bridge> {
+        let cache_key = format!("{}>{}", old, now);
+        if let Some(cached) = self.bridge_cache.get(&cache_key) {
+            return cached.clone();
+        }
+        let n = self.models.len();
+        let mut both = Vec::new();
+        for i in 0..n {
+            let a = self.facet_pct(i, None, old);
+            let b = self.facet_pct(i, None, now);
+            if let (Some(av), Some(bv)) = (a, b) {
+                both.push((av, bv));
+            }
+        }
+        let res = if both.len() < MIN_BRIDGES {
+            None
+        } else {
+            let mut old_s: Vec<f64> = both.iter().map(|p| p.0).collect();
+            let mut now_s: Vec<f64> = both.iter().map(|p| p.1).collect();
+            old_s.sort_by(|a, b| a.total_cmp(b));
+            now_s.sort_by(|a, b| a.total_cmp(b));
+            Some(Bridge {
+                old: old_s,
+                now: spread_ties(&now_s),
+            })
+        };
+        self.bridge_cache.insert(cache_key, res.clone());
+        res
+    }
+
+    fn chain_pct(&mut self, m_idx: usize, exp: Option<&Rung>, key: &str) -> Option<f64> {
+        let mut p = self.facet_pct(m_idx, exp, key)?;
+        let mut k = key.to_string();
+        while let Some(next) = self.next_version(&k) {
+            if let Some(b) = self.bridges(&k, &next) {
+                let below = b.old.iter().filter(|&&x| x < p).count() as f64;
+                let eq_n = b.old.iter().filter(|&&x| x == p).count() as f64;
+                let q = (below + 0.5 * eq_n) / b.old.len() as f64;
+                let at = q * (b.now.len() - 1) as f64;
+                let lo = at.floor() as usize;
+                let hi = (lo + 1).min(b.now.len() - 1);
+                p = b.now[lo] + (at - lo as f64) * (b.now[hi] - b.now[lo]);
+            }
+            k = next;
+        }
+        Some(p)
+    }
+
+    fn chain_fill(&mut self, m_idx: usize, exp: Option<&Rung>, key: &str) -> Option<f64> {
+        if self.facet_pct(m_idx, exp, key).is_some() {
+            return None;
+        }
+        let chain = self.chain_of(key);
+        let mut sum = 0.0;
+        let mut count = 0usize;
+        for k in chain {
+            if k == key {
+                continue;
+            }
+            if let Some(p) = self.chain_pct(m_idx, exp, &k) {
+                sum += p;
+                count += 1;
+            }
+        }
+        if count == 0 {
+            None
+        } else {
+            Some(sum / count as f64)
+        }
+    }
+
+    fn coding_fill(&mut self, m_idx: usize, exp: Option<&Rung>) -> Option<f64> {
+        let candidate_keys: Vec<String> = self.models[m_idx]
+            .facets
+            .keys()
+            .filter(|k| self.code_set.contains(*k) && self.relevant(k))
+            .cloned()
+            .collect();
+        let mut boards: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        for key in candidate_keys {
+            if self.facet_pct(m_idx, exp, &key).is_none() {
+                continue;
+            }
+            if let Some(cp) = self.chain_pct(m_idx, exp, &key) {
+                let b = key.split('.').next().unwrap_or("").to_string();
+                boards.entry(b).or_default().push(cp);
+            }
+        }
+        if boards.is_empty() {
+            return None;
+        }
+        let sum_means: f64 = boards
+            .values()
+            .map(|ps| ps.iter().sum::<f64>() / ps.len() as f64)
+            .sum();
+        let own = sum_means / boards.len() as f64;
+        Some((own + SHRINK_PRIOR) / 2.0)
+    }
+
+    pub fn score(&mut self, m_idx: usize, exp: Option<&Rung>) -> ScoreResult {
+        if exp.is_none()
+            && let Some(cached) = &self.score_cache[m_idx]
+        {
+            return cached.clone();
+        }
+        let factors: Vec<(String, f64)> = self
+            .weights
+            .iter()
+            .filter(|(k, w)| **w != 0.0 && self.relevant(k) && self.asked(&self.models[m_idx], k))
+            .map(|(k, w)| (k.clone(), *w))
+            .collect();
+        let fill_val = self.coding_fill(m_idx, exp);
+        let (mut num, mut den, mut den_max, mut filled) = (0.0, 0.0, 0.0, 0.0);
+        let (mut have, mut want) = (0usize, 0usize);
+        let mut board = Vec::new();
+        for (key, w) in factors {
+            want += 1;
+            den_max += w;
+            let p = self.chain_pct(m_idx, exp, &key);
+            let version = self.chain_fill(m_idx, exp, &key);
+            if let Some(pv) = p {
+                have += 1;
+                num += w * pv;
+                den += w;
+                if self.models[m_idx]
+                    .facets
+                    .get(&key)
+                    .and_then(|f| f.cohort_from.as_deref())
+                    == Some("board")
+                {
+                    board.push(key);
+                }
+            } else if let Some(vv) = version {
+                num += w * vv;
+                filled += w;
+            } else if let Some(fv) = fill_val
+                && self.code_set.contains(&key)
+            {
+                num += w * fv;
+                filled += w;
+            }
+        }
+        let cover = if den_max != 0.0 { den / den_max } else { 0.0 };
+        let res = if den == 0.0 || cover < COVER_FLOOR {
+            ScoreResult {
+                value: None,
+                have,
+                want,
+                cover,
+                provisional: false,
+                board: Vec::new(),
+            }
+        } else {
+            let k = SHRINK_LAMBDA * (den_max - den - filled);
+            ScoreResult {
+                value: Some((num + k * SHRINK_PRIOR) / (den + filled + k)),
+                have,
+                want,
+                cover,
+                provisional: !board.is_empty(),
+                board,
+            }
+        };
+        if exp.is_none() {
+            self.score_cache[m_idx] = Some(res.clone());
+        }
+        res
+    }
+
+    fn mod_matches(&self, m: &Model, k: &str) -> bool {
+        let has_in = |x: &str| m.mod_in.iter().any(|v| v == x);
+        let has_out = |x: &str| m.mod_out.iter().any(|v| v == x);
+        match k {
+            "text" => m.kind == "text",
+            "any2t" => has_out("text"),
+            "t2t" => m.kind == "text" && !has_in("image") && !has_in("audio"),
+            "v2t" => m.kind == "text" && has_in("image"),
+            "a2t" => has_in("audio") && has_out("text"),
+            "t2a" => has_out("audio"),
+            "t2i" => has_out("image"),
+            "t2v" => has_out("video"),
+            "t2e" => has_out("embeddings"),
+            "decision" => m.kind == "decision" || m.has_decides,
+            "diar" => m.kind == "diarize",
+            "post" => m.kind == "post",
+            "mt" => m.kind == "translate",
+            "sound" => m.kind == "sound",
+            "audio" => m.kind == "audio",
+            "detect" => m.kind == "detect",
+            _ => false,
+        }
+    }
+
+    fn in_modality(&self, m: &Model) -> bool {
+        self.mods.is_empty() || self.mods.iter().any(|k| self.mod_matches(m, k))
+    }
+
+    fn fits_params(&self, m: &Model) -> bool {
+        if self.min_params.is_none() && self.max_params.is_none() {
+            return true;
+        }
+        let Some(tp) = m.params_total_b else {
+            return false;
+        };
+        self.min_params.is_none_or(|lo| tp >= lo) && self.max_params.is_none_or(|hi| tp <= hi)
+    }
+
+    fn params_band(&self) -> String {
+        let fmt_b = |v: f64| {
+            if (v - v.trunc()).abs() < 1e-9 {
+                format!("{}", v as i64)
+            } else {
+                format!("{}", v)
+            }
+        };
+        match (self.min_params, self.max_params) {
+            (Some(lo), Some(hi)) => format!("{}-{}b", fmt_b(lo), fmt_b(hi)),
+            (Some(lo), None) => format!("at least {}b", fmt_b(lo)),
+            (None, Some(hi)) => format!("at most {}b", fmt_b(hi)),
+            (None, None) => String::new(),
+        }
+    }
+
+    fn runs_under_filter(&self, m: &Model) -> bool {
+        let picked: Vec<&String> = m
+            .engines
+            .iter()
+            .filter(|e| self.engines.contains(*e))
+            .collect();
+        if picked.is_empty() {
+            return false;
+        }
+        if m.choices.is_empty() {
+            return true;
+        }
+        let is_checkpoint = |e: &str| {
+            if e == "gufo" {
+                m.gufo_rungs.is_empty()
+            } else {
+                !self
+                    .runtimes
+                    .iter()
+                    .find(|r| r.k == e)
+                    .map(|r| r.gguf)
+                    .unwrap_or(true)
+            }
+        };
+        picked.iter().any(|e| is_checkpoint(e)) || !self.rung_pool(m).is_empty()
+    }
+
+    fn flag_matches(&self, m: &Model, k: &str) -> bool {
+        match k {
+            "draft" => !m.spec_type.is_empty(),
+            "think" => m.think_knob,
+            "fits" => self.fits_budget(m),
+            _ => true,
+        }
+    }
+
+    pub fn visible_indices(&self) -> Vec<usize> {
+        let q = self.q.trim().to_lowercase();
+        self.models
+            .iter()
+            .filter(|m| {
+                if !q.is_empty() && !m.haystack.contains(&q) {
+                    return false;
+                }
+                if !self.pubs.is_empty() && !self.pubs.contains(&m.publisher) {
+                    return false;
+                }
+                if !self.in_modality(m) {
+                    return false;
+                }
+                if !self.fits_params(m) {
+                    return false;
+                }
+                if !self.engines.is_empty() && !self.runs_under_filter(m) {
+                    return false;
+                }
+                if !self.filter_licenses.is_empty()
+                    && !self.filter_licenses.contains(&m.license_tier)
+                {
+                    return false;
+                }
+                for f in &self.flags {
+                    if !self.flag_matches(m, f) {
+                        return false;
+                    }
+                }
+                true
+            })
+            .map(|m| m.idx)
+            .collect()
+    }
+
+    pub fn shown_columns(&self) -> Vec<String> {
+        self.order
+            .iter()
+            .filter(|k| {
+                if self.hidden.contains(k.as_str()) {
+                    return false;
+                }
+                match k.as_str() {
+                    "tg" => self.bandwidth != 0.0,
+                    "pp" => self.flops != 0.0,
+                    _ => true,
+                }
+            })
+            .cloned()
+            .collect()
+    }
+
+    pub fn ranked_rows(&mut self) -> Vec<RankedRow> {
+        let vis = self.visible_indices();
+        let mut rows: Vec<RankedRow> = Vec::new();
+        for idx in vis {
+            if self.all_quants {
+                let qs: Vec<Rung> = self
+                    .fitting_quants(&self.models[idx])
+                    .into_iter()
+                    .cloned()
+                    .collect();
+                if qs.len() >= 2 {
+                    for q in qs {
+                        let s = self.score(idx, Some(&q));
+                        rows.push(RankedRow {
+                            model_idx: idx,
+                            expanded_quant: Some(q),
+                            rank: 0,
+                            score: s,
+                        });
+                    }
+                    continue;
+                }
+            }
+            let s = self.score(idx, None);
+            rows.push(RankedRow {
+                model_idx: idx,
+                expanded_quant: None,
+                rank: 0,
+                score: s,
+            });
+        }
+        let sort_k = col_def(&self.sort_k).map(|c| c.k).unwrap_or("score");
+        let is_num = col_def(sort_k).is_some_and(|c| c.num);
+        let dir = self.sort_dir;
+        let sort_keys: Vec<(usize, Value)> = rows
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (i, self.col_value(r, sort_k)))
+            .collect();
+        let mut perm: Vec<usize> = (0..rows.len()).collect();
+        perm.sort_by(|&ai, &bi| {
+            let va = &sort_keys[ai].1;
+            let vb = &sort_keys[bi].1;
+            let primary = if is_num {
+                let x = va.as_f64().unwrap_or(0.0);
+                let y = vb.as_f64().unwrap_or(0.0);
+                x.total_cmp(&y)
+            } else {
+                let x = va.as_str().unwrap_or("");
+                let y = vb.as_str().unwrap_or("");
+                locale_cmp(x, y)
+            };
+            let directed = if dir < 0 { primary.reverse() } else { primary };
+            directed
+                .then_with(|| {
+                    locale_cmp(
+                        &self.models[rows[ai].model_idx].short,
+                        &self.models[rows[bi].model_idx].short,
+                    )
+                })
+                .then_with(|| {
+                    let gb = rows[bi]
+                        .expanded_quant
+                        .as_ref()
+                        .and_then(|q| q.gib)
+                        .unwrap_or(0.0);
+                    let ga = rows[ai]
+                        .expanded_quant
+                        .as_ref()
+                        .and_then(|q| q.gib)
+                        .unwrap_or(0.0);
+                    gb.total_cmp(&ga)
+                })
+        });
+        let mut out: Vec<RankedRow> = perm
+            .into_iter()
+            .enumerate()
+            .map(|(pos, i)| {
+                let mut r = rows[i].clone();
+                r.rank = pos + 1;
+                r
+            })
+            .collect();
+        // rank column reads r.rank which was set above
+        if sort_k == "rank" {
+            for (pos, r) in out.iter_mut().enumerate() {
+                r.rank = pos + 1;
+            }
+        }
+        out
+    }
+
+    pub fn col_value(&self, row: &RankedRow, k: &str) -> Value {
+        let m = &self.models[row.model_idx];
+        let exp = row.expanded_quant.as_ref();
+        let fval = |key: &str| -> Value {
+            if m.facets.contains_key(key) {
+                json!(self.facet_value(m, exp, key))
+            } else {
+                json!(-1)
+            }
+        };
+        match k {
+            "rank" => json!(row.rank),
+            "short" => json!(m.short),
+            "score" => row
+                .score
+                .value
+                .map(|v| json!(v))
+                .unwrap_or_else(|| json!(-1)),
+            "evidence" => json!(row.score.cover),
+            "kind" => json!(m.kind),
+            "params" => m
+                .params_total_b
+                .map(|v| json!(v))
+                .unwrap_or_else(|| json!(-1)),
+            "active" => self
+                .active_b(m)
+                .map(|v| json!(v))
+                .unwrap_or_else(|| json!(-1)),
+            "experts" => m.experts.map(|v| json!(v)).unwrap_or_else(|| json!(-1)),
+            "ctx" => self
+                .train_ctx(m)
+                .map(|v| json!(v))
+                .unwrap_or_else(|| json!(-1)),
+            "extctx" => m
+                .context_native
+                .map(|v| json!(v))
+                .unwrap_or_else(|| json!(-1)),
+            "fitctx" => self
+                .fit_context(m, exp)
+                .map(|v| json!(v))
+                .unwrap_or_else(|| json!(-1)),
+            "quant" => json!(
+                self.read_quant(m, exp)
+                    .map(|q| q.quant.as_str())
+                    .unwrap_or("")
+            ),
+            "size" => match self.read_quant(m, exp) {
+                Some(q) => match self.resident_gib(q) {
+                    Some(g) => json!(g + self.draft_gib(m, Some(q))),
+                    None => Value::Null,
+                },
+                None => json!(-1),
+            },
+            "kv" => json!(self.kv_gib(m, self.want_ctx(m))),
+            "keeps" => {
+                if self.discounted(m) {
+                    self.rung_keeps(m, exp)
+                        .map(|v| json!(v))
+                        .unwrap_or_else(|| json!(-1))
+                } else {
+                    json!(-1)
+                }
+            }
+            "bpw" => self
+                .read_quant(m, exp)
+                .and_then(|q| q.bpw)
+                .map(|v| json!(v))
+                .unwrap_or_else(|| json!(-1)),
+            "tg" => self
+                .tg_tps(m, exp)
+                .map(|t| json!(t.empty))
+                .unwrap_or_else(|| json!(-1)),
+            "pp" => self
+                .pp_tps(m)
+                .map(|v| json!(v))
+                .unwrap_or_else(|| json!(-1)),
+            "scicode" => fval("aa4.scicode"),
+            "tbench" => fval("aa4.terminalbench"),
+            "gbench" => fval("gbench.agentic"),
+            "swe" => fval("swerebench.resolved"),
+            "arena" => fval("lmarena.rating"),
+            "community" => fval("community.reddit-localllama"),
+            "langs" => json!(m.languages.first().map(String::as_str).unwrap_or("")),
+            "bestfor" => json!(m.best_for.first().map(String::as_str).unwrap_or("")),
+            "think" => {
+                if !m.think_accepts.is_empty() {
+                    json!(m.think_accepts.join(" / "))
+                } else if m.think_knob {
+                    json!("off / on")
+                } else {
+                    json!("")
+                }
+            }
+            "profiles" => json!(m.profiles.join(",")),
+            "spec" => json!(m.spec_type),
+            "license" => json!(m.license_id.as_deref().unwrap_or("")),
+            "downloads" => m.downloads.map(|v| json!(v)).unwrap_or_else(|| json!(-1)),
+            "repo" => json!(m.repo),
+            "updated" => json!(m.updated.as_deref().unwrap_or("")),
+            _ => Value::Null,
+        }
+    }
+
+    pub fn col_text(&self, row: &RankedRow, k: &str) -> String {
+        let m = &self.models[row.model_idx];
+        let exp = row.expanded_quant.as_ref();
+        let ftext = |key: &str, digits: usize| -> String {
+            if !m.facets.contains_key(key) {
+                "-".to_string()
+            } else {
+                fmt_num(self.facet_value(m, exp, key), digits)
+            }
+        };
+        let s = match k {
+            "rank" => format!("{}", row.rank),
+            "short" => {
+                let sub = exp
+                    .map(|q| q.quant.as_str())
+                    .unwrap_or(m.publisher.as_str());
+                format!("{} {}", m.short, sub).trim().to_string()
+            }
+            "score" => match row.score.value {
+                Some(v) => fmt_num(v, 0),
+                None => "-".to_string(),
+            },
+            "evidence" => fmt_pct(row.score.cover),
+            "kind" => m.kind.clone(),
+            "params" => {
+                let p = m.params_total_b.filter(|v| *v != 0.0);
+                let adv = m.advertised_total_b.filter(|v| *v != 0.0);
+                match (p, adv) {
+                    (None, None) => "-".to_string(),
+                    _ => {
+                        let shown = p.or(adv).unwrap_or(0.0);
+                        let off = match (p, adv) {
+                            (Some(pv), Some(av)) => (pv - av).abs() / av > 0.03,
+                            _ => false,
+                        };
+                        if off {
+                            format!("{}b *", fmt_round1(shown))
+                        } else {
+                            format!("{}b", fmt_round1(shown))
+                        }
+                    }
+                }
+            }
+            "active" => match self.active_b(m) {
+                Some(a) => format!("{}b", fmt_round1(a)),
+                None => "-".to_string(),
+            },
+            "experts" => {
+                if let Some(e) = m.experts.filter(|v| *v != 0) {
+                    match m.experts_active.filter(|v| *v != 0) {
+                        Some(a) => format!("{} / {}", a, e),
+                        None => format!("{}", e),
+                    }
+                } else {
+                    let act = self.active_b(m).filter(|v| *v != 0.0);
+                    let total = m.params_total_b.filter(|v| *v != 0.0);
+                    if let (Some(a), Some(t)) = (act, total)
+                        && a < t * 0.9
+                    {
+                        "?".to_string()
+                    } else {
+                        "dense".to_string()
+                    }
+                }
+            }
+            "ctx" => {
+                let lbl = fmt_ctx(self.train_ctx(m));
+                if lbl.is_empty() { "-".to_string() } else { lbl }
+            }
+            "extctx" => {
+                let lbl = fmt_ctx(m.context_native);
+                if lbl.is_empty() { "-".to_string() } else { lbl }
+            }
+            "fitctx" => {
+                if self.budget.is_none_or(|b| b == 0.0) {
+                    "-".to_string()
+                } else {
+                    match self.fit_context(m, exp) {
+                        Some(c) => fmt_ctx(Some(c)),
+                        None => "-".to_string(),
+                    }
+                }
+            }
+            "quant" => match self.read_quant(m, exp) {
+                None => {
+                    if !m.choices.is_empty() && self.rung_pool(m).is_empty() {
+                        "no runtime".to_string()
+                    } else {
+                        "-".to_string()
+                    }
+                }
+                Some(q) => {
+                    let author = q.repo.split('/').next().unwrap_or("");
+                    format!("{} {}", q.quant, author).trim().to_string()
+                }
+            },
+            "size" => match self.read_quant(m, exp) {
+                Some(q) if q.gib.is_some() => {
+                    let res = self.resident_gib(q).unwrap_or(0.0);
+                    let d = self.draft_gib(m, Some(q));
+                    let l = self.lazy_gib(q);
+                    let mut s = fmt_num(res + d, 1);
+                    if d != 0.0 {
+                        s.push_str(" +d");
+                    }
+                    if l != 0.0 {
+                        s.push_str(" -l");
+                    }
+                    s
+                }
+                _ => "-".to_string(),
+            },
+            "kv" => {
+                if self.min_ctx == 0.0 {
+                    "-".to_string()
+                } else if m.attn.is_none() {
+                    "?".to_string()
+                } else {
+                    fmt_num(self.kv_gib(m, self.want_ctx(m)), 1)
+                }
+            }
+            "keeps" => {
+                if !self.discounted(m) {
+                    "-".to_string()
+                } else if m.native_low_bpw {
+                    "exempt".to_string()
+                } else {
+                    match self.rung_keeps(m, exp) {
+                        Some(k) => format!("{}%", fmt_num(k * 100.0, 1)),
+                        None => "-".to_string(),
+                    }
+                }
+            }
+            "bpw" => match self.read_quant(m, exp).and_then(|q| q.bpw) {
+                Some(b) => fmt_num(b, 2),
+                None => "-".to_string(),
+            },
+            "tg" => match self.tg_tps(m, exp) {
+                None => {
+                    if self.bandwidth != 0.0 {
+                        "?".to_string()
+                    } else {
+                        "-".to_string()
+                    }
+                }
+                Some(t) => {
+                    if t.full < t.empty * 0.85 {
+                        format!("~{} {}", fmt_tps(t.empty), fmt_tps(t.full))
+                    } else {
+                        format!("~{}", fmt_tps(t.empty))
+                    }
+                }
+            },
+            "pp" => match self.pp_tps(m) {
+                None => {
+                    if self.flops != 0.0 {
+                        "?".to_string()
+                    } else {
+                        "-".to_string()
+                    }
+                }
+                Some(v) => format!("~{}", fmt_tps(v)),
+            },
+            "scicode" => ftext("aa4.scicode", 1),
+            "tbench" => ftext("aa4.terminalbench", 1),
+            "gbench" => ftext("gbench.agentic", 3),
+            "swe" => ftext("swerebench.resolved", 1),
+            "arena" => ftext("lmarena.rating", 0),
+            "community" => match m.facets.get("community.reddit-localllama") {
+                None => "-".to_string(),
+                Some(f) => {
+                    let ment = f.mentions.map(|v| v.to_string()).unwrap_or_default();
+                    match f.approval {
+                        Some(a) => format!("{} {}%", ment, a),
+                        None => ment,
+                    }
+                }
+            },
+            "langs" => {
+                let s = m
+                    .languages
+                    .iter()
+                    .take(3)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if s.is_empty() { "-".to_string() } else { s }
+            }
+            "bestfor" => {
+                let s = m
+                    .best_for
+                    .iter()
+                    .take(2)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                if s.is_empty() { "-".to_string() } else { s }
+            }
+            "think" => {
+                if !m.think_knob {
+                    "none".to_string()
+                } else {
+                    let lv = if m.think_kind == "boolean" {
+                        "off / on".to_string()
+                    } else {
+                        m.think_accepts.join(" / ")
+                    };
+                    if !m.think_has_default {
+                        format!("{} ?", lv).trim().to_string()
+                    } else {
+                        lv
+                    }
+                }
+            }
+            "profiles" => {
+                if m.profiles.is_empty() {
+                    "-".to_string()
+                } else {
+                    m.profiles.join(" ")
+                }
+            }
+            "spec" => {
+                let mut out = m.spec_type.clone();
+                if let Some(n) = m.spec_n_max.filter(|v| *v > 0) {
+                    if !out.is_empty() {
+                        out.push(' ');
+                    }
+                    out.push_str(&format!("n{}", n));
+                }
+                out
+            }
+            "license" => format!(
+                "{} {}",
+                m.license_id.as_deref().unwrap_or("-"),
+                m.license_tier
+            ),
+            "downloads" => match m.downloads.filter(|d| *d != 0) {
+                Some(d) => fmt_comma(d),
+                None => "-".to_string(),
+            },
+            "repo" => m.repo.clone(),
+            "updated" => m.updated.clone().unwrap_or_else(|| "-".to_string()),
+            _ => String::new(),
+        };
+        s.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    pub fn filter_counts(&self) -> Vec<FilterCount> {
+        let total = self.models.len();
+        let mut out = Vec::new();
+        let q_trim = self.q.trim();
+        if !q_trim.is_empty() {
+            let ql = q_trim.to_lowercase();
+            let kept = self
+                .models
+                .iter()
+                .filter(|m| m.haystack.contains(&ql))
+                .count();
+            out.push(FilterCount {
+                k: "search".to_string(),
+                t: q_trim.to_string(),
+                dropped: total - kept,
+            });
+        }
+        if !self.mods.is_empty() {
+            let kept = self.models.iter().filter(|m| self.in_modality(m)).count();
+            out.push(FilterCount {
+                k: "modality".to_string(),
+                t: self.mods.join(","),
+                dropped: total - kept,
+            });
+        }
+        if !self.engines.is_empty() {
+            let kept = self
+                .models
+                .iter()
+                .filter(|m| m.engines.iter().any(|e| self.engines.contains(e)))
+                .count();
+            out.push(FilterCount {
+                k: "engine".to_string(),
+                t: self.engines.join(","),
+                dropped: total - kept,
+            });
+        }
+        if self.min_params.is_some() || self.max_params.is_some() {
+            let kept = self.models.iter().filter(|m| self.fits_params(m)).count();
+            out.push(FilterCount {
+                k: "params".to_string(),
+                t: self.params_band(),
+                dropped: total - kept,
+            });
+        }
+        if !self.pubs.is_empty() {
+            let kept = self
+                .models
+                .iter()
+                .filter(|m| self.pubs.contains(&m.publisher))
+                .count();
+            out.push(FilterCount {
+                k: "publisher".to_string(),
+                t: self.pubs.join(","),
+                dropped: total - kept,
+            });
+        }
+        if !self.filter_licenses.is_empty() {
+            let kept = self
+                .models
+                .iter()
+                .filter(|m| self.filter_licenses.contains(&m.license_tier))
+                .count();
+            out.push(FilterCount {
+                k: "license".to_string(),
+                t: self.filter_licenses.join(","),
+                dropped: total - kept,
+            });
+        }
+        for fk in &self.flags {
+            if let Some(flag) = FLAGS.iter().find(|f| f.k == fk) {
+                let kept = self
+                    .models
+                    .iter()
+                    .filter(|m| self.flag_matches(m, fk))
+                    .count();
+                out.push(FilterCount {
+                    k: fk.clone(),
+                    t: flag.t.to_string(),
+                    dropped: total - kept,
+                });
+            }
+        }
+        out.sort_by_key(|a| std::cmp::Reverse(a.dropped));
+        out
+    }
+
+    pub fn hardware_json(&self) -> Value {
+        json!({
+            "budget": self.budget,
+            "reserve": self.reserve,
+            "minCtx": self.min_ctx,
+            "cap": self.cap,
+            "floor": self.floor,
+            "effective": self.effective,
+            "lazy": self.lazy,
+            "bandwidth": self.bandwidth,
+            "flops": self.flops,
+        })
+    }
+
+    pub fn vocabulary_json(&self) -> Value {
+        let mut engines: Vec<String> = self
+            .models
+            .iter()
+            .flat_map(|m| m.engines.iter().cloned())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        engines.sort();
+        let mut publishers: Vec<String> = self
+            .models
+            .iter()
+            .map(|m| m.publisher.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        publishers.sort();
+        let renamed_mods: Map<String, Value> = MOD_RENAMED
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), json!(v)))
+            .collect();
+        json!({
+            "columns": COLUMNS.iter().map(|c| json!({
+                "k": c.k, "t": c.t, "num": c.num, "help": c.help
+            })).collect::<Vec<_>>(),
+            "modalities": MODALITIES.iter().map(|m| json!({
+                "k": m.k, "t": m.t, "help": m.help
+            })).collect::<Vec<_>>(),
+            "renamed": {"modalities": renamed_mods},
+            "flags": FLAGS.iter().map(|f| json!({
+                "k": f.k, "t": f.t, "help": f.help
+            })).collect::<Vec<_>>(),
+            "presets": self.presets.iter().map(|p| json!({
+                "k": p.k, "t": p.t
+            })).collect::<Vec<_>>(),
+            "engines": engines,
+            "publishers": publishers,
+            "caps": self.caps.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(),
+            "floors": self.floors.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(),
+            "licenses": self.licenses.iter().map(|l| json!({
+                "k": l.k, "t": l.t, "help": l.help
+            })).collect::<Vec<_>>(),
+        })
+    }
+
+    /// full query response matching `scripts/aimbot --json`.
+    pub fn query_json(&mut self, columns: &[String]) -> Value {
+        let keys: Vec<String> = if columns.is_empty() {
+            self.shown_columns()
+        } else {
+            columns.to_vec()
+        };
+        let ranked = self.ranked_rows();
+        let matched = self.visible_indices().len();
+        let rows: Vec<Value> = ranked
+            .iter()
+            .map(|row| {
+                let m = &self.models[row.model_idx];
+                let exp = row.expanded_quant.as_ref();
+                let rq = self.read_quant(m, exp);
+                let fits = self.active_quant(m, exp).is_some();
+                let mut obj = Map::new();
+                obj.insert("repo".into(), json!(m.repo));
+                obj.insert(
+                    "rung".into(),
+                    match rq {
+                        Some(q) => json!({
+                            "repo": q.repo,
+                            "quant": q.quant,
+                            "file": q.file,
+                            "gib": q.gib,
+                            "bpw": q.bpw,
+                            "fits": fits,
+                        }),
+                        None => Value::Null,
+                    },
+                );
+                for k in &keys {
+                    if col_def(k).is_none() {
+                        continue;
+                    }
+                    obj.insert(
+                        k.clone(),
+                        json!({
+                            "value": self.col_value(row, k),
+                            "text": self.col_text(row, k),
+                        }),
+                    );
+                }
+                Value::Object(obj)
+            })
+            .collect();
+        let filters: Vec<Value> = self
+            .filter_counts()
+            .into_iter()
+            .map(|f| json!({"k": f.k, "t": f.t, "dropped": f.dropped}))
+            .collect();
+        json!({
+            "vocab": self.vocabulary_json(),
+            "keys": keys,
+            "rows": rows,
+            "hardware": self.hardware_json(),
+            "filters": filters,
+            "total": self.models.len(),
+            "matched": matched,
+        })
+    }
+
+    /// compact ranked output for wasm dashboard (`rankedRows` + `filterCounts`).
+    pub fn wasm_rank(&mut self) -> Value {
+        let ranked = self.ranked_rows();
+        let rows: Vec<Value> = ranked
+            .iter()
+            .map(|r| {
+                let m = &self.models[r.model_idx];
+                let q = r.expanded_quant.as_ref().map(|q| {
+                    json!({
+                        "repo": q.repo,
+                        "quant": q.quant,
+                    })
+                });
+                let score = json!({
+                    "value": r.score.value,
+                    "have": r.score.have,
+                    "want": r.score.want,
+                    "cover": r.score.cover,
+                    "provisional": r.score.provisional,
+                    "board": r.score.board,
+                });
+                json!({
+                    "repo": m.repo,
+                    "rank": r.rank,
+                    "q": q,
+                    "score": score,
+                })
+            })
+            .collect();
+        let filters: Vec<Value> = self
+            .filter_counts()
+            .into_iter()
+            .map(|f| json!({"k": f.k, "t": f.t, "dropped": f.dropped}))
+            .collect();
+        json!({"rows": rows, "filters": filters})
+    }
+}
+
+pub fn col_def(k: &str) -> Option<&'static ColumnDef> {
+    COLUMNS.iter().find(|c| c.k == k)
+}

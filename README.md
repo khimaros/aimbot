@@ -54,13 +54,14 @@ scripts/registry_patch.py splice generated blocks into models.yaml, shared by
                           the derivers that write it
 scripts/roster.js         the roster's arithmetic with no page around it: the
                           fit, the kv cache, the retention curves, the
-                          composite, the columns. inlined into the page and
-                          required by the cli, so there is one of it
+                          composite, the columns. inlined into the page
 scripts/build-viewer      build docs/ from the registry and the captures
 scripts/viewer.html       the half of the page that needs a dom
 scripts/pageboot.py       boot the built page under node; the e2e test and
                           dashboard-table read the same boot
-scripts/aimbot            query the roster from a terminal, through roster.js
+crates/                   rust workspace: aimbot-core (shared arithmetic and
+                          host logic), aimbot-wasm (docs/aimbot.wasm), and
+                          aimbot (single cli for roster queries and host ops)
 docs/                     the github pages site: index.html and data.json, and
                           layouts.json, the layout table as json for verdict
 research/                 the collectors and analysis (see research/README.md)
@@ -566,6 +567,94 @@ repo's `available` ladder out of `docs/data.json`, and skips the rungs marked
 readout, available[].{quant, file, fork_type}}` there are a contract with another repo
 rather than page internals. so is `adapters[]`, described next.
 
+## serving a host and querying the roster: the `aimbot` binary
+
+the cli and host tooling live in this repo as one rust binary, `aimbot`, that
+embeds `docs/data.json`, `docs/runtime.json`, and the example host configs
+under `examples/` (`default`, `gpu-24`, `mac-64`, `strix-halo-128`), and needs
+no checkout at run time. `runtime.json` is what `build-viewer` cuts out of the
+registry and the captures for host generation: each model's raw registry blocks
+beside the page's rungs, the sizes and lookup tables the memory arithmetic
+reads, the voices a gguf ships, crispasr's licence gates and every captured
+unsloth release. `data.json` carries the full dashboard payload so roster
+queries run straight out of the binary without node or python.
+
+```
+make bin
+target/release/aimbot --list
+target/release/aimbot --ram 24 --reserve 2 --ctx 32768 --limit 10
+target/release/aimbot --grep qwen --columns short,quant,size,score --json
+target/release/aimbot generate --config host.yaml --out llama-swap.yaml --manifest host-manifest.json
+target/release/aimbot validate --config host.yaml
+target/release/aimbot groups --config host.yaml --check llama-swap.yaml
+target/release/aimbot argv Qwen/Qwen3.8-Flash-Next --quant UD-IQ4_XS --profile tool-use
+target/release/aimbot locate --single unsloth/Z-Image-Turbo-GGUF:Q8_0
+target/release/aimbot refs --config host.yaml
+target/release/aimbot prefetch --config host.yaml --yes
+target/release/aimbot cleanup --config host.yaml --dry-run
+target/release/aimbot clients --api-base http://localhost:7860/v1 ~/.pi/agent/models.json
+target/release/aimbot exec sd-server --diffusion-model hf://unsloth/Z-Image-Turbo-GGUF:Q8_0
+```
+
+with no subcommand (or with `--flags` / `query`), `aimbot` queries the roster
+with the same fit, kv cache, retention curve, composite score and column
+rendering as the dashboard.
+
+a host config states policy: hardware, which engines are enabled and how
+their binaries are named, the resident set, the swap groups and the served
+lines, each naming a model, a `quant` (a bare tag, or `repo:tag` where the tag
+alone matches more than one repo) and an `engine`. everything that follows
+from a registry fact is derived: the server argv, drafters, crispasr backends
+and licence gates, embedding readouts, image components, samplers, thinking
+levels, prompt cache sizes from each entry's headroom, group membership and
+the solo line. `extends:` names an example under `examples/` that the config is
+laid over. without `--config` it reads `~/.config/aimbot/models.yaml`, then
+`/etc/aimbot/models.yaml`, and without `--out` it writes
+`$XDG_STATE_HOME/aimbot/llama-swap.yaml`. passing `--manifest FILE` also emits
+a neutral json host manifest beside the llama-swap config, and generated server
+macros launch `hf://`-addressed runtimes (crispasr, stable-diffusion.cpp,
+tts.cpp, audio.cpp) through `aimbot exec`.
+
+a line without `engine:` runs on the engine the registry recommends for its
+rung: a release build of llama.cpp wherever one loads the file, unsloth's
+fork only where it is the one that can, crispasr where its catalog names the
+rung's backend, stable-diffusion.cpp for an image pipeline. it is per rung
+because one model's files are converted for different engines: ggml-org's
+inkling 2 mini files load on neither llama.cpp, and cstr's qwen3-tts
+conversions are crispasr's where audio.cpp's package is its own. a host
+renames a recommendation with `substitute: {llama.cpp: unslothai/llama.cpp}`
+or overrides one line with `engine:`, and a recommendation the host has not
+enabled is refused by name rather than swapped for another silently.
+
+the operational subcommands share the same registry and cache rules:
+
+- `validate` checks registry refs, sampling profiles, engines, context windows
+  (including the 4x yarn ceiling), per-entry resident budgets, and the resident
+  loadout.
+- `groups` prints derived swap-group membership or diffs it against a live
+  `llama-swap.yaml` (`--check`).
+- `argv` prints the runnable server command for one model and rung using the
+  same builder the dashboard runs.
+- `locate`, `refs`, `prefetch`, and `cleanup` read the local huggingface hub
+  cache natively (`HF_HUB_CACHE` / `HF_HOME`), handle sharded ggufs and scaled
+  lora refs, shell out to `hf` only for downloads and full-repo deletions, and
+  include `--repair` for unlistable cache pointers.
+- `clients` syncs `pi`, `opencode`, `goose`, `qwen`, and `llm` client configs
+  from a live `/v1/models` endpoint (`--api-base`) or offline from a host
+  config (`--config`), using atomic temp-file + rename writes so live file
+  watchers never read a partial config.
+- `exec` rewrites `hf://owner/repo[:fragment[:scale]]` arguments (including
+  comma-separated lora lists and sharded ggufs) to local cache paths, writes
+  per-port json `--config` files under `$XDG_RUNTIME_DIR/aimbot` when launching
+  `audiocpp_server` with `--family`/`--model`, and execs in place.
+
+`tests/fixtures/host/golden.yaml` holds `aimbot generate` to its expected
+output byte for byte, and `tests/query` checks the rust query cli against
+`scripts/roster.js` across the full roster. the crate that decides (`crates/core`)
+does no io and compiles via `crates/wasm` to `docs/aimbot.wasm`, which the
+dashboard loads on boot to drive operate-tab commands, roster ranking, and
+filter counts from the same code.
+
 ## adapters
 
 an abliteration removes one direction from every matrix that writes the
@@ -686,6 +775,18 @@ carries the separate C++ reimplementation published beside it as well as the
 crispasr backend that has since landed. selecting none is no filter at all,
 which is also how the entries nothing here runs become visible.
 
+llama.cpp means a RELEASE build: an architecture on an open PR is not one of
+its models, however the header spells it. `unslothai/llama.cpp` is unsloth's
+prebuilt, which has no git ref of its own -- it is a mainline tag with pinned
+PRs merged on top -- so `fetch-unsloth-support` reads the two files the fork
+builds it from: the architectures its feature checks assert and the PRs it
+pins. it loads what mainline does plus those, and a file whose own `runtime:`
+block points at its fork. selecting it alone and leaving llama.cpp off is
+not the same as asking what only the prebuilt runs, since the filter is
+any-of; the `unslothai/llama.cpp` rows without a `llama.cpp` chip are that
+list -- today the three inklings, inkling 2 mini among them on a loop layout
+no release carries.
+
 **support is derived from the ARCHITECTURE, not asserted per model.** a gguf
 says what it is in its own header, and each engine publishes the architectures
 it dispatches on: llama.cpp's `LLM_ARCH_NAMES`, read out of its git history by
@@ -729,18 +830,6 @@ runtime here loads, rather than a command that cannot work.
 
 **the factor sidebar, the presets and the SCORE follow the modality.** the
 sidebar lists 97 factors over the text roster, 13 over the transcription one, 6
-llama.cpp means a RELEASE build: an architecture on an open PR is not one of
-its models, however the header spells it. `unslothai/llama.cpp` is unsloth's
-prebuilt, which has no git ref of its own -- it is a mainline tag with pinned
-PRs merged on top -- so `fetch-unsloth-support` reads the two files the fork
-builds it from: the architectures its feature checks assert and the PRs it
-pins. it loads what mainline does plus those, and a file whose own `runtime:`
-block points at its fork. selecting it alone and leaving llama.cpp off is
-not the same as asking what only the prebuilt runs, since the filter is
-any-of; the `unslothai/llama.cpp` rows without a `llama.cpp` chip are that
-list -- today the three inklings, inkling 2 mini among them on a loop layout
-no release carries.
-
 over synthesis and 7 over image generation, because a slider that moves nothing
 on screen is not a decision: a word error rate is not a question you can ask of
 a text model, and 60 text benchmarks are not a question you can ask of whisper.
@@ -1438,10 +1527,9 @@ under a dom stub to ask.
 
 `scripts/roster.js` is that arithmetic with the page taken off -- 2476 of the
 script's lines never touched the dom, against 639 that did. `build-viewer`
-inlines it above the viewer's own script when it writes `docs/index.html`, so
-the site is still one file with no build step for the reader; `scripts/aimbot`
-requires it under node with no stub at all, which is also four times faster
-than parsing the page was.
+inlines it above the viewer's own script when it writes `docs/index.html`, and
+`crates/core` implements the same pure arithmetic in rust for both the `aimbot`
+cli and `docs/aimbot.wasm`.
 
 the boundary is enforced rather than hoped for. `build-viewer` refuses to
 inline a module that calls `document.querySelector`, `localStorage.getItem` or
@@ -1502,19 +1590,20 @@ comparison is against, `dash.quality`/`dash.gib` for the ranking itself,
 
 ## the same questions from a terminal
 
-`scripts/aimbot` is the dashboard with no browser. it boots the shipped page
-the way `dashboard-table` and `tests/e2e` do, sets whatever the flags asked
-for, and prints the rows the page would have drawn.
+`aimbot` (`make bin`, `target/release/aimbot`) is the dashboard with no
+browser. it embeds `docs/data.json` and runs the same rust arithmetic as
+`docs/aimbot.wasm`, sets whatever the flags asked for, and prints the rows the
+page would have drawn.
 
 ```
-./scripts/aimbot                                  # the default view, ranked
-./scripts/aimbot --list                           # what you can ask for
-./scripts/aimbot --grep qwen --columns short,quant,size,score
-./scripts/aimbot --ram 24 --reserve 2 --ctx 32768 --sort size --asc
-./scripts/aimbot --modality a2t --columns short,kind,langs
-./scripts/aimbot --weights coding --limit 10
-./scripts/aimbot --min-params 1b --max-params 4b --sort params --asc
-./scripts/aimbot --all --sort downloads --json
+target/release/aimbot                             # the default view, ranked
+target/release/aimbot --list                      # what you can ask for
+target/release/aimbot --grep qwen --columns short,quant,size,score
+target/release/aimbot --ram 24 --reserve 2 --ctx 32768 --sort size --asc
+target/release/aimbot --modality a2t --columns short,kind,langs
+target/release/aimbot --weights coding --limit 10
+target/release/aimbot --min-params 1b --max-params 4b --sort params --asc
+target/release/aimbot --all --sort downloads --json
 ```
 
 `--min-params` and `--max-params` are a size CLASS, which is not the question

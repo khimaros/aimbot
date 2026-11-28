@@ -1,0 +1,220 @@
+# a host config for a 128gib unified-memory box, exercising every engine and
+# entry shape `aimbot generate` has to emit. `golden.yaml` beside it is what
+# llama-tools' python generator wrote from this file, the argv the port matches.
+
+extends: strix-halo-128
+
+hardware:
+  ram_gib: 128
+  reserve_gib: 11
+
+serve:
+  slots: 1
+  kv_type: f16
+  offload: all
+  prompt_cache: auto
+
+vars:
+  home: /home/user
+
+engines:
+  llama.cpp:
+    enabled: true
+    binary: llama-server
+    backend: vulkan
+    args:
+    - --log-timestamps
+    - --log-prompts-dir /tmp/llama-prompts/
+  unslothai/llama.cpp:
+    enabled: true
+    binary_prefix: unsloth-
+    backend: vulkan
+    args:
+    - --log-timestamps
+    - --log-prompts-dir /tmp/llama-prompts/
+  crispasr:
+    enabled: true
+    binary: crispasr
+    threads: 16
+    asr:
+      vad_model: hf://ggml-org/whisper-vad:ggml-silero-v6.2.0.bin
+      diarize_method: pyannote
+      segment_model: hf://cstr/pyannote-v3-segmentation-GGUF:pyannote-seg-3.0.gguf
+      diarize_embedder: hf://cstr/titanet-large-GGUF:titanet-large.gguf
+    tts:
+      voice_dir: ${home}/.local/share/crispasr/voices
+      watermark: off
+  stable-diffusion.cpp:
+    enabled: true
+    binary: sd-server
+    args:
+    - --diffusion-fa
+    - --verbose
+
+server_manager:
+  kind: llama-swap
+  listen: ":7860"
+  start_port: 7861
+  health_check_timeout: 14400
+  log_level: debug
+  log_to_stdout: both
+
+consent_attestation: "operator attests to holding rights to the reference audio"
+spoken_disclaimer: false
+
+accept_licenses: [other]
+
+selection:
+  resident: [llm-1, tts-1-hd, stt-1]
+
+  groups:
+    text-to-image:     {persistent: false, exclusive: false, swap: true}
+    speech-to-text:    {persistent: false, exclusive: false, swap: true}
+    text-to-speech:    {persistent: false, exclusive: false, swap: true}
+    embedding:         {persistent: false, exclusive: false, swap: true}
+    topic-naming:      {persistent: false, exclusive: false, swap: true}
+    tool-use:          {persistent: false, exclusive: false, swap: true}
+    code-apply:        {persistent: false, exclusive: false, swap: true}
+    code-autocomplete: {persistent: false, exclusive: false, swap: true}
+    public:            {persistent: false, exclusive: false, swap: true}
+    remote:            {persistent: false, exclusive: false, swap: false}
+    default:           {persistent: false, exclusive: false, swap: true, default: true}
+    solo:              {persistent: false, exclusive: true, swap: true}
+
+  models:
+    breeze-tts-2:Q8_0:
+      model: BreezeBlue/Breeze-TTS-2
+      engine: crispasr
+      quant: cstr/breeze-tts-2-GGUF:Q8_0
+      ctx: 2048
+    deepseek-v4-flash:UD-IQ3_XXS:
+      model: deepseek-ai/DeepSeek-V4-Flash-0731
+      engine: unslothai/llama.cpp
+      quant: UD-IQ3_XXS
+      profile: thinking
+      ctx: 196608
+    embeddinggemma-2:Q8_0:
+      model: google/embeddinggemma-2
+      engine: unslothai/llama.cpp
+      quant: Q8_0
+      profile: instruct
+      ctx: 8192
+    ernie-image-turbo:Q8_0:
+      model: baidu/ERNIE-Image-Turbo
+      engine: stable-diffusion.cpp
+      quant: Q8_0
+      profile: image
+      aliases: [tti-1, gpt-image-1.5]
+    functiongemma-270m-it:Q8_0:
+      model: google/functiongemma-270m-it
+      engine: llama.cpp
+      quant: Q8_0
+      profile: instruct
+      ctx: 32768
+    gemma-4-e4b-it:Q8_0:
+      model: google/gemma-4-E4B-it
+      engine: unslothai/llama.cpp
+      quant: unsloth/gemma-4-E4B-it-GGUF:Q8_0
+      profile: thinking
+      ctx: 131072
+    gemma-4-31b-it:Q8_0:
+      model: google/gemma-4-31B-it
+      engine: unslothai/llama.cpp
+      quant: Q8_0
+      profile: thinking
+      ctx: 262144
+    inkling-small:UD-IQ3_S:
+      model: thinkingmachines/Inkling-Small
+      engine: unslothai/llama.cpp
+      quant: UD-IQ3_S
+      profile: thinking
+      ctx: 262144
+    inkling-2-mini:UD-Q8_K_XL:
+      model: thinkingmachines/Inkling-2-Mini
+      engine: unslothai/llama.cpp
+      quant: UD-Q8_K_XL
+      profile: thinking
+      ctx: 262144
+    minimax-h3-image:UD-Q4_K_XL:
+      model: MiniMaxAI/MiniMax-H3-Image
+      engine: stable-diffusion.cpp
+      quant: UD-Q4_K_XL
+      profile: image
+    moss-transcribe-diarize:Q8_0:
+      model: OpenMOSS-Team/MOSS-Transcribe-Diarize
+      engine: crispasr
+      quant: Q8_0
+      aliases: [diarize-1]
+      timeouts:
+        response_header: 600
+    qwen-image-2.1:Q8_0:
+      model: Qwen/Qwen-Image-2.1
+      engine: stable-diffusion.cpp
+      quant: leejet/Qwen-Image-2.1-GGUF:Q8_0
+      profile: image
+    qwen3-coder-30b-a3b-instruct:Q8_0:
+      model: Qwen/Qwen3-Coder-30B-A3B-Instruct
+      engine: unslothai/llama.cpp
+      quant: Q8_0
+      profile: instruct
+      ctx: 262144
+      groups: [public]
+    qwen3-tts-1.7b-customvoice:Q8_0:
+      model: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
+      engine: crispasr
+      quant: cstr/qwen3-tts-1.7b-customvoice-GGUF:Q8_0
+      aliases: [tts-1, tts-1-hd]
+    qwen3-tts-1.7b-voicedesign:Q8_0:
+      model: Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign
+      engine: crispasr
+      quant: cstr/qwen3-tts-1.7b-voicedesign-GGUF:Q8_0
+    qwen3.5-4b:Q8_0:
+      model: Qwen/Qwen3.5-4B
+      engine: unslothai/llama.cpp
+      quant: Q8_0
+      profile: tool-use
+      ctx: 262144
+    qwen3.6-35b-a3b:Q8_0:
+      model: Qwen/Qwen3.6-35B-A3B
+      engine: unslothai/llama.cpp
+      quant: unsloth/Qwen3.6-35B-A3B-MTP-GGUF:Q8_0
+      profile: tool-use
+      ctx: 262144
+      aliases: [llm-1-mini]
+      args:
+      - --reasoning-preserve
+    qwen3.8-27b:Q8_0:
+      model: Qwen/Qwen3.8-27B
+      engine: unslothai/llama.cpp
+      quant: unsloth/Qwen3.8-27B-GGUF:Q8_0
+      profile: thinking
+      ctx: 262144
+      extended: true
+    qwen3.8-flash-next:UD-IQ4_XS:
+      model: Qwen/Qwen3.8-Flash-Next
+      engine: unslothai/llama.cpp
+      quant: UD-IQ4_XS
+      profile: thinking
+      ctx: 262144
+      aliases: [llm-1]
+      args:
+      - --reasoning-preserve
+      - --lazy-mode on
+    qwen3.8-flash-next-hierophant:UD-IQ4_XS:
+      model: Qwen/Qwen3.8-Flash-Next
+      engine: unslothai/llama.cpp
+      quant: UD-IQ4_XS
+      profile: thinking
+      ctx: 262144
+      aliases: [hierophant-1]
+      args:
+      - --reasoning-preserve
+      - --lazy-mode on
+      - --lora hf://khimaros/unsloth-Qwen3.8-Flash-Next-hierophant-LoRA-GGUF:UD-IQ4_XS
+    whisper-large-v3-turbo:Q8_0:
+      model: openai/whisper-large-v3-turbo
+      engine: crispasr
+      quant: Q8_0
+      aliases: [stt-1, whisper-1]
+      timeouts:
+        response_header: 600

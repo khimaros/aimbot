@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""`aimbot validate` and `aimbot groups` end to end against host configs.
+
+    tests/validate      # cargo builds the binary, then every case runs
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BINARY = ROOT / "target" / "release" / "aimbot"
+FIXTURE = ROOT / "tests" / "fixtures" / "host" / "models.yaml"
+GOLDEN = ROOT / "tests" / "fixtures" / "host" / "golden.yaml"
+
+CASES = []
+
+
+def test(fn):
+    CASES.append(fn)
+    return fn
+
+
+def eq(got, want, what):
+    if got != want:
+        raise AssertionError("%s\n  got:  %r\n  want: %r" % (what, got, want))
+
+
+def aimbot(*args):
+    return subprocess.run([str(BINARY), *args], capture_output=True, text=True, check=False)
+
+
+def validate_text(yaml_text, extra_args=()):
+    with tempfile.TemporaryDirectory() as d:
+        cfg = Path(d) / "models.yaml"
+        cfg.write_text(yaml_text)
+        return aimbot("validate", "--config", str(cfg), *extra_args)
+
+
+@test
+def valid_host_fixture_passes_validate_text_and_json():
+    r = aimbot("validate", "--config", str(FIXTURE))
+    eq(r.returncode, 0, "fixture validates clean: %s" % r.stderr)
+    eq("0 error(s)" in r.stdout, True, "prints summary: %s" % r.stdout)
+
+    rj = aimbot("validate", "--config", str(FIXTURE), "--json")
+    eq(rj.returncode, 0, "json validate exits 0: %s" % rj.stderr)
+    eq(json.loads(rj.stdout), [], "json findings empty")
+
+
+@test
+def validate_catches_bad_model_quant_profile_and_groups():
+    cfg = """hardware: {ram_gib: 128, reserve_gib: 11}
+engines: {llama.cpp: {enabled: true}}
+selection:
+  groups:
+    a: {swap: true}
+    b: {swap: true}
+  models:
+    ghost:Q8_0:
+      model: nobody/No-Such-Model
+      quant: Q8_0
+    badq:NOPE:
+      model: Qwen/Qwen3.5-4B
+      quant: NOPE_TAG
+      profile: nonexistent-profile
+      groups: [missing-group]
+"""
+    r = validate_text(cfg, ("--json",))
+    eq(r.returncode, 1, "bad config exits 1")
+    rows = json.loads(r.stdout)
+    msgs = "\n".join(x["error"] for x in rows)
+    for needle in ("default: true", "not in the registry", "no rung matches",
+                   "missing-group", "profile"):
+        eq(needle in msgs, True, "expected %r in findings:\n%s" % (needle, msgs))
+
+
+@test
+def validate_enforces_context_window_and_rope_factor():
+    base = """hardware: {ram_gib: 128, reserve_gib: 11}
+engines: {llama.cpp: {enabled: true}}
+selection:
+  groups: {default: {default: true, swap: true}}
+  models:
+    m:Q8_0:
+      model: Qwen/Qwen3.5-4B
+      quant: Q8_0
+      profile: tool-use
+      ctx: %d
+%s"""
+    # Qwen3.5-4B native context is 262144; 524288 needs extended: true
+    r1 = validate_text(base % (524288, ""), ("--json",))
+    eq(r1.returncode, 1, "unextended overshoot fails")
+    eq("extended: true" in r1.stdout, True, "names extended opt-in: %s" % r1.stdout)
+
+    # 2x with extended: true passes context (fits on 128g box)
+    r2 = validate_text(base % (524288, "      extended: true\n"), ("--json",))
+    eq(r2.returncode, 0, "2x extended passes: %s" % r2.stdout)
+
+    # 5x with extended: true exceeds MAX_ROPE_FACTOR (4x)
+    r3 = validate_text(base % (1500000, "      extended: true\n"), ("--json",))
+    eq(r3.returncode, 1, "past 4x fails even with extended: true")
+    eq("yarn" in r3.stdout, True, "explains rope factor ceiling: %s" % r3.stdout)
+
+
+@test
+def validate_enforces_budget_and_resident_loadout():
+    tiny_box = """hardware: {ram_gib: 4, reserve_gib: 1}
+engines: {llama.cpp: {enabled: true}}
+selection:
+  groups: {default: {default: true, swap: true}}
+  resident: [a, ghost-alias]
+  models:
+    m:Q8_0:
+      model: Qwen/Qwen3.5-4B
+      quant: Q8_0
+      profile: tool-use
+      aliases: [a]
+      ctx: 32768
+"""
+    r = validate_text(tiny_box, ("--json",))
+    eq(r.returncode, 1, "over-budget config fails")
+    msgs = "\n".join(x["error"] for x in json.loads(r.stdout))
+    eq("budget" in msgs, True, "reports budget overflow: %s" % msgs)
+    eq("ghost-alias" in msgs, True, "reports unknown resident alias: %s" % msgs)
+
+
+@test
+def validate_multi_slot_kv_and_served_name_residents():
+    # Qwen3-Coder-30B-A3B Q8_0 (~30.2 GiB weights) at 262144 ctx (~24 GiB kv/slot):
+    # 1 slot (~54 GiB) fits 64 GiB budget; 2 slots (~78 GiB) overflows 64 GiB budget,
+    # while per-slot ctx (262144) still clears native context check without extended: true
+    base = """hardware: {ram_gib: 68, reserve_gib: 4}
+engines: {llama.cpp: {enabled: true}}
+selection:
+  groups: {default: {default: true, swap: true}}
+  resident: [coder:Q8_0]
+  models:
+    coder:Q8_0:
+      model: Qwen/Qwen3-Coder-30B-A3B-Instruct
+      quant: Q8_0
+      profile: instruct
+      ctx: 262144
+      slots: %d
+"""
+    r1 = validate_text(base % 1, ("--json",))
+    eq(r1.returncode, 0, "1 slot fits budget and served-name resident passes: %s" % r1.stdout)
+
+    r2 = validate_text(base % 2, ("--json",))
+    eq(r2.returncode, 1, "2 slots overflows budget via multi-slot kv")
+    msgs2 = "\n".join(x["error"] for x in json.loads(r2.stdout))
+    eq("budget" in msgs2, True, "reports budget overflow: %s" % msgs2)
+    eq("extended: true" in msgs2, False, "per-slot ctx does not trip native context check: %s" % msgs2)
+
+    r0 = validate_text(base % 0, ("--json",))
+    eq(r0.returncode, 1, "slots: 0 is rejected")
+    eq("slots" in r0.stdout, True, "names invalid slots: %s" % r0.stdout)
+
+
+@test
+def groups_lists_membership_and_checks_against_golden_yaml():
+    r = aimbot("groups", "--config", str(FIXTURE))
+    eq(r.returncode, 0, "groups exits clean: %s" % r.stderr)
+    eq("default" in r.stdout and "text-to-image" in r.stdout, True,
+       "lists derived groups: %s" % r.stdout)
+
+    rc = aimbot("groups", "--config", str(FIXTURE), "--check", str(GOLDEN))
+    eq(rc.returncode, 0, "groups --check matches golden: %s\n%s" % (rc.stdout, rc.stderr))
+    eq("reproduce exactly" in rc.stdout, True, "reports exact reproduction: %s" % rc.stdout)
+
+    with tempfile.TemporaryDirectory() as d:
+        bad = Path(d) / "bad.yaml"
+        original = GOLDEN.read_text()
+        tampered = original.replace('    - "ernie-image-turbo:Q8_0"\n', "")
+        eq(tampered != original, True, "fixture actually tampered")
+        bad.write_text(tampered)
+        rb = aimbot("groups", "--config", str(FIXTURE), "--check", str(bad))
+        eq(rb.returncode, 1, "groups --check fails on drifted config")
+        eq("DIFF" in rb.stdout, True, "reports DIFF: %s" % rb.stdout)
+
+
+def main():
+    build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
+                           cwd=ROOT)
+    if build.returncode:
+        sys.exit("!!! cargo build failed")
+    failed = 0
+    for fn in CASES:
+        try:
+            fn()
+            print("ok   %s" % fn.__name__)
+        except AssertionError as e:
+            failed += 1
+            print("FAIL %s\n       %s" % (fn.__name__, str(e).replace("\n", "\n       ")))
+    print("%d cases, %d failed" % (len(CASES), failed))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

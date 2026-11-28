@@ -1935,9 +1935,11 @@ def the_page_day_moves_when_what_ships_does_and_only_then():
 
 
 def aimbot_cli(*argv):
-    """(returncode, stdout, stderr) from the query cli."""
-    r = subprocess.run([os.path.join(ROOT, "scripts", "aimbot")] + list(argv),
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    """(returncode, stdout, stderr) from the rust aimbot query cli."""
+    r = subprocess.run(
+        [os.path.join(ROOT, "target", "release", "aimbot"),
+         "--data", os.path.join(ROOT, "docs", "data.json")] + list(argv),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     return r.returncode, r.stdout, r.stderr
 
 
@@ -1946,14 +1948,9 @@ def the_arithmetic_is_a_module_that_needs_no_browser():
     """The page used to BE the implementation, so reading it meant faking a dom.
 
     `scripts/roster.js` is the fit, the kv cache, the retention curves and the
-    composite with no page around it. Three things need those answers and only
-    one is a browser, so it is a module: `docs/index.html` inlines it,
-    `scripts/aimbot` requires it, and neither can drift from the other because
-    there is nothing to drift from.
-
-    What makes it a module rather than a file that happens to be separate is
-    that it loads under node with no dom stub at all -- which is the thing this
-    asserts, by requiring it in a bare subprocess.
+    composite with no page around it. `docs/index.html` inlines it alongside
+    `docs/aimbot.wasm`, and it still loads under node with no dom stub at all
+    -- which is the thing this asserts, by requiring it in a bare subprocess.
     """
     roster = os.path.join(ROOT, "scripts", "roster.js")
     data = os.path.join(ROOT, "docs", "data.json")
@@ -2010,12 +2007,10 @@ def the_query_cli_offers_the_dashboard_columns_and_no_others():
     missing = keys - offered
     eq(missing, set(), "every page column is offered, missing %r" % sorted(missing))
 
-    # and the cli does not carry its own copy. a column key may appear in its
-    # source only as one of its own option names -- `--ctx` sets the context to
-    # fit a cache for and collides with the `ctx` column by coincidence -- so
-    # the test is that every occurrence is explained by a flag rather than by a
-    # list of columns
-    src = open(os.path.join(ROOT, "scripts", "aimbot")).read()
+    # and the cli wrapper does not carry its own list of columns: it reads the
+    # vocabulary from aimbot_core::roster, and a column key may appear in its
+    # source only as one of its own option names (`--ctx`).
+    src = open(os.path.join(ROOT, "crates", "aimbot", "src", "query.rs")).read()
     options = set(re.findall(r'"--([a-z0-9-]+)"', src))
     named = sorted(k for k in keys
                    if ("'%s'" % k in src or '"%s"' % k in src) and k not in options)
@@ -2123,13 +2118,7 @@ def the_query_cli_fits_to_the_hardware_it_is_given():
 
 @test
 def the_query_cli_finds_its_install_through_a_symlink():
-    """A cli is put on PATH by linking to it, and the link is not the install.
-
-    `os.path.abspath` resolves `.` and `..` and stops: it keeps the directory
-    the LINK is in. So `ln -s .../scripts/aimbot ~/bin/aimbot` made the tool
-    look for `roster.js` and `docs/data.json` beside the link, which is the
-    one place they are never going to be, and the error named a path the user
-    had never heard of. `realpath` follows the link to the install.
+    """A cli is put on PATH by linking to it, and works with no checkout nearby.
 
     Run through a link in a directory with nothing else in it, so a pass
     cannot come from the real tree happening to be nearby.
@@ -2137,7 +2126,7 @@ def the_query_cli_finds_its_install_through_a_symlink():
     tmp = tempfile.mkdtemp()
     try:
         link = os.path.join(tmp, "aimbot")
-        os.symlink(os.path.join(ROOT, "scripts", "aimbot"), link)
+        os.symlink(os.path.join(ROOT, "target", "release", "aimbot"), link)
         r = subprocess.run([link, "--limit", "1", "--columns", "short"],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                            text=True, cwd=tmp)
@@ -3776,13 +3765,8 @@ def load_write_prose():
 
 @test
 def a_forum_scores_how_a_model_was_received_rather_than_how_its_comments_ranked():
-    """The community facet was log(mentions) x the median upvote percentile of
-    the comments naming the model. hacker news publishes no comment scores and
-    huggingface's are nearly all zero, so on both that percentile was 0 for every
-    model and the facet one tied value; on reddit glm-5.3-flash ranked 97th
-    against qwen3.8 flash next's 80th with half the mentions and less approval.
-    Reception is what the opinionated mentions said, smoothed by one opinion
-    each way so that a handful reads near even and none reads as even."""
+    """Empirical-Bayes forum approval rate: shrinks thin samples toward neutral
+    0.5 without letting raw mention volume drown out negative reception."""
     au = load_script_with_research("analyze_usecase", "analyze-usecase")
     src = lambda n, pos, neg, rel: {"mentions": n, "positive": pos, "negative": neg,  # noqa: E731
                                      "approval": round(100.0 * pos / (pos + neg)) if pos + neg else None,
@@ -3792,15 +3776,18 @@ def a_forum_scores_how_a_model_was_received_rather_than_how_its_comments_ranked(
                                              "level1techs": src(1, 0, 0, None)}})
     glm = au.community_facet({"by_source": {"reddit-localllama": src(77, 9, 5, 54.2),
                                             "hackernews": src(18, 3, 2, 0.0)}})
+    panned = au.community_facet({"by_source": {"reddit-localllama": src(200, 10, 40, 50.0)}})
     eq(qwen["community.reddit-localllama"]["value"] > glm["community.reddit-localllama"]["value"],
-       True, "more mentions and more approval read higher, whatever the upvotes: %r %r"
+       True, "stronger approval reads higher, whatever the upvotes: %r %r"
        % (qwen["community.reddit-localllama"]["value"], glm["community.reddit-localllama"]["value"]))
-    eq(qwen["community.reddit-localllama"]["value"], round(math.log1p(163) * 15 / 20, 2),
-       "volume, log-damped, times the share of opinions that were positive, smoothed")
+    eq(qwen["community.reddit-localllama"]["value"], round((14 + 6) / (14 + 4 + 12), 2),
+       "empirical-bayes approval rate with prior strength 12 centered at 0.5")
     eq(qwen["community.hackernews"]["value"] > glm["community.hackernews"]["value"], True,
        "a forum with no comment scores still separates two models")
-    eq(qwen["community.level1techs"]["value"], round(math.log1p(1) * 0.5, 2),
-       "and one with no opinions reads as even, keeping its facet and its quotes")
+    eq(qwen["community.level1techs"]["value"], 0.5,
+       "and one with no opinions reads as neutral 0.5, keeping its facet and its quotes")
+    eq(panned["community.reddit-localllama"]["value"] < 0.5, True,
+       "a heavily criticized popular model drops below neutral 0.5 rather than riding mention volume")
 
 
 @test
@@ -5261,21 +5248,25 @@ def a_config_with_no_language_model_claims_no_input():
 
 @test
 def the_retention_curve_follows_model_size():
-    """one fitted curve per size, blended on log parameters between them.
+    """parametric precision-scaling curve over bits per weight and effective size.
 
-    the anchors are the pooled coding and agentic evidence at 3.1 bpw: about 0.77
-    kept near 8b, 0.90 near 32b and 0.96 from 400b up. a model of unknown size
-    reads the middle curve, and nothing ever keeps less with more bits.
+    calibrated to pooled coding and agentic sweeps at 3.1 bpw (~0.78 near 8b,
+    ~0.89 near 32b, ~0.97 near 400b), using geometric effective size for sparse
+    MoEs and decaying smoothly toward zero below 2 bpw.
     """
     bt = load_script("build_tables", os.path.join(RESEARCH, "build-tables"))
     near = lambda a, b, tol, what: eq(abs(a - b) <= tol, True, "%s: got %.3f want %.3f" % (what, a, b))
-    near(bt.retention(3.1, 8), 0.77, 0.03, "8b at 3.1 bpw")
-    near(bt.retention(3.1, 32), 0.90, 0.02, "32b at 3.1 bpw")
-    near(bt.retention(3.1, 671), 0.96, 0.01, "671b at 3.1 bpw")
+    near(bt.retention(3.1, 8), 0.78, 0.03, "8b at 3.1 bpw")
+    near(bt.retention(3.1, 32), 0.89, 0.02, "32b at 3.1 bpw")
+    near(bt.retention(3.1, 400), 0.97, 0.02, "400b at 3.1 bpw")
     eq(bt.retention(3.1, None), bt.retention(3.1, 32), "unknown size reads the middle curve")
     mid = bt.retention(3.1, 100)
     eq(bt.retention(3.1, 32) < mid < bt.retention(3.1, 400), True,
        "a 100b model reads between its neighbours: %.3f" % mid)
+    eq(bt.retention(2.0, 500, 23) < bt.retention(2.0, 500, 500), True,
+       "a sparse MoE keeps less at 2 bpw than a dense model of the same total size")
+    eq(bt.retention(1.4, 400) < bt.retention(1.6, 400), True,
+       "retention keeps decaying smoothly below 1.6 bpw")
     for p in (1, 8, 20, 32, 100, 400, 2000):
         pts = bt.curve_for(p)
         eq(all(b[1] >= a[1] for a, b in zip(pts, pts[1:])), True,
@@ -9493,6 +9484,84 @@ def the_layout_table_is_published_as_json_with_each_head_resolved():
        "the shipped file carries jev-omni's head")
     eq(shipped["layouts"]["decider-plain"]["affixes"]["assistant_open"], "\nAnswer: (",
        "and a whitespace-exact string survives the build")
+
+
+@test
+def the_runtime_file_carries_what_a_server_needs_and_no_prose():
+    """`docs/runtime.json` is the one input the rust generator embeds.
+
+    it is the page's payload cut down to run-time facts: each model's raw
+    runtime block and rungs, so the generator re-derives loadability against
+    whichever unsloth release a host probed instead of trusting the newest
+    one, and every captured release beside them. prose, scores and the
+    per-tensor mix are the page's and stay there.
+    """
+    mod = load_script("build_viewer", os.path.join(ROOT, "scripts", "build-viewer"))
+    rung = {"quant": "UD-Q8_K_XL", "gib": 26.1, "bpw": 7.01, "engines_not": ["llama.cpp"],
+            "runtime": {"mainline": False, "pin": "u#389", "note": ["why"]},
+            "types": {"NVFP4": 0.78}}
+    row = {"repo": "p/M", "engines": ["unslothai/llama.cpp"], "facets": {"x": 1},
+           "repos": [{"repo": "q/M-GGUF", "url": "u", "available": [rung]}]}
+    entry = {"kind": "text", "name": {"short": "m", "match": "m"}, "notes": "prose",
+             "ids": {"aa": "m"}, "repos": [{"repo": "q/M-GGUF", "files": {
+                 "UD-Q8_K_XL": {"note": "prose", "runtime": {"mainline": False}}}}],
+             "runtime": {"arch": "a", "mainline": False, "note": "prose"},
+             "speculative": {"type": "draft-dspark", "n_max": 3, "note": "prose"},
+             "sampling": {"thinking": {"temp": 1.0, "source": "vendor-card"}}}
+    payload = {"models": [row], "adapters": [{"repo": "p/A", "repos": [],
+                                              "adapter": {"gib": 0.1}}],
+               "sampling": {"default": "tool-use"}, "groups": [{"about": "prose"}]}
+    data = {"model-facts": {"p/M": {"attn": {"full_layers": 8}, "thinking": {"knob": ["k"]},
+                                    "params_total_b": 26.2, "samplers_shipped": {}},
+                            "p/gone": {}},
+            "gguf-sizes": {"q/M-GGUF": {"UD-Q8_K_XL": 7}, "q/other": {"Q8_0": 1}},
+            "gguf-tensors": {"q/M-GGUF:UD-Q8_K_XL": {"lookup": 0.3, "elements": 9, "bpw": 7,
+                                                     "core_bpw": 5, "types": {}},
+                             "q/M-GGUF:Q2_K": {"elements": 9, "bpw": 2, "types": {}}},
+            "gguf-voices": {"q/T:Q8_0": {"model": "p/T", "voices": ["a", "b"]}},
+            "crispasr": {"backends": {"t": {"accept_license": "other", "models": []},
+                                      "u": {"models": []}}, "caps": {"t": ["voice cloning"]}},
+            "unsloth-support": {"meta": {"repo": "unslothai/llama.cpp", "release": "r2"},
+                                "releases": {"r1": {"base": "b1"}, "r2": {"base": "b2"}}}}
+    out = mod.runtime_export({"p/M": entry, "p/A": {"adapter": {"repo": "a/L"}}}, payload, data)
+    eq(out["version"], mod.RUNTIME_VERSION, "the file says which shape it is")
+    eq(out["unsloth"], {"repo": "unslothai/llama.cpp",
+                        "releases": data["unsloth-support"]["releases"]},
+       "every captured release travels, not only the newest")
+    m = out["models"]["p/M"]
+    eq(sorted(m), ["engines", "facts", "kind", "name", "repos", "rows", "runtime",
+                   "sampling", "speculative"],
+       "scores, cards, forums and leaderboard ids stay on the page")
+    eq(m["name"], {"short": "m"}, "a forum regex is the page's")
+    eq(m["runtime"], {"arch": "a", "mainline": False}, "a note is prose")
+    eq(m["speculative"], {"type": "draft-dspark", "n_max": 3}, "the raw registry block")
+    eq(m["repos"], [{"repo": "q/M-GGUF", "files": {"UD-Q8_K_XL": {"runtime": {
+        "mainline": False}}}}], "the registry's own repo list, as written")
+    eq(m["rows"], [{"repo": "q/M-GGUF", "available": [
+        {"quant": "UD-Q8_K_XL", "gib": 26.1, "bpw": 7.01, "engines_not": ["llama.cpp"],
+         "runtime": {"mainline": False, "pin": "u#389"}}]}],
+       "the page's rungs keep size and loadability and lose the tensor mix")
+    eq(m["facts"], {"attn": {"full_layers": 8}, "thinking": {"knob": ["k"]},
+                    "params_total_b": 26.2}, "the geometry the kv and fit read")
+    eq(out["models"]["p/A"]["adapter"], {"repo": "a/L", "gib": 0.1},
+       "an adapter carries what the page sized it at")
+    eq(out["sizes"], {"q/M-GGUF": {"UD-Q8_K_XL": 7}}, "sizes of the repos models name")
+    eq(out["tensors"], {"q/M-GGUF:UD-Q8_K_XL": {"lookup": 0.3, "elements": 9, "bpw": 7,
+                                                "core_bpw": 5}},
+       "only a rung with a lookup table needs its tensor figures")
+    eq(out["voices"], {"q/T:Q8_0": ["a", "b"]}, "voices by the file that ships them")
+    eq(out["crispasr"], {"accept_license": {"t": "other"}, "caps": {"t": ["voice cloning"]}},
+       "the licence gates and caps crispasr's catalog states")
+    eq("groups" in out, False, "facet groups are the page's")
+    eq(entry["runtime"]["note"], "prose", "the registry handed in is not written to")
+
+    shipped = json.load(open(os.path.join(ROOT, "docs", "runtime.json")))
+    mini = shipped["models"]["thinkingmachines/Inkling-2-Mini"]
+    unsloth = next(r for r in mini["repos"] if r["repo"] == "unsloth/Inkling-2-Mini-GGUF")
+    eq(unsloth["files"]["UD-Q8_K_XL"]["runtime"]["pin"],
+       "https://github.com/unslothai/llama.cpp/pull/395",
+       "the shipped file carries the pin the generator checks a release against")
+    eq(len(shipped["unsloth"]["releases"]) > 1, True, "and more than one release")
 
 
 @test

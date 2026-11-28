@@ -1,0 +1,533 @@
+//! operate-tab command builder, shared between native and wasm32.
+//!
+//! mirrors the flag tables and rules of `swap.rs` so the dashboard and the host
+//! generator speak the same argv for every engine.
+
+use crate::engine::crispasr_fact;
+use crate::py::{NULL, get, list, num, truthy};
+use crate::swap::IMAGE_FLAG;
+use serde_json::{Value, json};
+
+pub const SAMPLER_FLAG: [(&str, &str); 6] = [
+    ("temp", "--temp"),
+    ("top_p", "--top-p"),
+    ("top_k", "--top-k"),
+    ("min_p", "--min-p"),
+    ("presence_penalty", "--presence-penalty"),
+    ("repeat_penalty", "--repeat-penalty"),
+];
+const HEAD_SERVER_FLAGS: [&str; 2] = ["--embeddings", "--pooling none"];
+const AUDIOCPP_TASKS: [&str; 13] = [
+    "gen", "tts", "clon", "vc", "svc", "s2s", "asr", "align", "vad", "diar", "sep", "vdes", "midi",
+];
+const HF_CACHE: &str = "~/.cache/huggingface/hub";
+const DECISION_PROFILE: &str = "decisions";
+
+/// js-compatible stringification: `1.0` renders as `"1"`, matching template literals.
+fn js_show(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::Bool(b) => b.to_string(),
+        Value::String(s) => s.clone(),
+        Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                i.to_string()
+            } else if let Some(u) = n.as_u64() {
+                u.to_string()
+            } else if let Some(f) = n.as_f64() {
+                if f.is_finite() && f.fract() == 0.0 && f.abs() < (1i64 << 53) as f64 {
+                    (f as i64).to_string()
+                } else {
+                    n.to_string()
+                }
+            } else {
+                n.to_string()
+            }
+        }
+        other => other.to_string(),
+    }
+}
+
+fn hf_tag(q: &Value) -> String {
+    let quant = get(q, "quant");
+    if truthy(quant) {
+        js_show(quant)
+    } else {
+        js_show(get(q, "file"))
+    }
+}
+
+fn hf_ref(c: &Value) -> String {
+    format!("hf://{}:{}", js_show(get(c, "repo")), hf_tag(c))
+}
+
+fn component_note(c: &Value) -> String {
+    format!("# also needs ({}): {}", js_show(get(c, "role")), hf_ref(c))
+}
+
+fn with_notes(notes: &[String], argv: &[String]) -> String {
+    let mut lines: Vec<String> = notes.to_vec();
+    lines.push(argv.join(" \\\n  "));
+    lines.join("\n")
+}
+
+fn readout_of<'a>(m: &'a Value, repo: &str) -> &'a Value {
+    for r in list(get(m, "repos")) {
+        if get(r, "repo").as_str() == Some(repo) {
+            let ro = get(r, "readout");
+            if truthy(ro) {
+                return ro;
+            }
+        }
+    }
+    get(m, "readout")
+}
+
+fn server_label(read_kind: Option<&str>, profile: &str) -> String {
+    match read_kind {
+        Some("native") => "llama-server, answering /v1/systemone itself".into(),
+        Some("chat" | "layout") => "llama-server, the backend verdict reads".into(),
+        Some("head") => "llama-server, as the embedding endpoint verdict reads".into(),
+        _ => format!(
+            "llama-server, {} samplers",
+            if profile.is_empty() { "no" } else { profile }
+        ),
+    }
+}
+
+fn partition(m: &Value, role_flags: &Value) -> (Vec<String>, Vec<String>) {
+    let mut args = Vec::new();
+    let mut notes = Vec::new();
+    for c in list(get(m, "components")) {
+        let role = get(c, "role").as_str().unwrap_or("");
+        if let Some(flag) = role_flags.get(role).and_then(Value::as_str) {
+            args.push(format!("{} {}", flag, hf_ref(c)));
+        } else {
+            notes.push(component_note(c));
+        }
+    }
+    (args, notes)
+}
+
+fn llama_command(m: &Value, pick: Option<&Value>, profile: &str, role_flags: &Value) -> Value {
+    let p = get(get(m, "sampling"), profile);
+    let mut cmd = vec!["llama-server".to_string()];
+    if let Some(q) = pick {
+        cmd.push(format!(
+            "--hf-repo {}:{}",
+            js_show(get(q, "repo")),
+            js_show(get(q, "quant"))
+        ));
+    }
+    let lazy_enabled = role_flags.get("lazy") != Some(&Value::Bool(false));
+    let has_lazy_table = pick.is_some_and(|q| {
+        q.get("lookupGib")
+            .or_else(|| q.get("lookup_gib"))
+            .and_then(Value::as_f64)
+            .is_some_and(|g| g > 0.0)
+    });
+    if lazy_enabled && has_lazy_table {
+        cmd.push(crate::hostmem::LAZY_ARG.to_string());
+    }
+    let notes: Vec<String> = list(get(m, "components"))
+        .iter()
+        .map(component_note)
+        .collect();
+    let no_spec = pick.is_some_and(|q| get(q, "speculative") == &Value::Bool(false))
+        || profile == DECISION_PROFILE;
+    let spec = if no_spec {
+        &NULL
+    } else {
+        get(m, "speculative")
+    };
+    if truthy(get(spec, "draft"))
+        && let Some(q) = pick
+    {
+        let draft = get(spec, "draft");
+        if get(draft, "repo") != get(q, "repo") {
+            cmd.push(format!(
+                "--hf-repo-draft {}:{}",
+                js_show(get(draft, "repo")),
+                js_show(get(draft, "file"))
+            ));
+        }
+    }
+    if truthy(get(spec, "type")) {
+        cmd.push(format!("--spec-type {}", js_show(get(spec, "type"))));
+        if truthy(get(spec, "n_max")) {
+            cmd.push(format!(
+                "--spec-draft-n-max {}",
+                js_show(get(spec, "n_max"))
+            ));
+        }
+    }
+    let ctx_native = get(get(m, "facts"), "context_native");
+    if truthy(ctx_native) {
+        cmd.push(format!("-c {}", js_show(ctx_native)));
+    }
+    let pick_repo = pick.and_then(|q| get(q, "repo").as_str());
+    let ro = pick_repo.map(|r| readout_of(m, r)).unwrap_or(&NULL);
+    if get(ro, "kind") == "head" {
+        cmd.extend(HEAD_SERVER_FLAGS.iter().map(|s| s.to_string()));
+        if truthy(ctx_native) {
+            cmd.push(format!("-b {}", js_show(ctx_native)));
+            cmd.push(format!("-ub {}", js_show(ctx_native)));
+        }
+    }
+    for (field, flag) in SAMPLER_FLAG {
+        if let Some(v) = p.get(field).filter(|v| !v.is_null()) {
+            cmd.push(format!("{} {}", flag, js_show(v)));
+        }
+    }
+    cmd.push("--jinja".into());
+    let active_kind = if profile == DECISION_PROFILE {
+        Some("chat")
+    } else if pick.is_some() {
+        get(ro, "kind").as_str()
+    } else {
+        None
+    };
+    json!({
+        "label": server_label(active_kind, profile),
+        "text": with_notes(&notes, &cmd),
+        "open": true,
+    })
+}
+
+fn crispasr_command(m: &Value, pick: Option<&Value>, role_flags: &Value, ref_str: &str) -> Value {
+    let backend = crispasr_fact(pick, m, "backend").map(js_show);
+    let gate = crispasr_fact(pick, m, "accept_license").map(js_show);
+    let speaks = list(get(get(m, "modalities"), "output"))
+        .iter()
+        .any(|o| o == "audio");
+    let reads = list(get(get(m, "crispasr"), "repos"));
+    let mine = pick.is_some_and(|q| reads.is_empty() || reads.contains(get(q, "repo")));
+    let (args, notes) = partition(m, role_flags);
+    let mut cmd = vec!["crispasr".to_string()];
+    if let Some(b) = backend {
+        cmd.push(format!("--backend {}", b));
+    }
+    cmd.push(format!("-m {}", if mine { ref_str } else { "auto" }));
+    cmd.extend(args);
+    if let Some(g) = gate {
+        cmd.push(format!("--accept-license {}", g));
+    }
+    if speaks {
+        cmd.extend([
+            "--tts \"hello world\"".into(),
+            "--tts-output out.wav".into(),
+        ]);
+    } else {
+        cmd.push("-f audio.wav".into());
+    }
+    let label = format!(
+        "crispasr, {}{}",
+        if speaks { "synthesis" } else { "transcription" },
+        if mine {
+            ""
+        } else {
+            " -- it downloads its own conversion"
+        }
+    );
+    json!({"label": label, "text": with_notes(&notes, &cmd)})
+}
+
+fn sd_command(m: &Value, profile: &str, role_flags: &Value, ref_str: &str) -> Value {
+    let (args, notes) = partition(m, role_flags);
+    let comps = list(get(m, "components"));
+    let missing: Vec<String> = role_flags
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(role, _)| !comps.iter().any(|c| get(c, "role").as_str() == Some(role)))
+        .map(|(role, flag)| format!("{} <{}>", js_show(flag), role))
+        .collect();
+    let p = get(get(m, "sampling"), profile);
+    let img_args: Vec<String> = IMAGE_FLAG
+        .iter()
+        .filter_map(|(field, flag)| {
+            let v = p.get(*field)?;
+            let val = match v {
+                Value::Array(a) => a.iter().map(js_show).collect::<Vec<_>>().join(","),
+                other => js_show(other),
+            };
+            Some(format!("{} {}", flag, val))
+        })
+        .collect();
+    let mut cmd = vec!["sd".into(), format!("--diffusion-model {}", ref_str)];
+    cmd.extend(args);
+    cmd.extend(missing);
+    cmd.extend(img_args);
+    cmd.push("-p \"a photograph of a cat\"".into());
+    json!({"label": "stable-diffusion.cpp, three files", "text": with_notes(&notes, &cmd)})
+}
+
+fn audiocpp_command(m: &Value) -> Value {
+    let ac = get(m, "audiocpp");
+    let pk = get(ac, "package");
+    let task = list(get(ac, "tasks"))
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|t| AUDIOCPP_TASKS.contains(t));
+    let mut notes = Vec::new();
+    if truthy(get(pk, "repo")) {
+        notes.push(format!(
+            "# {} is downloaded from {}",
+            js_show(get(pk, "id")),
+            js_show(get(pk, "repo"))
+        ));
+    } else {
+        notes.push("# audio.cpp publishes no package of these weights".into());
+    }
+    if let Some(n) = num(get(ac, "packages")).filter(|n| *n > 1.0) {
+        notes.push(format!(
+            "# {} publishes {} package(s)",
+            js_show(get(ac, "family")),
+            n as i64
+        ));
+    }
+    if truthy(get(pk, "dir")) {
+        notes.push("# --model takes the snapshot directory, not one file".into());
+    }
+    let pk_id = if truthy(get(pk, "id")) {
+        js_show(get(pk, "id"))
+    } else {
+        "<package>".into()
+    };
+    let mut lines = notes;
+    lines.push(format!(
+        "audiocpp_model_manager install {} --models-dir models",
+        pk_id
+    ));
+    let mut cli = vec!["audiocpp_cli".to_string()];
+    if let Some(t) = task {
+        cli.push(format!("--task {}", t));
+    }
+    let fam = if truthy(get(ac, "family")) {
+        js_show(get(ac, "family"))
+    } else {
+        "<family>".into()
+    };
+    cli.push(format!("--family {}", fam));
+    let path = if truthy(get(pk, "path")) {
+        js_show(get(pk, "path"))
+    } else {
+        "models/<package>".into()
+    };
+    cli.push(format!("--model {}", path));
+    match task {
+        Some("asr") => cli.push("--audio audio.wav".into()),
+        Some(_) => cli.extend(["--text \"hello world\"".into(), "--out out.wav".into()]),
+        None => {}
+    }
+    lines.push(cli.join(" \\\n  "));
+    let label = format!(
+        "audio.cpp, {}",
+        get(ac, "family")
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("family not in the catalog")
+    );
+    json!({"label": label, "text": lines.join("\n")})
+}
+
+fn gufo_cache_path(w: &Value) -> String {
+    let repo = get(w, "repo").as_str().unwrap_or("").replace('/', "--");
+    let rev = get(w, "revision")
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("<revision>");
+    let mut parts = vec![
+        HF_CACHE.to_string(),
+        format!("models--{}", repo),
+        format!("snapshots/{}", rev),
+    ];
+    if let Some(f) = get(w, "file").as_str().filter(|s| !s.is_empty()) {
+        parts.push(f.to_string());
+    }
+    parts.join("/")
+}
+
+fn gufo_command(m: &Value, pick: Option<&Value>) -> Value {
+    let g = get(m, "gufo");
+    let rung = list(get(g, "rungs"))
+        .iter()
+        .find(|r| {
+            pick.is_some_and(|q| {
+                get(r, "repo") == get(q, "repo") && get(r, "quant") == get(q, "quant")
+            })
+        })
+        .unwrap_or(&NULL);
+    let weights = list(get(g, "weights"));
+    let w = weights
+        .iter()
+        .find(|x| get(x, "repo") == get(rung, "repo") && get(x, "file") == get(rung, "file"))
+        .or_else(|| weights.first())
+        .unwrap_or(&NULL);
+    let serve = get(g, "serve");
+    let draft_flag = list(get(serve, "flags"))
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|f| *f != "model" && f.ends_with("-model"));
+    let mode = get(serve, "speculative").as_str().filter(|s| !s.is_empty());
+    let draft = match (mode, draft_flag) {
+        (Some(mode), Some(df)) => {
+            let part_want = df.trim_end_matches("-model");
+            weights.iter().find(|x| {
+                !std::ptr::eq(*x, w)
+                    && if let Some(p) = get(x, "part").as_str().filter(|s| !s.is_empty()) {
+                        p == part_want
+                    } else {
+                        get(x, "label")
+                            .as_str()
+                            .unwrap_or("")
+                            .to_ascii_lowercase()
+                            .contains(&mode.to_ascii_lowercase())
+                    }
+            })
+        }
+        _ => None,
+    };
+    let notes: Vec<String> = if truthy(get(w, "repo")) {
+        let mut dl = vec!["hf download".to_string(), js_show(get(w, "repo"))];
+        if let Some(f) = get(w, "file").as_str().filter(|s| !s.is_empty()) {
+            dl.push(f.to_string());
+        }
+        let rev = get(w, "revision")
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("<revision>");
+        dl.push(format!("--revision {}", rev));
+        vec![
+            "# gufo measured its figures on these bytes:".into(),
+            dl.join(" "),
+            "# --revision is the directory: skip it and this path is not there".into(),
+            "# that is hf download's default cache; HF_HOME moves it".into(),
+        ]
+    } else {
+        vec!["# gufo names no weights for this model".into()]
+    };
+    let kind = get(serve, "kind")
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("<kind>");
+    let mut cmd = vec![
+        format!("gufo serve --port 8080 {}", kind),
+        format!(
+            "--model {}",
+            if truthy(get(w, "repo")) {
+                gufo_cache_path(w)
+            } else {
+                "<weights>".into()
+            }
+        ),
+    ];
+    if let Some(m_str) = mode {
+        cmd.push(format!("--speculative {}", m_str));
+    }
+    if let (Some(df), Some(d)) = (draft_flag, draft) {
+        cmd.push(format!("--{} {}", df, gufo_cache_path(d)));
+    }
+    let label = if truthy(serve) {
+        format!("gufo serve {}, on its own guide", kind)
+    } else {
+        "gufo, on its own guide".into()
+    };
+    json!({"label": label, "text": with_notes(&notes, &cmd)})
+}
+
+/// build the operate-tab snippet `{label, text, open?}` for one runtime.
+pub fn build(
+    m: &Value,
+    rt: &Value,
+    pick: Option<&Value>,
+    profile: &str,
+    role_flags: &Value,
+) -> Value {
+    let rt_k = get(rt, "k").as_str().unwrap_or("");
+    let like = get(rt, "like")
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(rt_k);
+    if like == "llama.cpp" {
+        return llama_command(m, pick, profile, role_flags);
+    }
+    let ref_str = match pick {
+        Some(q) => {
+            let f = get(q, "file");
+            let tag = if truthy(f) {
+                js_show(f)
+            } else {
+                js_show(get(q, "quant"))
+            };
+            format!("hf://{}:{}", js_show(get(q, "repo")), tag)
+        }
+        None => "<weights>".into(),
+    };
+    match rt_k {
+        "crispasr" => crispasr_command(m, pick, role_flags, &ref_str),
+        "whisper.cpp" => json!({
+            "label": "whisper.cpp, the files this repo pins are its own",
+            "text": format!("whisper-cli \\\n  -m {} \\\n  -f audio.wav", ref_str),
+        }),
+        "stable-diffusion.cpp" => sd_command(m, profile, role_flags, &ref_str),
+        "TTS.cpp" => {
+            let text = [
+                "tts-cli".to_string(),
+                format!("--model-path {}", ref_str),
+                "--prompt \"hello world\"".into(),
+                "--save-path out.wav".into(),
+            ]
+            .join(" \\\n  ");
+            json!({"label": "TTS.cpp", "text": text})
+        }
+        "audio.cpp" => audiocpp_command(m),
+        "gufo" => gufo_command(m, pick),
+        "vllm" => {
+            let mut cmd = vec![format!("vllm serve {}", js_show(get(m, "repo")))];
+            let ctx = get(get(m, "facts"), "context_native");
+            if truthy(ctx) {
+                cmd.push(format!("--max-model-len {}", js_show(ctx)));
+            }
+            json!({
+                "label": "vllm serve, the base weights rather than a gguf",
+                "text": cmd.join(" \\\n  "),
+            })
+        }
+        _ => json!({
+            "label": format!("{}, which this page cannot spell a command for", rt_k),
+            "text": format!("# {}\n# needs {}; see the registry notes for where it lives", ref_str, rt_k),
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn llama_command_omits_same_repo_draft_flag_and_emits_jinja() {
+        let m = json!({
+            "repo": "p/M",
+            "repos": [],
+            "facts": {"context_native": 131072},
+            "sampling": {"tool-use": {"temp": 1.0, "top_p": 0.95}},
+            "speculative": {"type": "draft-dspark", "n_max": 3,
+                            "draft": {"repo": "u/M-GGUF", "file": "dspark.gguf"}},
+        });
+        let pick = json!({"repo": "u/M-GGUF", "quant": "Q8_0"});
+        let out = build(
+            &m,
+            &json!({"k": "llama.cpp"}),
+            Some(&pick),
+            "tool-use",
+            &json!({}),
+        );
+        let text = out["text"].as_str().unwrap();
+        assert!(text.starts_with("llama-server "));
+        assert!(!text.contains("--hf-repo-draft"));
+        assert!(text.contains("--spec-type draft-dspark"));
+        assert!(text.contains("--temp 1\n") || text.contains("--temp 1 "));
+        assert!(text.ends_with("--jinja"));
+    }
+}

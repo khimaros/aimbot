@@ -5,6 +5,9 @@
 # what makes `make` mean the same thing in a plain `sh -c` and in a terminal.
 export PATH := $(CURDIR)/.venv/bin:$(PATH)
 
+# the pinned rust and its wasm target, whatever other rust is on PATH
+CARGO := mise exec -- cargo
+
 # what `make setup` fetches again (uv sync --frozen)
 CLEAN_DEPS := .venv
 
@@ -20,7 +23,8 @@ help:
 	@echo "to refresh published quant sweeps, run 'make curves'"
 	@echo "to account for every written sentence, run 'make prose'"
 	@echo "to rebuild the github pages viewer, run 'make site'"
-	@echo "to query the roster from a terminal, run './scripts/aimbot --list'"
+	@echo "to query the roster from a terminal, run 'target/release/aimbot --list'"
+	@echo "to build the aimbot binary (queries + host commands), run 'make bin'"
 	@echo "to test the viewer end to end, run 'make test-e2e'"
 	@echo "to run the whole research sweep, run 'make sweep'"
 	@echo "to see what a sweep left for a human, run 'make sweep-report'"
@@ -54,7 +58,7 @@ serve:
 	python -m http.server -d ./docs/
 .PHONY: serve
 
-lint: deps
+lint: deps bin
 	./scripts/models-validate
 	./scripts/resolve-turns --check
 	./scripts/resolve-samplers --check
@@ -64,10 +68,19 @@ lint: deps
 	./research/refresh-tables --check
 	cd research && ./analyze-usecase --check
 	cd research && ./analyze-usecase --check-citations
+	$(CARGO) fmt --check
+	$(CARGO) clippy --release --all-targets --quiet -- -D warnings
+	$(CARGO) build --release --quiet -p aimbot-wasm --target wasm32-unknown-unknown
 	./scripts/build-viewer --check
 .PHONY: lint
 
-tables:
+# the `aimbot` binary, with docs/runtime.json embedded as it is on disk now
+bin:
+	$(CARGO) build --release
+	@echo "built target/release/aimbot"
+.PHONY: bin
+
+tables: bin
 	./research/refresh-tables
 .PHONY: tables
 
@@ -141,14 +154,22 @@ usecase:
 .PHONY: usecase
 
 site:
+	$(CARGO) build --release --quiet -p aimbot-wasm --target wasm32-unknown-unknown
 	./scripts/build-viewer
 .PHONY: site
 
 # the page shipped, booted under node against the real data.json. it needs the
 # built docs/, so build them first rather than testing a stale copy.
-test-e2e: deps site
+test-e2e: deps bin site
 	./tests/e2e
 	./tests/collectors
+	$(CARGO) test --release --quiet
+	./tests/generate
+	./tests/validate
+	./tests/cache
+	./tests/clients
+	./tests/exec
+	./tests/query
 .PHONY: test-e2e
 
 test: test-e2e
@@ -173,6 +194,7 @@ clean: clean-build clean-deps
 # python's bytecode caches, rewritten by the next run
 clean-build:
 	find . -name __pycache__ -not -path './.venv/*' -prune -exec rm -rf {} +
+	rm -rf target
 .PHONY: clean-build
 
 clean-deps:

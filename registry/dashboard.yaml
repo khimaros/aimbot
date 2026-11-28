@@ -43,12 +43,12 @@ version: 1
 # analyze-correlations --redundancy. swe-rebench gave 0.05: its newest task
 # window closed 2026-07-24 and it has run none of the models released since.
 weights:
-  aa5.terminalbench_v40: 0.20
+  aa5.terminalbench_v40: 0.15
   aa5.frontiercode: 0.15
   aa4.scicode: 0.10
   aa4.terminalbench: 0.10
-  aa5.non_hallucination: 0.05
-  aa4.non_hallucination: 0.05
+  aa5.hle_diamond: 0.10
+  aa5.non_hallucination: 0.10
   gbench.agentic: 0.10
   lmarena.rating: 0.10
   swerebench.resolved: 0.05
@@ -60,7 +60,7 @@ weights:
   # moves the slider, and weighted once somebody has said what they add.
   livebench.*: 0.0
   community.*: 0.05
-  card.*: 0.05
+  card.*: 0.00
   # the open asr leaderboard carries the transcription half at more depth than
   # anything else here -- 19 of the roster's models against artificial
   # analysis' 5, over eight datasets rather than one index -- so it takes the
@@ -138,8 +138,14 @@ successors:
 - [aa4.terminalbench, aa5.terminalbench_v40]
 - [aa4.scicode, aa5.frontiercode]
 - [aa4.omniscience_index, aa5.omniscience_index]
+- [aa4.omniscience, aa5.omniscience]
 - [aa4.non_hallucination, aa5.non_hallucination]
 - [aa4.intelligence, aa5.intelligence]
+- [aa4.hle, aa5.hle_diamond]
+- [aa4.critpt, aa5.critpt_hard]
+- [aa4.gdpval, aa5.briefcase]
+- [aa4.tau2, aa5.automationbench]
+- [epoch.weirdml, epoch.weirdml_v3]
 
 # the named weightings the page offers, each a whole answer to "what is
 # quality" rather than a nudge. `base: true` starts from `weights:` above;
@@ -166,45 +172,73 @@ presets:
 - k: coding
   title: writing code
   weights:
-    aa5.frontiercode: 0.30
-    aa4.scicode: 0.20
-    gbench.oneshot: 0.25
-    swerebench.resolved: 0.10
+    aa5.frontiercode: 0.25
+    aa4.scicode: 0.15
+    gbench.oneshot: 0.20
+    gbench.agentic: 0.15
+    swerebench.resolved: 0.15
     card.*: 0.05
-    community.reddit-localllama: 0.10
+    community.*: 0.05
 - k: agentic
   title: agentic and tool use
   weights:
     aa5.terminalbench_v40: 0.25
-    aa4.terminalbench: 0.15
-    aa5.automationbench: 0.15
-    aa4.tau2: 0.15
+    aa4.terminalbench: 0.10
+    aa5.automationbench: 0.20
+    aa4.tau2: 0.10
     gbench.agentic: 0.25
-    community.reddit-localllama: 0.05
+    aa4.lcr: 0.05
+    community.*: 0.05
+- k: ml
+  title: ml development and kernels
+  weights:
+    aa5.frontiercode: 0.15
+    aa4.scicode: 0.15
+    aa5.terminalbench_v40: 0.15
+    aa5.terminalbench_science: 0.15
+    epoch.weirdml: 0.10
+    epoch.ale_bench: 0.10
+    lang.cpp: 0.05
+    lang.python: 0.05
+    lang.rust: 0.05
+    aa4.gpqa: 0.05
+- k: research
+  title: research and knowledge work
+  weights:
+    aa5.briefcase: 0.20
+    aa5.gdp_pdf: 0.15
+    aa5.automationbench: 0.15
+    aa5.omniscience_index: 0.15
+    aa5.non_hallucination: 0.10
+    aa5.hle_diamond: 0.15
+    aa4.lcr: 0.10
+- k: chat
+  title: chat and general assistant
+  weights:
+    lmarena.rating: 0.30
+    aa4.ifbench: 0.15
+    aa5.non_hallucination: 0.20
+    aa5.omniscience: 0.15
+    aa4.gpqa: 0.10
+    community.*: 0.10
 - k: factual
   title: factual and careful
   weights:
-    aa5.omniscience_index: 0.35
-    aa4.omniscience_index: 0.25
+    aa5.omniscience_index: 0.30
+    aa5.non_hallucination: 0.20
+    aa4.omniscience_index: 0.15
     aa4.gpqa: 0.15
-    aa5.hle_diamond: 0.15
+    aa5.hle_diamond: 0.10
     epoch.simpleqa_verified: 0.10
-- k: office
-  title: office and knowledge work
-  weights:
-    aa5.gdp_pdf: 0.25
-    aa5.briefcase: 0.25
-    aa5.automationbench: 0.25
-    aa4.gdpval: 0.25
 - k: science
   title: science and math
   weights:
     aa5.hle_diamond: 0.25
-    aa4.hle: 0.15
+    aa4.hle: 0.10
     aa4.gpqa: 0.20
     aa5.critpt_hard: 0.15
     aa5.terminalbench_science: 0.15
-    epoch.frontiermath_tiers_1_3_v2: 0.10
+    epoch.frontiermath_tiers_1_3_v2: 0.15
 - k: longctx
   title: long documents (retired board)
   weights:
@@ -299,7 +333,7 @@ filters:
   # files load in crispasr and in stock whisper.cpp. audio.cpp is the only
   # runtime for much of the speech roster, so leaving it off hid those models
   # from `text to audio` entirely
-  engines: [llama.cpp, crispasr, stable-diffusion.cpp, audio.cpp]
+  engines: [llama.cpp, unslothai/llama.cpp, crispasr, stable-diffusion.cpp, audio.cpp]
 
 # every column in the order the table lists them, and which of them start
 # hidden. a reader wants a stance before sixty decisions, so most of the
@@ -326,7 +360,7 @@ speed:
   - {value: 90, label: 90 gb/s dual ddr5}
   - {value: 205, label: 205 gb/s m4 pro}
   - {value: 256, label: 256 gb/s strix halo}
-  - {value: 273, label: 273 gb/s dgx spark}
+  - {value: 273, label: 273 gb/s gorgon halo / dgx spark}
   - {value: 546, label: 546 gb/s m4 max}
   - {value: 819, label: 819 gb/s m3 ultra}
   - {value: 1008, label: 1008 gb/s rtx 4090}
@@ -335,6 +369,7 @@ speed:
   - {value: 0, label: no compute}
   - {value: 20, label: 20 tflops fp16}
   - {value: 60, label: 60 tflops strix halo}
+  - {value: 61, label: 61 tflops gorgon halo}
   - {value: 120, label: 120 tflops fp16}
   - {value: 165, label: 165 tflops rtx 4090}
   - {value: 400, label: 400 tflops fp16}

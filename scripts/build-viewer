@@ -51,7 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 DATA = os.path.join(ROOT, "research", "data")
 TEMPLATE = os.path.join(HERE, "viewer.html")
-# the roster's arithmetic, shared with scripts/aimbot and dashboard-table
+# the roster's arithmetic, shared with the page and dashboard-table
 ROSTER = os.path.join(HERE, "roster.js")
 # where the module stops and its node-only export tail begins
 MODULE_TAIL = re.compile(r"^if \(typeof module ", re.M)
@@ -180,30 +180,24 @@ NOT_A_QUANT = re.compile(r"^(mmproj|mtp|dspark|dflash|eagle3|imatrix)|\.gguf$", 
 # filename on purpose
 SIDECAR_NAME = re.compile(r"^(mmproj|mtp|dspark|dflash|eagle3|imatrix)", re.I)
 
-# WHICH FACETS THE QUANTIZATION CURVE HAS EVIDENCE FOR.
+# WHICH FACETS THE QUANTIZATION CURVE APPLIES TO, AND HOW.
 #
-# there is one curve, and it is a single sweep: unsloth ran DeepSeek v3.1 at
-# eight quants on AIDER POLYGLOT and published the pass rates. that is evidence
-# about one thing -- a model writing and editing code to make a test suite pass
-# -- and this list says so instead of quietly generalising it to hallucination
-# rates, chess puzzles and creative writing.
-#
-# the line drawn is SAME FAMILY: a benchmark where the model writes code or
-# drives a tool loop to finish a software task. that is still a generalisation,
-# across benchmarks rather than within one, but it is a smaller one than the
-# generalisation this already makes across all 54 models. everything else keeps
-# its published number, marked as un-discounted with the reason, on the same
-# principle as never scoring a missing measurement as a zero: an unmeasured
-# effect is not the same as no effect, and inventing the correction is worse
-# than admitting it is unknown.
+# each entry is (family, scaled, sensitivity, why, facets). `sensitivity` is the
+# task-family exponent applied to the base retention R: R_family = R^sensitivity.
+# code is the reference anchor (1.0); long-context retrieval (1.35) and hard
+# multi-step reasoning (1.2) degrade steeper under low-bit quantization, while
+# broad recall (0.9) and instruction following (0.85) degrade slightly milder at
+# 4-bit before dropping below 3-bit. non-ratio scales (elo, rubric, opinion,
+# decode speed, vision, speech, image, video, hosted livebench endpoints, and
+# composite/decision boards) stay unscaled.
 #
 # a facet in NEITHER list is an error, not a default. that is the point: when
 # epoch adds a benchmark, somebody has to decide which side it is on rather
 # than have it silently join the discounted pile.
 QUANT_EVIDENCE = [
-    ("code", True,
-     "the curve was fitted to a code-editing pass rate, so it is evidence "
-     "about writing code and driving a tool loop through a software task",
+    ("code", True, 1.0,
+     "coding and software-agent pass rates; the reference anchor (exponent 1.0) "
+     "that the pooled quantization sweeps directly measured",
      ["aa4.scicode", "aa4.livecodebench", "aa4.terminalbench",
       "aa4.terminalbench_hard", "aa4.itbench_sre",
       "aa5.frontiercode", "aa5.terminalbench_science", "aa5.terminalbench_v40",
@@ -215,23 +209,52 @@ QUANT_EVIDENCE = [
       "epoch.aider_polyglot", "epoch.ale_bench", "epoch.algotune",
       "epoch.cursorbench", "epoch.deepswe", "epoch.frontiercode",
       "epoch.frontierswe", "epoch.gso", "epoch.scicode",
-      # a program reimplemented from its observed behaviour, scored on whether
-      # the rewrite behaves the same: the output is working code
       "epoch.mirrorcode",
-      "epoch.swe_bench_verified", "epoch.terminalbench", "epoch.webdev_arena",
-      # livebench's two coding categories: code generation and completion, and
-      # javascript/typescript/python written to a spec. the same kind of task the
-      # curve was fitted on, so the curve is evidence here too -- with the caveat
-      # its own group below carries, that the site scored an endpoint rather than
-      # a checkpoint it ran
+      "epoch.swe_bench_verified", "epoch.terminalbench",
       "livebench.coding", "livebench.agentic",
       "card.deepswe", "card.livecodebench", "card.scicode",
       "card.swebench_pro", "card.swebench_verified", "card.terminalbench"]),
 
-    ("recall", False,
-     "knowledge recall and question answering. quantization is widely reported "
-     "to cost recall differently from reasoning, and nothing here measures it",
-     ["aa4.critpt", "aa4.gpqa", "aa4.hle", "aa4.lcr", "aa4.non_hallucination",
+    ("longctx", True, 1.35,
+     "long-context retrieval degrades steepest under low-bit quantization, "
+     "so it carries a steeper exponent (1.35) than single-turn code",
+     ["aa4.lcr"]),
+
+    ("reasoning", True, 1.2,
+     "hard math, proof, and multi-step reasoning accumulate error on "
+     "path-forking tokens faster than code edits (exponent 1.2)",
+     ["epoch.arc_agi", "epoch.arc_agi_2", "epoch.chess_puzzles",
+      "epoch.frontiermath", "epoch.frontiermath_tier_4",
+      "epoch.frontiermath_tiers_1_3_v2", "epoch.frontiermath_tier_4_v2",
+      "epoch.frontiermath_erdos", "epoch.dtbench",
+      "epoch.mystery_game_puzzles", "epoch.otis_mock_aime_2024_2025",
+      "epoch.proofbench", "card.aime"]),
+
+    ("longrun", True, 1.1,
+     "long-horizon and multi-step agentic work drifts faster under quantization "
+     "error than single-turn tasks (exponent 1.1)",
+     ["aa4.analyst_agent", "aa4.apex_agents", "aa4.gdpval",
+      "aa5.automationbench", "aa5.briefcase", "aa5.gdp_pdf",
+      "epoch.apex_agents", "epoch.blueprint_bench_2", "epoch.cl_bench",
+      "epoch.ebr_bench",
+      "epoch.spireclimb", "epoch.spireclimb_sts1_a20_heart", "epoch.spireclimb_sts2_a10",
+      "epoch.cl_bench_life", "epoch.exploitbench", "epoch.gbaeval",
+      "epoch.gdp_pdf", "epoch.lech_mazur_writing", "epoch.metr_time_horizons",
+      "epoch.forecastbench", "epoch.posttrainbench",
+      "epoch.rli", "epoch.surface_evolver_bench",
+      "epoch.weirdml", "epoch.weirdml_v3", "card.gdpval"]),
+
+    ("tools", True, 1.0,
+     "tool calling outside software follows the same multi-step agentic loop "
+     "as software tools (exponent 1.0)",
+     ["aa4.tau2", "aa4.tau_banking", "epoch.osworld_2",
+      "card.tau2", "card.osworld"]),
+
+    ("recall", True, 0.9,
+     "knowledge recall and qa degrade slightly milder at 4-bit than reasoning "
+     "(exponent 0.9) before dropping below 3-bit; omniscience_index is anchored "
+     "to its -100 floor and 4-choice gpqa decays toward 0.25 chance",
+     ["aa4.critpt", "aa4.gpqa", "aa4.hle", "aa4.non_hallucination",
       "aa4.omniscience", "aa4.omniscience_index",
       "aa5.critpt_hard", "aa5.hle_diamond", "aa5.non_hallucination",
       "aa5.omniscience", "aa5.omniscience_index",
@@ -239,107 +262,54 @@ QUANT_EVIDENCE = [
       "epoch.simpleqa_verified", "epoch.simplebench",
       "card.critpt", "card.gpqa", "card.hle", "card.mmlu", "card.mmlu_pro"]),
 
-    ("reasoning", False,
-     "maths, proof, puzzle solving and argument. scored on what the model "
-     "concluded rather than on working code, and no sweep here has measured "
-     "what a quant costs it",
-     ["epoch.arc_agi", "epoch.arc_agi_2", "epoch.chess_puzzles",
-      # research mathematics, scored on the final answer. the v2 pair is what
-      # epoch's own metadata marks the older two `superseded_by`, and both
-      # generations are listed so a model scored on either does not stop a build
-      "epoch.frontiermath", "epoch.frontiermath_tier_4",
-      "epoch.frontiermath_tiers_1_3_v2", "epoch.frontiermath_tier_4_v2",
-      "epoch.frontiermath_erdos",
-      # the conceptual reasoning index's two halves. dtbench is multiple choice
-      # over newcomb-like decision problems; lmca is expert-rated argumentative
-      # prose on philosophy, decision theory and AI risk. neither writes code or
-      # drives a tool loop, and lmca is the first facet here scored on the
-      # QUALITY of an argument rather than on a right answer -- which is a
-      # reason to leave it undiscounted, not a reason to guess a discount
-      "epoch.dtbench", "epoch.lmca",
-      "epoch.mystery_game_puzzles", "epoch.otis_mock_aime_2024_2025",
-      "epoch.proofbench", "card.aime"]),
-
-    ("following", False,
-     "instruction following: whether it did what it was told, not how well",
+    ("following", True, 0.85,
+     "instruction following degrades milder at 4-bit than multi-step reasoning "
+     "(exponent 0.85) before dropping below 3-bit",
      ["aa4.ifbench", "card.ifbench", "card.ifeval"]),
 
-    ("vision", False,
+    ("rubric", False, 0.0,
+     "expert-rated prose quality or unbounded profit scales with no meaningful "
+     "zero for multiplicative retention",
+     ["epoch.lmca", "epoch.vending_bench_2"]),
+
+    ("vision", False, 0.0,
      "vision. the sweep quantized a text model's weights and never touched a "
      "vision tower, which is often left at full precision anyway",
      ["aa4.mmmu_pro", "card.mmmu", "card.mmmu_pro",
-      # epoch's spatial reasoning board: a photo of an IKEA build beside its
-      # manual, and the model says whether the build is right and which step is
-      # wrong. the answer comes off an image, so a retention curve fitted to a
-      # text model's code pass rate says nothing about what a quant costs it
-      "epoch.furniture_assembly",
-      # where a photo was taken, scored by distance from the true location
-      "epoch.geobench"]),
+      "epoch.furniture_assembly", "epoch.geobench"]),
 
-    ("tools", False,
-     "tool use outside software: booking, banking, desktop control. the loop "
-     "is agentic but the output is not code",
-     ["aa4.tau2", "aa4.tau_banking", "epoch.osworld_2",
-      "card.tau2", "card.osworld"]),
-
-    ("longrun", False,
-     "long-horizon and economic work, where the reported failure mode is "
-     "drift over many steps rather than a wrong answer in one",
-     ["aa4.analyst_agent", "aa4.apex_agents", "aa4.gdpval",
-      "aa5.automationbench", "aa5.briefcase", "aa5.gdp_pdf",
-      "epoch.apex_agents", "epoch.blueprint_bench_2", "epoch.cl_bench",
-      # earthborne rangers: repeated playthroughs of a campaign board game with
-      # note-taking between them, asking whether a model improves with practice.
-      # a playthrough is 2-4 hours of human time, so it fails by drifting over a
-      # long horizon rather than by getting one answer wrong
-      "epoch.ebr_bench",
-      # whole runs of slay the spire, scored by how far up the climb a run gets.
-      # a run is hundreds of card and path choices, so it fails by drift too
-      "epoch.spireclimb", "epoch.spireclimb_sts1_a20_heart", "epoch.spireclimb_sts2_a10",
-      "epoch.cl_bench_life", "epoch.exploitbench", "epoch.gbaeval",
-      "epoch.gdp_pdf", "epoch.lech_mazur_writing", "epoch.metr_time_horizons",
-      "epoch.forecastbench", "epoch.posttrainbench",
-      # the remote labor index: paid freelance projects, judged as finished
-      # deliverables against what the human professional handed in
-      "epoch.rli",
-      "epoch.surface_evolver_bench",
-      "epoch.vending_bench_2", "epoch.weirdml", "epoch.weirdml_v3", "card.gdpval"]),
-
-    ("composite", False,
+    ("composite", False, 0.0,
      "a composite of the others, so discounting it would apply the curve "
      "again on top of components it does not cover",
      ["aa4.intelligence", "aa5.intelligence"]),
 
-    ("elo", False,
+    ("elo", False, 0.0,
      "an elo. a retention multiplier means `keep this fraction of the measured "
      "quality` only where zero is no quality; an elo's zero is arbitrary, so "
      "x0.93 on 1435 subtracts 101 points -- wider than this registry's whole "
-     "spread -- while the same multiplier on 1408 subtracts 10. scaling it "
-     "moved all 15 rated models, several by 40 to 90 percentile points",
-     ["lmarena.rating"]),
+     "spread -- while the same multiplier on 1408 subtracts 10",
+     ["lmarena.rating", "epoch.webdev_arena"]),
 
-    ("opinion", False,
+    ("opinion", False, 0.0,
      "people talking, not a score",
      ["community.hackernews", "community.hf-discussions",
       "community.level1techs", "community.reddit-localllama"]),
 
-    ("faster", False,
+    ("faster", False, 0.0,
      "decode speed goes UP when you quantize, not down",
      ["aa5.speed"]),
 
-    ("speech", False,
-     "transcription and synthesis. the retention curve was fitted to a "
-     "code-editing pass rate on text models and says nothing about what a quant "
-     "costs a word error rate -- and half of these are elo anyway",
+    ("speech", False, 0.0,
+     "transcription and synthesis. the retention curve was fitted to text "
+     "models and says nothing about what a quant costs a word error rate -- "
+     "and half of these are elo anyway",
      ["aa-stt.accuracy", "aa-stt-streaming.accuracy", "aa-tts.elo",
       "tts-arena.elo", "open-asr.accuracy",
-      # voice arena reports per language, and the slices disagree by twenty
-      # points, so they are carried one facet each rather than averaged
       "voicearena.arabic", "voicearena.bengali", "voicearena.hindi",
       "voicearena.portuguese", "voicearena.romanian",
       "voicearena.us-english", "voicearena.vietnamese"]),
 
-    ("image", False,
+    ("image", False, 0.0,
      "image generation and editing, of a diffusion stack the text-model "
      "retention curve was never fitted to. three of these are an elo people "
      "voted and two are a pass rate against written criteria, and no sweep here "
@@ -347,58 +317,48 @@ QUANT_EVIDENCE = [
      ["aa-t2i.elo", "lmarena-t2i.rating", "lmarena-edit.rating",
       "showdown-t2i.adherence", "showdown-edit.adherence"]),
 
-    ("video", False,
+    ("video", False, 0.0,
      "video generation, a diffusion stack like the image one, rated by two "
      "arenas of voters, and no sweep here has measured what a quant costs it",
      ["aa-t2v.elo", "lmarena-t2v.rating"]),
 
-    # the decision board, and unscaled for two reasons rather than one. every row
-    # was read off the author's own server in bf16, so not one of them is a gguf at
-    # a quant the curve could describe, and the readout is the logit of an option
-    # letter rather than a generated answer -- which is the part a quantization is
-    # most plausibly bad at and the part nobody has measured. `jev.score` rides in
-    # here rather than under `composite`: it is a harmonic mean over the four beside
-    # it, including two axes about somebody's GPU.
-    # the sixth text board, and the widest: 23 graded tasks under seven category
-    # banners. five of its facets are here rather than beside the two coding ones
-    # above because the categories they roll up are not code, and the reason the
-    # curve does not reach any of them is one the site states about its own board:
-    # the rows are SERVED ENDPOINTS, scored through a vendor's API, so which
-    # weights answered is a claim about a deployment rather than a checkpoint in a
-    # harness. `score` is the mean of the seven categories the board orders rows
-    # by, and it rides here for the same reason aa4.intelligence rides under
-    # `composite`: it is a mean over the facets beside it.
-    ("livebench", False,
+    ("livebench", False, 0.0,
      "graded tasks with published answer keys, scored against hosted endpoints of "
-     "open-weight models. the tasks are maths, proof-reading, navigation, table "
-     "wrangling and instruction adherence rather than code, so the retention curve "
-     "says nothing about what a quant costs them",
+     "open-weight models rather than a local checkpoint",
      ["livebench.score", "livebench.reasoning", "livebench.math",
       "livebench.data", "livebench.language", "livebench.if"]),
 
-    ("jevbench", False,
+    ("jevbench", False, 0.0,
      "typed decisions, read off option-letter logits in one forward pass. every "
      "row was measured through the author's own server in bf16, and no quantized "
      "run of any of them has been measured here",
      ["jev.score", "jev.intelligence", "jev.calibration", "jev.sealed"]),
 
-    ("artificial analysis decision", False,
+    ("artificial analysis decision", False, 0.0,
      "typed decisions scored against each creator's hosted endpoint, so which "
      "precision answered is the host's choice and no gguf was measured",
      ["aa-decision.index", "aa-decision.paperclip", "aa-decision.onet",
       "aa-decision.when2call", "aa-decision.omniscience", "aa-decision.hle",
       "aa-decision.symmetry"]),
 
-    ("verdict", False,
+    ("verdict", False, 0.0,
      "jevbench's public items run through the gguf this roster serves, by the "
      "verdict client on the host that serves it, at the model's own readout "
      "layout. measured at one quant per model, so the curve has nothing to add",
      ["verdict.accuracy", "verdict.hard", "verdict.calibration"]),
 ]
 
-SCALED_FACETS = {k for _, yes, _, keys in QUANT_EVIDENCE if yes for k in keys}
+SIGNED_100_FACETS = {"aa4.omniscience_index", "aa5.omniscience_index"}
+MCQ4_FACETS = {"aa4.gpqa", "epoch.gpqa_diamond"}
+
+SCALED_FACETS = {k for _, yes, _, _, keys in QUANT_EVIDENCE if yes for k in keys}
+CODE_FACETS = {k for name, _, _, _, keys in QUANT_EVIDENCE if name == "code" for k in keys}
+FACET_SENSITIVITY = {k: sens for _, yes, sens, _, keys in QUANT_EVIDENCE if yes for k in keys}
+FACET_SCALE = {k: ("signed_100" if k in SIGNED_100_FACETS
+                   else "mcq4" if k in MCQ4_FACETS else "ratio")
+               for k in SCALED_FACETS}
 FACET_EVIDENCE = {k: (name, why)
-                  for name, _, why, keys in QUANT_EVIDENCE for k in keys}
+                  for name, _, _, why, keys in QUANT_EVIDENCE for k in keys}
 
 
 def check_evidence(meta):
@@ -428,6 +388,9 @@ GITHUB = "https://github.com/khimaros/aimbot"
 BRANCH = "master"
 HF = "https://huggingface.co/"
 GIB = 2 ** 30
+# llama.cpp's TENSOR_READ_LAZY threshold (2^32 bytes): lookup tables at or
+# above this size can sit on disk behind `--lazy-mode on` instead of in vram.
+LAZY_THRESHOLD_GIB = 4.0
 
 # weights the ranking opens with, and the only place they are set. they lived in
 # research/build-tables beside a second composite that scored the same models a
@@ -503,7 +466,7 @@ GIB = 2 ** 30
 # every block that file holds -- the hardware a reader is assumed to have, the
 # quant ladder's ceiling and floor, which filters the page opens with, the
 # column order -- travels through here into `docs/data.json` unchanged, and the
-# page and `scripts/aimbot` both read it from there. see CONFIG_BLOCKS.
+# page and `aimbot` both read it from there. see CONFIG_BLOCKS.
 CONFIG = os.path.join(ROOT, "registry", "dashboard.yaml")
 # what a config file has to carry for the page to boot. a missing block is a
 # page that renders with an empty column order and no explanation, so it is an
@@ -873,21 +836,27 @@ def retention_curve():
         # what a model with no measurement of its own gets, in order
         "fitted": {"points": [list(p) for p in mod.curve_for(mod.DEFAULT_SIZE)],
                    "sizes": {str(k): [list(p) for p in v] for k, v in mod.CURVES.items()},
-                   "source": "research/build-tables CURVES, one per model size, fitted to "
-                             "coding and agentic sweeps from unsloth, 25 papers and the gguf "
-                             "ecosystem and blended on log parameters",
+                   "source": "research/build-tables parametric precision-scaling curve "
+                             "(effective size sqrt(total * active) for MoEs, smooth sub-2-bpw "
+                             "decay, calibrated to pooled 8b/32b/400b sweeps)",
                    "file": "research/build-tables"},
+        "params": mod.CURVE_PARAMS,
         "median": {"points": median, "of": len(measured),
                    "source": "the median of %d measured curves" % len(measured),
                    "file": "research/quant-curves.json"} if median else None,
         "measured": measured,
         "proxies": proxies,
-        # an allowlist, not a blocklist: what the curve is evidence FOR, plus
-        # the reason each family is in or out, so the page can say why a number
-        # was left alone rather than just leaving it alone
+        # an allowlist, not a blocklist: what the curve applies to, with
+        # task-family sensitivity exponents and scale types so non-ratio scales
+        # (elo, rubric, opinion) stay untouched and signed/mcq scales degrade
+        # toward their real floor
         "scaled": sorted(SCALED_FACETS),
-        "evidence": [{"name": n, "scaled": yes, "why": why, "facets": sorted(keys)}
-                     for n, yes, why, keys in QUANT_EVIDENCE],
+        "code": sorted(CODE_FACETS),
+        "sensitivity": FACET_SENSITIVITY,
+        "scale": FACET_SCALE,
+        "evidence": [{"name": n, "scaled": yes, "sensitivity": sens, "why": why,
+                      "facets": sorted(keys)}
+                     for n, yes, sens, why, keys in QUANT_EVIDENCE],
     }
 
 
@@ -1209,6 +1178,12 @@ def repo_rows(model, sizes, known_quants=(), voices=None, unnamed=None,
                     # the file also carries lookup rows; see fetch-gguf-tensors
                     if t.get("core_bpw"):
                         a["core_bpw"], a["lookup"] = t["core_bpw"], t["lookup"]
+                        if t.get("elements"):
+                            lg = (t["elements"]
+                                  * (t["bpw"] - t["core_bpw"] * (1.0 - t["lookup"]))
+                                  / 8.0 / GIB)
+                            if lg >= LAZY_THRESHOLD_GIB:
+                                a["lookup_gib"] = round(lg, 2)
             # the speakers this FILE ships, read out of its own header: two
             # conversions of one checkpoint answer differently, cstr's qwen3-tts
             # carrying nine names where ours carries none
@@ -1712,10 +1687,12 @@ def build_model(repo, model, ctx):
         "gufo": gufo,
         "base": base_block(model, card, ctx["registry_keys"]),
         "native_low_bpw": model.get("native_low_bpw"),
-        # the fitted retention curve for this model's size, computed by the
-        # same function MODELS.md's effective columns use, so the page reads it
-        # rather than blending the size curves a second time in javascript
-        "fit_curve": [list(p) for p in build_tables().curve_for(facts.get("params_total_b"))],
+        # the fitted retention curve for this model's effective size, computed by
+        # the same function MODELS.md's effective columns use
+        "n_eff": round(build_tables().effective_params_b(
+            facts.get("params_total_b"), facts.get("params_active_b")), 2),
+        "fit_curve": [list(p) for p in build_tables().curve_for(
+            facts.get("params_total_b"), facts.get("params_active_b"))],
         # why this entry is keyed on a gguf repo: nobody published weights for
         # it in any other form. carried so the page and the checks read the
         # same assertion the registry makes
@@ -1932,7 +1909,7 @@ def render(payload):
     """The page: roster.js inlined, then the half of the viewer that has a dom.
 
     The arithmetic is a MODULE rather than part of the page, because three
-    things need it and only one is a browser -- the page, `scripts/aimbot` and
+    things need it and only one is a browser -- the page, `aimbot` and
     `research/dashboard-table`. It is inlined rather than loaded with a
     `<script src>` so the site stays one file a reader can open off disk, which
     is the property that made the page runnable under node in the first place.
@@ -1944,8 +1921,8 @@ def render(payload):
         html = f.read()
     with open(ROSTER) as f:
         roster = f.read()
-    for want, where in (("__DATA_URL__", TEMPLATE), ("__ROSTER_JS__", TEMPLATE),
-                        ("__FAVICON__", TEMPLATE)):
+    for want, where in (("__DATA_URL__", TEMPLATE), ("__WASM_URL__", TEMPLATE),
+                        ("__ROSTER_JS__", TEMPLATE), ("__FAVICON__", TEMPLATE)):
         if want not in html:
             sys.exit("!!! %s has no %s placeholder" % (where, want))
     # the export tail is what makes it a module under node and is meaningless
@@ -1958,6 +1935,7 @@ def render(payload):
                  % (ROSTER, found.group()))
     return (html.replace("__ROSTER_JS__", roster)
                 .replace("__DATA_URL__", "data.json")
+                .replace("__WASM_URL__", "aimbot.wasm")
                 .replace("__FAVICON__", "data:image/svg+xml,"
                          + quote(FAVICON, safe=FAVICON_SAFE)))
 
@@ -2003,6 +1981,72 @@ def layouts_export(table, models):
     return {"version": table.get("version"), "layouts": layouts, "models": mapped}
 
 
+RUNTIME_VERSION = 1
+# the registry fields a server's argv, a fit or a group follows from
+RUNTIME_REGISTRY_FIELDS = ("kind", "name", "repos", "runtime", "speculative", "sampling",
+                           "modalities", "thinking", "turns", "readout", "adapter", "base",
+                           "components", "crispasr", "audiocpp", "engine", "gguf_only")
+RUNTIME_FACTS = ("attn", "context_native", "context_gguf", "rope", "params_total_b",
+                 "thinking", "layers", "hidden")
+RUNTIME_TENSOR_FIELDS = ("lookup", "elements", "bpw", "core_bpw")
+RUNTIME_DROPPED = ("note", "notes", "types", "url", "match", "source")
+RUNTIME_CAPTURES = ("model-facts", "gguf-sizes", "gguf-tensors", "gguf-voices", "crispasr",
+                    "unsloth-support")
+
+
+def run_facts(value):
+    """A copy of value without the prose and page-only keys anywhere inside it."""
+    if isinstance(value, dict):
+        return {k: run_facts(v) for k, v in value.items() if k not in RUNTIME_DROPPED}
+    if isinstance(value, list):
+        return [run_facts(v) for v in value]
+    return value
+
+
+def runtime_export(registry, payload, data):
+    """What a generator needs to start a server, as one json file.
+
+    the rust binary embeds this and reads nothing else, so it carries the raw
+    registry blocks beside the page's rungs and the captures the argv reads:
+    sizes, the lookup tables a lazy load leaves on disk, voices, crispasr's
+    licence gates. every captured unsloth release travels, so loadability is
+    decided against the release a host actually runs rather than the newest.
+    """
+    rows = {m["repo"]: m for m in payload["models"] + (payload.get("adapters") or [])}
+    facts = data.get("model-facts") or {}
+    models = {}
+    for key, entry in registry.items():
+        row = rows.get(key) or {}
+        m = {k: entry[k] for k in RUNTIME_REGISTRY_FIELDS if entry.get(k) not in (None, {}, [])}
+        if (row.get("adapter") or {}).get("gib") is not None:
+            m["adapter"] = dict(m.get("adapter") or {}, gib=row["adapter"]["gib"])
+        for k, v in (("rows", row.get("repos")), ("engines", row.get("engines")),
+                     ("facts", {f: facts[key][f] for f in RUNTIME_FACTS
+                                if f in (facts.get(key) or {})})):
+            if v:
+                m[k] = v
+        models[key] = run_facts(m)
+    named = {r for m in models.values() for r in rungs.repo_names(m)}
+    named |= {(m.get("speculative") or {}).get("repo") for m in models.values()}
+    named |= {c.get("repo") for m in models.values() for c in m.get("components") or []}
+    catalog = data.get("crispasr") or {}
+    support = data.get("unsloth-support") or {}
+    return {"version": RUNTIME_VERSION, "models": models,
+            "sampling": run_facts(payload.get("sampling") or {}),
+            "sizes": {r: s for r, s in (data.get("gguf-sizes") or {}).items() if r in named},
+            "tensors": {k: {f: t[f] for f in RUNTIME_TENSOR_FIELDS if f in t}
+                        for k, t in (data.get("gguf-tensors") or {}).items()
+                        if t.get("lookup")},
+            "voices": {k: v["voices"] for k, v in (data.get("gguf-voices") or {}).items()
+                       if v.get("voices")},
+            "crispasr": {"accept_license": {b: v["accept_license"]
+                                            for b, v in (catalog.get("backends") or {}).items()
+                                            if v.get("accept_license")},
+                         "caps": catalog.get("caps") or {}},
+            "unsloth": {"repo": (support.get("meta") or {}).get("repo"),
+                        "releases": support.get("releases") or {}}}
+
+
 def page_day(payload, page, prior, prior_page, today):
     """The day the top bar prints: when what ships last differed from before.
 
@@ -2028,6 +2072,22 @@ def read_prior(out):
             return payload, f.read()
     except (OSError, ValueError):
         return None, None
+
+
+WASM_BIN = os.path.join(ROOT, "target", "wasm32-unknown-unknown", "release", "aimbot_wasm.wasm")
+
+
+def write_bytes(path, blob, check):
+    current = open(path, "rb").read() if os.path.exists(path) else None
+    if check:
+        if current != blob:
+            sys.exit("!!! %s is out of date, run: make site" % os.path.relpath(path, ROOT))
+        return False
+    if current == blob:
+        return False
+    with open(path, "wb") as f:
+        f.write(blob)
+    return True
 
 
 def write(path, text, check):
@@ -2058,12 +2118,21 @@ def main():
     data = json.dumps(payload, indent=1, sort_keys=True) + "\n"
     registry = load_yaml(os.path.join(ROOT, "registry", "models.yaml")).get("models") or {}
     layouts = layouts_export(load_yaml(os.path.join(ROOT, "registry", "layouts.yaml")), registry)
+    runtime = runtime_export(registry, payload, {n: load_json(n) for n in RUNTIME_CAPTURES})
+    if not os.path.exists(WASM_BIN):
+        sys.exit("!!! %s is missing, run: make site" % os.path.relpath(WASM_BIN, ROOT))
+    wasm = open(WASM_BIN, "rb").read()
 
     os.makedirs(args.out, exist_ok=True)
     changed = [write(os.path.join(args.out, "data.json"), data, args.check),
                write(os.path.join(args.out, "index.html"), page, args.check),
+               write_bytes(os.path.join(args.out, "aimbot.wasm"), wasm, args.check),
                write(os.path.join(args.out, "layouts.json"),
                      json.dumps(layouts, indent=1, sort_keys=True) + "\n", args.check),
+               write(os.path.join(args.out, "runtime.json"),
+                     # unsorted: a model's `files` order is the registry's, and
+                     # the first of two rungs one tag names is the one served
+                     json.dumps(runtime, indent=1) + "\n", args.check),
                # github pages runs jekyll over a branch folder unless told not
                # to, and jekyll drops files it does not recognise
                write(os.path.join(args.out, ".nojekyll"), "", args.check)]

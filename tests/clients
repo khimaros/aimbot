@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""`aimbot argv` and `aimbot clients` end to end.
+
+    tests/clients       # cargo builds the binary, then every case runs
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BINARY = ROOT / "target" / "release" / "aimbot"
+FIXTURE = ROOT / "tests" / "fixtures" / "host" / "models.yaml"
+
+GRADED = "qwen3.8-27b:Q8_0"
+TOGGLE = "qwen3.6-27b:Q8_0"
+PLAIN = "qwen3-coder-next:Q8_0"
+KNOBBED = "gemma-4-31b-it:Q8_0"
+STRENGTH = "muse-glimmer-30b:Q8_0"
+RENAMED = "inkling-small:UD-Q3_K_XL"
+
+MODELS = [
+    {"id": GRADED, "meta": {"llamaswap": {
+        "max_tokens": "262144", "modsi": "text,image", "modso": "text",
+        "tuned": "instruct,chat,reason,code,tools", "think": "off,low,medium,xhigh"}}},
+    {"id": TOGGLE, "meta": {"llamaswap": {
+        "max_tokens": "262144", "modsi": "text,image", "modso": "text",
+        "tuned": "instruct,chat,reason,code,tools", "think": ""}}},
+    {"id": PLAIN, "meta": {"llamaswap": {
+        "max_tokens": "262144", "modsi": "text,image", "modso": "text",
+        "tuned": "instruct,code,tools", "think": ""}}},
+    {"id": KNOBBED, "meta": {"llamaswap": {
+        "max_tokens": "262144", "modsi": "text,image", "modso": "text",
+        "tuned": "instruct,chat,reason,code,tools",
+        "think": "off,high", "knob": "enable_thinking"}}},
+    {"id": STRENGTH, "meta": {"llamaswap": {
+        "max_tokens": "131072", "modsi": "text", "modso": "text",
+        "tuned": "instruct,chat,reason,code,tools",
+        "think": "low,medium,high", "knob": "reasoning_strength"}}},
+    {"id": RENAMED, "meta": {"llamaswap": {
+        "max_tokens": "262144", "modsi": "text", "modso": "text",
+        "tuned": "instruct,chat,reason,code,tools",
+        "think": "off=none,minimal,low,medium,high,max", "knob": "reasoning_effort"}}},
+]
+
+CASES = []
+
+
+def test(fn):
+    CASES.append(fn)
+    return fn
+
+
+def eq(got, want, what):
+    if got != want:
+        raise AssertionError("%s\n  got:  %r\n  want: %r" % (what, got, want))
+
+
+def aimbot(*args):
+    return subprocess.run([str(BINARY), *args], capture_output=True, text=True, check=False)
+
+
+class ModelsHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = json.dumps({"data": MODELS}).encode()
+        self.send_response(200 if self.path.endswith("/models") else 404)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+@test
+def argv_builds_runnable_command_from_embedded_runtime():
+    r = aimbot("argv", "Qwen/Qwen3.8-Flash-Next", "--quant", "UD-IQ4_XS",
+               "--profile", "tool-use")
+    eq(r.returncode, 0, "argv exits clean: %s" % r.stderr)
+    eq(r.stdout.startswith("llama-server "), True, "starts with llama-server: %s" % r.stdout)
+    eq("--hf-repo unsloth/Qwen3.8-Flash-Next-GGUF:UD-IQ4_XS" in r.stdout, True,
+       "names resolved rung: %s" % r.stdout)
+    eq("--jinja" in r.stdout, True, "emits --jinja")
+
+    rj = aimbot("argv", "Qwen/Qwen3.8-Flash-Next", "--quant", "UD-IQ4_XS",
+                "--profile", "tool-use", "--json")
+    eq(rj.returncode, 0, "argv --json exits clean: %s" % rj.stderr)
+    data = json.loads(rj.stdout)
+    eq(data["engine"], "llama.cpp", "recommended engine")
+    eq(data["text"].startswith("llama-server "), True, "json carries text")
+    eq(data["kv_gib"] > 0, True, "json carries kv_gib")
+
+    bad = aimbot("argv", "nobody/Missing-Model")
+    eq(bad.returncode != 0, True, "unknown model fails")
+
+
+@test
+def clients_updates_pi_opencode_goose_qwen_and_llm_from_http():
+    server = HTTPServer(("127.0.0.1", 0), ModelsHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    api_base = "http://127.0.0.1:%d/v1" % server.server_port
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            pi_path = tmp / "models.json"
+            pi_path.write_text(json.dumps({"providers": {}}))
+            oc_path = tmp / "opencode.jsonc"
+            oc_path.write_text("// comment\n{\"provider\": {}}\n")
+            goose_path = tmp / "goose.json"
+            goose_path.write_text(json.dumps({"models": []}))
+            qwen_path = tmp / "settings.json"
+            qwen_path.write_text(json.dumps({"security": {"auth": {}}, "$version": 1}))
+            llm_path = tmp / "extra-openai-models.yaml"
+            llm_path.write_text("")
+
+            # dry-run writes nothing
+            dry = aimbot("clients", "--dry-run", "--api-base", api_base, str(pi_path))
+            eq(dry.returncode, 0, "dry-run exits clean: %s" % dry.stderr)
+            eq(json.loads(pi_path.read_text()), {"providers": {}}, "dry-run leaves file untouched")
+
+            r = aimbot("clients", "--api-base", api_base,
+                       str(pi_path), str(oc_path), str(goose_path),
+                       str(qwen_path), str(llm_path))
+            eq(r.returncode, 0, "clients exits clean: %s" % r.stderr)
+
+            pi = {m["id"]: m for p in json.loads(pi_path.read_text())["providers"].values()
+                  for m in p["models"]}
+            oc = {mid: e for p in json.loads(oc_path.read_text())["provider"].values()
+                  for mid, e in p["models"].items()}
+
+            eq(pi[GRADED]["thinkingLevelMap"], {
+                "off": "off", "minimal": None, "low": "low", "medium": "medium",
+                "high": None, "xhigh": "xhigh", "max": None,
+            }, "graded pi thinkingLevelMap")
+            eq(pi[GRADED]["compat"]["chatTemplateKwargs"], {
+                "enable_thinking": {"$var": "thinking.enabled"},
+                "reasoning_effort": {"$var": "thinking.effort", "omitWhenOff": True},
+            }, "graded pi chatTemplateKwargs")
+            eq(pi[TOGGLE]["compat"]["thinkingFormat"], "qwen-chat-template", "undeclared qwen toggle")
+            eq(pi[PLAIN]["reasoning"], False, "plain model not reasoning")
+            eq(pi[KNOBBED]["compat"]["thinkingFormat"], "qwen-chat-template", "boolean knob in pi")
+            eq("reasoning_strength" in pi[STRENGTH]["compat"]["chatTemplateKwargs"], True,
+               "custom knob mapped in pi")
+            eq(pi[RENAMED]["thinkingLevelMap"]["off"], "none", "renamed off level")
+            eq("omitWhenOff" not in pi[RENAMED]["compat"]["chatTemplateKwargs"]["reasoning_effort"],
+               True, "renamed off is sent instead of omitted")
+
+            eq(sorted(oc[GRADED]["variants"]), ["low", "medium", "off", "xhigh"], "opencode variants")
+            eq(oc[KNOBBED]["variants"]["high"]["chat_template_kwargs"],
+               {"enable_thinking": True}, "boolean knob has no effort kwarg in opencode")
+            eq(oc[RENAMED]["variants"]["off"]["chat_template_kwargs"],
+               {"enable_thinking": False, "reasoning_effort": "none"}, "renamed off rides knob")
+
+            goose = json.loads(goose_path.read_text())["models"]
+            eq(len(goose), len(MODELS), "goose carries all text models")
+            qwen = json.loads(qwen_path.read_text())["modelProviders"]["openai"]
+            eq(len(qwen), len(MODELS), "qwen carries all text models")
+            eq("model_id: localhost/" + GRADED in llm_path.read_text(), True, "llm yaml written")
+    finally:
+        server.shutdown()
+
+
+@test
+def clients_can_update_directly_from_host_config_offline():
+    with tempfile.TemporaryDirectory() as d:
+        pi_path = Path(d) / "models.json"
+        pi_path.write_text(json.dumps({"providers": {}}))
+        before_ino = pi_path.stat().st_ino
+        r = aimbot("clients", "--config", str(FIXTURE), str(pi_path))
+        eq(r.returncode, 0, "offline clients exits clean: %s" % r.stderr)
+        eq(pi_path.stat().st_ino != before_ino, True,
+           "clients replaces target atomically via sibling temp + rename")
+        eq(list(Path(d).glob("*.tmp")), [], "no leftover temp files")
+        models = [m["id"] for p in json.loads(pi_path.read_text())["providers"].values()
+                  for m in p["models"]]
+        eq("qwen3.8-flash-next:UD-IQ4_XS" in models, True,
+           "text model from host config reaches pi offline: %s" % models)
+        eq("ernie-image-turbo:Q8_0" not in models, True,
+           "image model excluded from text client")
+
+
+def main():
+    build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
+                           cwd=ROOT)
+    if build.returncode:
+        sys.exit("!!! cargo build failed")
+    failed = 0
+    for fn in CASES:
+        try:
+            fn()
+            print("ok   %s" % fn.__name__)
+        except AssertionError as e:
+            failed += 1
+            print("FAIL %s\n       %s" % (fn.__name__, str(e).replace("\n", "\n       ")))
+    print("%d cases, %d failed" % (len(CASES), failed))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

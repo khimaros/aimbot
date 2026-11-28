@@ -6843,6 +6843,75 @@
     "no board scores it"
    ],
    "assessed_on": "2026-09-08"
+  },
+  "prism-ml/Ternary-Bonsai-2.5-27B-gguf": {
+   "one_liner": "prism's 2.5 ternary refresh on qwen3.8-27b, adding MTP builds and vision projectors in a single-card footprint.",
+   "use_for": [
+    "running a 27b reasoning and vision model on a tight vram budget",
+    "testing native ternary weights with MTP drafting"
+   ],
+   "avoid_for": [
+    "stock mainline llama.cpp builds (needs PrismML-Eng/llama.cpp for Hadamard PTQ1_0/PQ2_0 kernels)",
+    "tasks requiring independent third-party benchmark verification"
+   ],
+   "notes": "newly added ternary 2.5 release derived from qwen3.8-27b and distributed as gguf-only alongside MTP builds and vision projectors. no third-party benchmark suite has scored it yet, and like bonsai 2 27b its PTQ1_0 and PQ2_0 packings require prism's llama.cpp fork for the Hadamard activation transform.",
+   "confidence": "low",
+   "evidence": [
+    "no third-party benchmark suite carries it yet",
+    "requires PrismML-Eng/llama.cpp fork for ternary packings"
+   ],
+   "assessed_on": "2026-11-28"
+  },
+  "google/diffusiongemma-26B-A4B-it": {
+   "one_liner": "google's diffusion language model on the gemma 4 26b a4b MoE backbone, servable through unsloth's llama.cpp prebuilt.",
+   "use_for": [
+    "experimenting with discrete diffusion decoding on a 26b-a4b MoE",
+    "low-active-parameter multimodal inference where unslothai/llama.cpp is available"
+   ],
+   "avoid_for": [
+    "stock mainline llama.cpp deployments until diffusion-gemma merges upstream",
+    "workloads needing broad multi-board corroboration"
+   ],
+   "notes": "diffusion-decoded variant of google's gemma 4 26b a4b architecture with vision input. unslothai/llama.cpp carries the `diffusion-gemma` feature pin and publishes a GGUF ladder from Q4_K_M to BF16.",
+   "confidence": "low",
+   "evidence": [
+    "supported via unslothai/llama.cpp prebuilt (diffusion-gemma pin)",
+    "early coverage: limited benchmark and forum corroboration so far"
+   ],
+   "assessed_on": "2026-11-28"
+  },
+  "KRAFTON/Raon-1-mini-preview": {
+   "one_liner": "krafton's compact 256k-context reasoning model with an official gguf ladder and DFlash drafter.",
+   "use_for": [
+    "compact local reasoning with 256k context and DFlash speculative drafting"
+   ],
+   "avoid_for": [
+    "deployments pinned to llama.cpp builds older than 2026-11-25 (PR 32176)",
+    "work requiring third-party benchmark scores before adoption"
+   ],
+   "notes": "newly released reasoning preview from krafton with official Q4_K_M to Q8_0 ggufs and a companion DFlash drafter. upstream llama.cpp merged `raon1` in PR 32176 on 2026-11-25; no third-party benchmark suite has scored it yet.",
+   "confidence": "low",
+   "evidence": [
+    "no third-party benchmark suite carries it yet",
+    "merged upstream in llama.cpp PR 32176 (2026-11-25)"
+   ],
+   "assessed_on": "2026-11-28"
+  },
+  "XingChen-AGI/Xing4.0-29B-A4B": {
+   "one_liner": "a 29b-a4b sparse MoE with 256k context and bartowski gguf ladder, newly supported upstream in llama.cpp.",
+   "use_for": [
+    "fast low-active-parameter inference on 24gb to 64gb hardware once evaluated"
+   ],
+   "avoid_for": [
+    "work requiring third-party benchmark validation before deployment"
+   ],
+   "notes": "29b-a4b sparse MoE with a 256k window and full bartowski gguf ladder. upstream llama.cpp merged `xing4_0` in PR 31589; no third-party benchmark suite has scored it yet.",
+   "confidence": "low",
+   "evidence": [
+    "no third-party benchmark suite carries it yet",
+    "merged upstream in llama.cpp PR 31589 (2026-11-05)"
+   ],
+   "assessed_on": "2026-11-28"
   }
  }
 }

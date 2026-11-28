@@ -33,7 +33,9 @@ import rungs
 GIB = 2 ** 30
 
 
-AIMBOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "aimbot")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+AIMBOT = os.path.join(ROOT, "target", "release", "aimbot")
+DATA = os.path.join(ROOT, "docs", "data.json")
 
 
 def dashboard_picks(ram=None):
@@ -46,8 +48,9 @@ def dashboard_picks(ram=None):
     rung is the smallest published and `fits` is false. `ram` is `--budget`,
     for sensitivity; unset, the page's own default box; 0, no budget at all.
     """
-    cmd = [AIMBOT, "--all", "--json"] + (["--ram", str(ram), "--reserve", "0"]
-                                         if ram is not None else [])
+    cmd = [AIMBOT, "--data", DATA, "--all", "--json"] + (
+        ["--ram", str(ram), "--reserve", "0"] if ram is not None else []
+    )
     d = json.loads(subprocess.run(cmd, stdout=subprocess.PIPE, text=True, check=True).stdout)
     return {r["repo"]: r["rung"] for r in d["rows"] if r.get("rung")}, d["hardware"]
 
@@ -122,37 +125,52 @@ CARD_BIAS = 1.0
 # below from the ranking the page computes.
 THIRD_PARTY = ("eff_scicode", "eff_terminalbench", "gbench", "lmarena", "swerebench")
 
-# retention vs bits-per-weight -- the share of a coding or software-agent score a
-# quant keeps -- one curve per model size, fitted 2026-11-11 to the pooled
-# evidence: unsloth's published sweeps, 25 papers and the gguf ecosystem's own
-# (aider, quesma, byteshape, ISTA, turboderp, kaitchup, red hat, intel), coding
-# and agentic benchmarks only, weight-only quants against a same-harness base,
-# each (size, bpw) cell the median over models of each model's median arm and
-# the cells made non-decreasing by pool-adjacent-violators. bits are file bytes
-# over total parameters, with lookup rows left out as the page reads them.
+# retention vs bits-per-weight -- the share of a benchmark score a quant keeps --
+# fitted as a smooth parametric precision-scaling curve over bits per weight and
+# effective model size:
 #
-# size is the largest effect in the data. at 3.1 bpw a model near 8b keeps
-# about 0.77 (15 models), near 32b 0.90 (9) and from 400b up 0.96 (4); at 2 bpw
-# 0.61, 0.72 and 0.85. a curve fitted to one 671b model, which this was until
-# then, credited every small model with a large one's robustness -- and its arms
-# sat a quarter to a third of a bit too low: unsloth's UD-IQ1_M of deepseek v3.1
-# is 206 gb, 2.46 bpw, not 2.21.
+#   R(bpw, n_eff) = 1 / (1 + CURVE_C * n_eff^(-CURVE_ALPHA) * (bpw - CURVE_B0)^(-CURVE_P))
 #
-# the floor under two bits is still quesma's gpqa arm of qwen3.8 27b, UD-IQ1_S at
-# 1.80 bpw at chance, so (1.80, 0.28) is an UPPER bound for the two smaller
-# sizes. the large curve's low end is anchored lower than its own cells, which
-# lean on deepseek v4.1 flash and qwen3.8 flash next: deepseek r1 and v3.1 keep
-# 0.69 to 0.78 between 1.6 and 2.5 bpw, and r1's 1.58-bit arm is the 0.70.
-CURVES = {
-    8: [(1.80, 0.28), (2.00, 0.61), (3.10, 0.77), (4.00, 0.955), (4.90, 0.975),
-        (6.00, 0.995), (16.0, 1.0)],
-    32: [(1.80, 0.28), (2.00, 0.72), (2.35, 0.75), (2.70, 0.87), (3.10, 0.90),
-         (3.85, 0.96), (4.85, 0.99), (6.00, 0.995), (16.0, 1.0)],
-    400: [(1.60, 0.70), (2.00, 0.85), (2.50, 0.93), (3.10, 0.96), (3.60, 0.98),
-          (4.80, 0.99), (16.0, 1.0)],
-}
+# calibrated to the pooled 8b / 32b / 400b sweeps (unsloth, quesma, prism, ISTA,
+# byteshape, red hat) and precision-scaling laws (Kumar et al., Ouyang et al.):
+#   - sparse MoEs use geometric effective size sqrt(params_total_b * params_active_b)
+#     so small-active MoEs do not inherit dense 400b quantization resilience
+#   - below the lowest empirically measured bpw (1.80 for <=64b, 1.60 for larger),
+#     retention continues decaying toward zero instead of clamping flat
+CURVE_B0 = 1.30
+CURVE_P = 2.3
+CURVE_ALPHA = 0.56
+CURVE_C = 3.5
+CURVE_PARAMS = {"b0": CURVE_B0, "p": CURVE_P, "alpha": CURVE_ALPHA, "c": CURVE_C}
+CURVE_GRID = (1.80, 2.00, 2.25, 2.50, 2.80, 3.10, 3.50, 4.00, 4.80, 6.00, 8.00, 16.0)
+CURVE_GRID_LARGE = (1.60,) + CURVE_GRID
+CURVE_LARGE_NEFF = 64.0
 # what a model whose parameter count nobody published reads
 DEFAULT_SIZE = 32
+
+
+def effective_params_b(params_b, params_active_b=None):
+    """Effective parameter count in billions for quantization sensitivity.
+
+    Dense models return total parameters; sparse MoEs use the geometric mean of
+    total and active parameters so small-active MoEs do not borrow dense 400b
+    low-bit resilience.
+    """
+    if not params_b:
+        return float(DEFAULT_SIZE)
+    if params_active_b and 0 < params_active_b < params_b:
+        return math.sqrt(float(params_b) * float(params_active_b))
+    return float(params_b)
+
+
+def retention_param(bpw, n_eff=None):
+    """Smooth parametric retention in [0, 1] at bpw for effective size n_eff."""
+    if bpw >= 16.0:
+        return 1.0
+    if bpw <= CURVE_B0:
+        return 0.0
+    n = max(float(n_eff or DEFAULT_SIZE), 1.0)
+    return 1.0 / (1.0 + CURVE_C * (n ** (-CURVE_ALPHA)) * ((bpw - CURVE_B0) ** (-CURVE_P)))
 
 
 def interp(points, x):
@@ -165,21 +183,19 @@ def interp(points, x):
     return 1.0
 
 
-def curve_for(params_b):
-    """the curve for a model of this many billion parameters.
+def curve_for(params_b, params_active_b=None):
+    """Sampled parametric retention curve for this model's effective size.
 
-    linear in log(parameters) between the two sizes either side, and clamped
-    outside them, so retention moves with size continuously rather than at a
-    boundary. every curve is non-decreasing in bits, so a blend of two is too.
+    Starts at the lowest empirically measured bpw anchor (1.80 for <=64b, 1.60
+    for larger effective sizes) so callers can still mark rungs below that point
+    as extrapolated while evaluating smooth parametric decay underneath.
     """
-    sizes = sorted(CURVES)
-    p = min(max(params_b or DEFAULT_SIZE, sizes[0]), sizes[-1])
-    hi = next(s for s in sizes if s >= p)
-    lo = max(s for s in sizes if s <= p)
-    t = 0.0 if hi == lo else math.log(p / lo) / math.log(hi / lo)
-    grid = sorted({x for s in (lo, hi) for x, _ in CURVES[s]})
-    return [(x, round((1 - t) * interp(CURVES[lo], x) + t * interp(CURVES[hi], x), 4))
-            for x in grid]
+    n_eff = effective_params_b(params_b, params_active_b)
+    grid = CURVE_GRID_LARGE if n_eff > CURVE_LARGE_NEFF else CURVE_GRID
+    return [(x, round(retention_param(x, n_eff), 4)) for x in grid]
+
+
+CURVES = {s: curve_for(s) for s in (8, 32, 400)}
 
 # display names and the natively-low-bpw exemption both come from the registry:
 # `name.short` is the one name for a model across this document, the lexicon and
@@ -209,8 +225,8 @@ def by_gguf_repo():
 
 
 
-def retention(bpw, params_b=None):
-    return interp(curve_for(params_b), bpw)
+def retention(bpw, params_b=None, params_active_b=None):
+    return retention_param(bpw, effective_params_b(params_b, params_active_b))
 
 
 def optional(path):
@@ -353,23 +369,27 @@ def card_score(repo):
     return sum(pcts) / len(pcts) if pcts else None
 
 
-def reception(s):
-    """How much one forum discusses a model x how well it was received, or None.
+# empirical-bayes approval prior: shrinks thin samples toward neutral (0.5)
+# without letting raw mention volume drown out negative reception.
+RECEPTION_PRIOR_STRENGTH = 12.0
+RECEPTION_PRIOR_MEAN = 0.5
 
-    Volume is log-scaled -- 176 mentions is not 35x the evidence of 5 -- and
-    multiplied by the share of opinionated mentions that were positive. It was
-    the median upvote percentile of the comments naming the model, which ranked
-    comments rather than reading them: glm-5.3-flash outscored qwen3.8 flash
-    next on reddit with half the mentions and less approval, and on hacker news
-    and huggingface, which publish no usable comment scores, it was 0 for all.
-    The share is smoothed by one opinion each way, so two or three opinions sit
-    near even rather than at 0% or 100%, and a forum with none reads as even.
-    analyze-usecase reads this too, so the page and MODELS.md agree.
+
+def reception(s):
+    """Empirical-Bayes forum approval rate in (0, 1), or None if unmentioned.
+
+    Multiplying approval by log1p(mentions) correlated +0.95 with raw mention
+    count, so heavily criticized popular models outranked quiet well-liked ones.
+    Shrinking positive/negative counts toward a neutral 0.5 prior of strength
+    RECEPTION_PRIOR_STRENGTH rewards sustained approval while keeping thin
+    samples near even. analyze-usecase reads this too, so the page and
+    MODELS.md agree.
     """
     if not s.get("mentions"):
         return None
     pos, neg = s.get("positive") or 0, s.get("negative") or 0
-    return math.log1p(s["mentions"]) * (pos + 1) / (pos + neg + 2)
+    prior_pos = RECEPTION_PRIOR_STRENGTH * RECEPTION_PRIOR_MEAN
+    return (pos + prior_pos) / (pos + neg + RECEPTION_PRIOR_STRENGTH)
 
 
 def sentiment_score(ids, name):
@@ -422,7 +442,7 @@ def load(budget=None, picks=None):
                  "terminalbenchV21": None}
         repo, quant, gib = rung["repo"], rung["quant"], rung["gib"]
         bpw = gib * GIB * 8 / (total * 1e9)
-        ret = 1.0 if m.get("native_low_bpw") else retention(bpw, total)
+        ret = 1.0 if m.get("native_low_bpw") else retention(bpw, total, d.get("activeParameters"))
         ids = srcs.get(short, {})
         # an unmeasured component stays None so the composite imputes it; scoring
         # it 0 would read as "measured, and bad"

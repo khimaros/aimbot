@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""`aimbot generate` end to end: the built binary against fixtures.
+
+the golden beside each host config is what llama-tools' python generator
+wrote from it. the port is accepted when it writes the same server-manager
+config, so the comparison is the text first and the parsed argv second: a
+byte difference names the line, a parsed one says whether it matters.
+
+    tests/generate          # cargo builds the binary, then every case runs
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+
+import yaml
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+FIXTURES = os.path.join(ROOT, "tests", "fixtures")
+BINARY = os.path.join(ROOT, "target", "release", "aimbot")
+
+CASES = []
+
+
+def test(fn):
+    CASES.append(fn)
+    return fn
+
+
+def eq(got, want, what):
+    if got != want:
+        raise AssertionError("%s\n  got:  %r\n  want: %r" % (what, got, want))
+
+
+def aimbot(*args):
+    return subprocess.run([BINARY, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True)
+
+
+def first_difference(got, want):
+    for i, (a, b) in enumerate(zip(got.splitlines(), want.splitlines()), 1):
+        if a != b:
+            return "line %d\n  got:  %s\n  want: %s" % (i, a, b)
+    return "lengths differ: %d lines against %d" % (len(got.splitlines()),
+                                                     len(want.splitlines()))
+
+
+@test
+def the_host_fixture_generates_what_the_python_generator_wrote():
+    """every engine, an adapter over a lazy table, a solo line and clone filters."""
+    with tempfile.TemporaryDirectory() as out:
+        target = os.path.join(out, "llama-swap.yaml")
+        run = aimbot("generate", "--config", os.path.join(FIXTURES, "host", "models.yaml"),
+                     "--out", target)
+        eq(run.returncode, 0, "generate exits clean: %s" % run.stderr)
+        got = open(target).read()
+    want = open(os.path.join(FIXTURES, "host", "golden.yaml")).read()
+    if got != want:
+        parsed = yaml.safe_load(got) == yaml.safe_load(want)
+        raise AssertionError("the config differs (%s once parsed) at %s"
+                             % ("equal" if parsed else "different",
+                                first_difference(got, want)))
+
+
+@test
+def an_engine_that_cannot_load_the_model_is_refused_by_name():
+    with tempfile.TemporaryDirectory() as out:
+        config = os.path.join(out, "models.yaml")
+        with open(config, "w") as f:
+            f.write("hardware: {ram_gib: 64, reserve_gib: 4}\n"
+                    "engines: {llama.cpp: {enabled: true}}\n"
+                    "selection:\n  models:\n    ink:UD-Q8_K_XL:\n"
+                    "      model: thinkingmachines/Inkling-2-Mini\n"
+                    "      engine: llama.cpp\n      quant: UD-Q8_K_XL\n")
+        run = aimbot("generate", "--config", config, "--out", os.path.join(out, "x.yaml"))
+    eq(run.returncode != 0, True, "generate refuses it")
+    eq("ink:UD-Q8_K_XL" in run.stderr and "llama.cpp" in run.stderr, True,
+       "and names the entry and the engine: %s" % run.stderr)
+
+
+HOST = """hardware: {ram_gib: 128, reserve_gib: 11}
+engines:
+%s
+selection:
+  models:
+%s"""
+LLAMA_BOTH = ("  llama.cpp: {enabled: true}\n"
+              "  unslothai/llama.cpp: {enabled: true, binary_prefix: unsloth-}\n"
+              "  crispasr: {enabled: true}")
+
+
+def generated(engines, lines, extra=""):
+    """(exit code, stderr, {served: cmd}) for a host config built from parts."""
+    with tempfile.TemporaryDirectory() as out:
+        config = os.path.join(out, "models.yaml")
+        with open(config, "w") as f:
+            f.write(HOST % (engines, lines) + extra)
+        target = os.path.join(out, "x.yaml")
+        run = aimbot("generate", "--config", config, "--out", target)
+        models = (yaml.safe_load(open(target)) or {}).get("models") or {} \
+            if run.returncode == 0 else {}
+    return run.returncode, run.stderr, {s: b["cmd"].split("\n")[0] for s, b in models.items()}
+
+
+@test
+def a_line_without_an_engine_runs_on_the_one_the_rung_recommends():
+    """mainline where a release build loads the file, the fork only where it
+    is the one that can, and crispasr where its catalog names the rung."""
+    code, err, cmds = generated(LLAMA_BOTH, (
+        "    small:Q8_0: {model: Qwen/Qwen3.5-4B, quant: Q8_0}\n"
+        "    ink:UD-Q8_K_XL: {model: thinkingmachines/Inkling-2-Mini, quant: UD-Q8_K_XL}\n"
+        "    voice:Q8_0: {model: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice,"
+        " quant: cstr/qwen3-tts-1.7b-customvoice-GGUF:Q8_0}\n"
+        "    stt:Q8_0: {model: openai/whisper-large-v3-turbo, quant: Q8_0}\n"))
+    eq(code, 0, "generate exits clean: %s" % err)
+    eq(cmds, {"small:Q8_0": "${llama-server}", "ink:UD-Q8_K_XL": "${unsloth-llama-server}",
+              "voice:Q8_0": "${crispasr-tts-server}", "stt:Q8_0": "${crispasr-server}"},
+       "each line lands on its rung's recommended engine")
+
+
+@test
+def a_recommended_engine_the_host_lacks_is_refused_unless_substituted():
+    line = "    small:Q8_0: {model: Qwen/Qwen3.5-4B, quant: Q8_0}\n"
+    fork_only = "  unslothai/llama.cpp: {enabled: true, binary_prefix: unsloth-}"
+    code, err, _ = generated(fork_only, line)
+    eq(code != 0, True, "it never silently picks another engine")
+    eq(all(s in err for s in ("small:Q8_0", "recommends llama.cpp", "unslothai/llama.cpp")),
+       True, "and names the line, the recommendation and what is enabled: %s" % err)
+    code, err, cmds = generated(fork_only, line,
+                                "substitute: {llama.cpp: unslothai/llama.cpp}\n")
+    eq((code, cmds), (0, {"small:Q8_0": "${unsloth-llama-server}"}),
+       "a host substitutes one engine for another by name: %s" % err)
+
+
+@test
+def every_embedded_host_example_can_be_extended():
+    for name in ("default", "gpu-24", "mac-64", "strix-halo-128"):
+        with tempfile.TemporaryDirectory() as out:
+            cfg = os.path.join(out, "models.yaml")
+            with open(cfg, "w") as f:
+                f.write("extends: %s\n"
+                        "engines: {llama.cpp: {enabled: true}}\n"
+                        "selection:\n  models:\n"
+                        "    small:Q8_0: {model: Qwen/Qwen3.5-4B, quant: Q8_0}\n" % name)
+            run = aimbot("generate", "--config", cfg, "--out", os.path.join(out, "x.yaml"))
+            eq(run.returncode, 0, "extends %s failed: %s" % (name, run.stderr))
+
+
+@test
+def generated_macros_use_aimbot_exec_and_manifest_emits_served_entries():
+    with tempfile.TemporaryDirectory() as out:
+        swap = os.path.join(out, "llama-swap.yaml")
+        manifest = os.path.join(out, "manifest.json")
+        run = aimbot("generate", "--config", os.path.join(FIXTURES, "host", "models.yaml"),
+                     "--out", swap, "--manifest", manifest)
+        eq(run.returncode, 0, "generate --manifest exits clean: %s" % run.stderr)
+        text = open(swap).read()
+        eq("aimbot exec" in text, True, "macros use aimbot exec")
+        eq("\n    hf-exec\n" not in text, True, "legacy hf-exec removed from macros")
+        import json
+        m = json.load(open(manifest))
+        eq(m["version"], 1, "manifest version 1")
+        by_id = {e["id"]: e for e in m["models"]}
+        eq("qwen3.8-flash-next:UD-IQ4_XS" in by_id, True, "manifest lists served model")
+        eq(by_id["qwen3.8-flash-next:UD-IQ4_XS"]["ctx"], 262144, "manifest records ctx")
+        eq(len(by_id["qwen3.8-flash-next:UD-IQ4_XS"]["refs"]) > 0, True, "manifest records refs")
+
+
+@test
+def unlisted_entries_emit_unlisted_and_are_skipped_by_refs():
+    import json
+    with tempfile.TemporaryDirectory() as out:
+        cfg = os.path.join(out, "models.yaml")
+        swap = os.path.join(out, "llama-swap.yaml")
+        manifest = os.path.join(out, "manifest.json")
+        with open(cfg, "w") as f:
+            f.write(
+                "hardware: {ram_gib: 128, reserve_gib: 11}\n"
+                "engines:\n"
+                "  llama.cpp: {enabled: true}\n"
+                "selection:\n"
+                "  models:\n"
+                "    listed:Q8_0:\n"
+                "      model: Qwen/Qwen3.5-4B\n"
+                "      quant: Q8_0\n"
+                "    hidden:UD-IQ4_XS:\n"
+                "      unlisted: true\n"
+                "      model: Qwen/Qwen3.8-Flash-Next\n"
+                "      quant: UD-IQ4_XS\n"
+            )
+        run = aimbot("generate", "--config", cfg, "--out", swap, "--manifest", manifest)
+        eq(run.returncode, 0, "generate exits clean: %s" % run.stderr)
+        doc = yaml.safe_load(open(swap))
+        eq(doc["models"]["hidden:UD-IQ4_XS"].get("unlisted"), True,
+           "generated swap preserves unlisted: true")
+        eq("unlisted" in doc["models"]["listed:Q8_0"], False,
+           "listed model does not set unlisted")
+        by_id = {e["id"]: e for e in json.load(open(manifest))["models"]}
+        eq(by_id["hidden:UD-IQ4_XS"]["unlisted"], True, "manifest marks unlisted true")
+        eq(by_id["listed:Q8_0"]["unlisted"], False, "manifest marks listed false")
+
+        refs_all = aimbot("refs", "--config", cfg)
+        eq(refs_all.returncode, 0, "refs exits clean: %s" % refs_all.stderr)
+        eq("UD-IQ4_XS" in refs_all.stdout, False,
+           "unlisted model excluded from default refs: %s" % refs_all.stdout)
+        eq("Qwen3.5-4B" in refs_all.stdout, True,
+           "listed model present in default refs: %s" % refs_all.stdout)
+
+        refs_named = aimbot("refs", "--config", cfg, "hidden:UD-IQ4_XS")
+        eq(refs_named.returncode, 0, "named refs exits clean: %s" % refs_named.stderr)
+        eq("UD-IQ4_XS" in refs_named.stdout, True,
+           "unlisted model included when explicitly named: %s" % refs_named.stdout)
+
+
+@test
+def per_model_slots_emits_scaled_ctx_parallel_and_updates_kv_groups():
+    import json
+    with tempfile.TemporaryDirectory() as out:
+        # 1. serve.slots = 1, one model overrides slots: 2 and one stays default
+        cfg = os.path.join(out, "models.yaml")
+        swap = os.path.join(out, "llama-swap.yaml")
+        manifest = os.path.join(out, "manifest.json")
+        with open(cfg, "w") as f:
+            f.write(
+                "hardware: {ram_gib: 64, reserve_gib: 4}\n"
+                "serve: {slots: 1}\n"
+                "engines:\n"
+                "  llama.cpp: {enabled: true}\n"
+                "selection:\n"
+                "  groups:\n"
+                "    default: {default: true, swap: true}\n"
+                "    solo: {swap: true, exclusive: true}\n"
+                "    tts: {swap: true}\n"
+                "  resident: [small:Q8_0, companion:Q8_0]\n"
+                "  models:\n"
+                "    small:Q8_0:\n"
+                "      model: Qwen/Qwen3.5-4B\n"
+                "      quant: Q8_0\n"
+                "      ctx: 262144\n"
+                "      slots: 2\n"
+                "    plain:Q8_0:\n"
+                "      model: Qwen/Qwen3.5-4B\n"
+                "      quant: Q8_0\n"
+                "      ctx: 32768\n"
+                "    companion:Q8_0:\n"
+                "      model: Qwen/Qwen3.5-9B\n"
+                "      quant: Q8_0\n"
+                "      ctx: 32768\n"
+                "      groups: [tts]\n"
+            )
+        run = aimbot("generate", "--config", cfg, "--out", swap, "--manifest", manifest)
+        eq(run.returncode, 0, "generate with per-model slots + served-name resident exits 0: %s" % run.stderr)
+        doc = yaml.safe_load(open(swap))
+        m_two = doc["models"]["small:Q8_0"]
+        eq(m_two["macros"]["ctx"], 262144, "per-slot ctx stays in macros for client max_tokens")
+        eq("--ctx-size 524288" in m_two["cmd"], True,
+           "2 slots scales --ctx-size to ctx * slots:\n%s" % m_two["cmd"])
+        eq("--parallel 2" in m_two["cmd"], True,
+           "slots override emits --parallel 2:\n%s" % m_two["cmd"])
+
+        m_one = doc["models"]["plain:Q8_0"]
+        eq("--ctx-size" in m_one["cmd"], False,
+           "default 1-slot entry omits redundant --ctx-size:\n%s" % m_one["cmd"])
+        eq("--parallel" in m_one["cmd"], False,
+           "default 1-slot entry omits redundant --parallel:\n%s" % m_one["cmd"])
+
+        # served-name resident (`companion:Q8_0`, no alias) was subtracted from solo floor
+        eq(m_two["macros"]["cache_ram"] >= m_one["macros"]["cache_ram"], True,
+           "multi-slot model scales prompt cache from multi-slot kv")
+        by_id = {e["id"]: e for e in json.load(open(manifest))["models"]}
+        eq(by_id["small:Q8_0"]["ctx"], 262144, "manifest ctx is per-slot")
+        eq(by_id["small:Q8_0"]["slots"], 2, "manifest records slots")
+
+        # 2. serve.slots = 2, inheriting entry gets scaled --ctx-size; slots: 1 gets --parallel 1
+        cfg2 = os.path.join(out, "models2.yaml")
+        swap2 = os.path.join(out, "llama-swap2.yaml")
+        with open(cfg2, "w") as f:
+            f.write(
+                "hardware: {ram_gib: 64, reserve_gib: 4}\n"
+                "serve: {slots: 2}\n"
+                "engines:\n"
+                "  llama.cpp: {enabled: true}\n"
+                "selection:\n"
+                "  models:\n"
+                "    inherited:Q8_0:\n"
+                "      model: Qwen/Qwen3.5-4B\n"
+                "      quant: Q8_0\n"
+                "      ctx: 65536\n"
+                "    single:Q8_0:\n"
+                "      model: Qwen/Qwen3.5-4B\n"
+                "      quant: Q8_0\n"
+                "      ctx: 65536\n"
+                "      slots: 1\n"
+            )
+        run2 = aimbot("generate", "--config", cfg2, "--out", swap2)
+        eq(run2.returncode, 0, "generate with serve.slots=2 exits 0: %s" % run2.stderr)
+        doc2 = yaml.safe_load(open(swap2))
+        inh = doc2["models"]["inherited:Q8_0"]
+        eq("--ctx-size 131072" in inh["cmd"], True,
+           "inherited 2-slot entry scales --ctx-size:\n%s" % inh["cmd"])
+        eq("--parallel" in inh["cmd"], False,
+           "inherited 2-slot entry uses macro --parallel 2:\n%s" % inh["cmd"])
+        sng = doc2["models"]["single:Q8_0"]
+        eq("--parallel 1" in sng["cmd"], True,
+           "slots: 1 override emits --parallel 1:\n%s" % sng["cmd"])
+        eq("--ctx-size" in sng["cmd"], False,
+           "slots: 1 override keeps macro --ctx-size ${ctx}:\n%s" % sng["cmd"])
+
+
+def main():
+    build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
+                           cwd=ROOT)
+    if build.returncode:
+        sys.exit("!!! cargo build failed")
+    failed = 0
+    for fn in CASES:
+        try:
+            fn()
+            print("ok   %s" % fn.__name__)
+        except AssertionError as e:
+            failed += 1
+            print("FAIL %s\n       %s" % (fn.__name__, str(e).replace("\n", "\n       ")))
+    print("%d cases, %d failed" % (len(CASES), failed))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

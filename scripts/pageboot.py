@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PAGE = os.path.join(ROOT, "docs", "index.html")
 DATA = os.path.join(ROOT, "docs", "data.json")
+WASM = os.path.join(ROOT, "docs", "aimbot.wasm")
 
 STUB = """
 const nodes = {};
@@ -63,10 +64,17 @@ global.CSS = {escape: s => s};
 // never parses html, so a case that wants to read it reads this
 const PAGE_HTML = require('fs').readFileSync(%s, 'utf8');
 const PAYLOAD = require('fs').readFileSync(%s, 'utf8');
+const WASM_BYTES = require('fs').readFileSync(%s);
 // the registry's own count, so "the payload is the whole registry" stays the
 // assertion when a model is added rather than becoming a number to bump
 const REGISTRY_MODELS = %s;
-global.fetch = () => Promise.resolve({json: () => JSON.parse(PAYLOAD)});
+global.fetch = url => String(url).endsWith('.wasm')
+  ? Promise.resolve({
+      ok: true,
+      arrayBuffer: () => Promise.resolve(
+        WASM_BYTES.buffer.slice(WASM_BYTES.byteOffset, WASM_BYTES.byteOffset + WASM_BYTES.byteLength)),
+    })
+  : Promise.resolve({ok: true, json: () => JSON.parse(PAYLOAD)});
 process.on('unhandledRejection', e => {
   console.log('FAIL boot threw: ' + ((e && e.stack) || e));
   process.exit(1);
@@ -84,7 +92,7 @@ def registry_models():
 
 def page_script():
     """The page's own script block, verbatim. It is what gets tested and read."""
-    for path in (PAGE, DATA):
+    for path in (PAGE, DATA, WASM):
         if not os.path.exists(path):
             sys.exit("!!! %s is missing, run: make site" % path)
     script = re.search(r"<script>(.*)</script>", open(PAGE).read(), re.S)
@@ -96,7 +104,7 @@ def page_script():
 def run(body, probe, keep=False, capture=False):
     """Write STUB + the page + `body` to `probe` and run it under node."""
     with open(probe, "w") as f:
-        f.write(STUB % (json.dumps(PAGE), json.dumps(DATA), registry_models())
+        f.write(STUB % (json.dumps(PAGE), json.dumps(DATA), json.dumps(WASM), registry_models())
                 + page_script() + body)
     try:
         return subprocess.run(["node", probe], cwd=ROOT,

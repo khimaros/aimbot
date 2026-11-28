@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""`aimbot` terminal query CLI end to end, checked against `scripts/roster.js`.
+
+    tests/query      # cargo builds the binary, then every case runs
+"""
+
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BINARY = ROOT / "target" / "release" / "aimbot"
+ROSTER = ROOT / "scripts" / "roster.js"
+DATA = ROOT / "docs" / "data.json"
+
+PROBE = """
+const roster = require(%s);
+const payload = JSON.parse(require('fs').readFileSync(%s, 'utf8'));
+const OPT = %s;
+
+const ENTITIES = [[/&amp;/g, '&'], [/&lt;/g, '<'], [/&gt;/g, '>'],
+                  [/&quot;/g, '"'], [/&#39;/g, "'"]];
+const strip = h => ENTITIES.reduce((s, [re, to]) => s.replace(re, to),
+  String(h).replace(/<[^>]*>/g, ' ')).replace(/\\s+/g, ' ').trim();
+
+roster.loadRoster(payload);
+const vocab = roster.vocabulary();
+roster.applySettings(OPT);
+const keys = (OPT.columns && OPT.columns.length) ? OPT.columns : roster.shown();
+const rows = roster.rankedRows().map(m => {
+  const q = roster.readQuant(m);
+  const row = {repo: m.repo, rung: q ? {repo: q.repo, quant: q.quant, file: q.file,
+                                        gib: q.gib, bpw: q.bpw ?? null,
+                                        fits: !!roster.activeQuant(m)} : null};
+  keys.forEach(k => {
+    const c = roster.col(k);
+    if (!c) return;
+    row[k] = {value: c.get(m) ?? null, text: strip(c.cell(m))};
+  });
+  return row;
+});
+process.stdout.write(JSON.stringify({
+  vocab, keys, rows, hardware: roster.hardware(),
+  filters: roster.filterCounts(),
+  total: payload.models.length, matched: roster.visible().length,
+}));
+"""
+
+CASES = []
+
+
+def test(fn):
+    CASES.append(fn)
+    return fn
+
+
+def eq(got, want, what):
+    if got != want:
+        raise AssertionError("%s\n  got:  %r\n  want: %r" % (what, got, want))
+
+
+def near(a, b, tol, what):
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        if math.isnan(a) and math.isnan(b):
+            return
+        if abs(a - b) <= tol:
+            return
+    raise AssertionError("%s\n  got:  %r\n  want: %r (tol %r)" % (what, a, b, tol))
+
+
+def aimbot(*args):
+    return subprocess.run(
+        [str(BINARY), "--data", str(DATA), *args],
+        capture_output=True, text=True, check=False,
+    )
+
+
+def roster_oracle(opt):
+    script = PROBE % (json.dumps(str(ROSTER)), json.dumps(str(DATA)), json.dumps(opt))
+    r = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    eq(r.returncode, 0, "roster.js oracle ran: %s" % r.stderr[-300:])
+    return json.loads(r.stdout)
+
+
+def assert_json_parity(args, opt, label):
+    r_rust = aimbot(*args, "--json")
+    eq(r_rust.returncode, 0, "%s: rust exited %d: %s" % (label, r_rust.returncode, r_rust.stderr))
+    got = json.loads(r_rust.stdout)
+    want = roster_oracle(opt)
+    eq(got["total"], want["total"], "%s: total" % label)
+    eq(got["matched"], want["matched"], "%s: matched" % label)
+    eq(got["keys"], want["keys"], "%s: keys" % label)
+    eq(got["hardware"], want["hardware"], "%s: hardware" % label)
+    eq(got["filters"], want["filters"], "%s: filters" % label)
+    eq(len(got["rows"]), len(want["rows"]), "%s: row count" % label)
+    for i, (g, w) in enumerate(zip(got["rows"], want["rows"])):
+        eq(g["repo"], w["repo"], "%s: row %d repo" % (label, i))
+        eq(g["rung"], w["rung"], "%s: row %d rung" % (label, i))
+        for k in want["keys"]:
+            eq(g[k]["text"], w[k]["text"],
+               "%s: row %d (%s) col %s text" % (label, i, g["repo"], k))
+            gv, wv = g[k]["value"], w[k]["value"]
+            if isinstance(wv, float) or isinstance(gv, float):
+                near(gv, wv, 1e-6, "%s: row %d (%s) col %s value" % (label, i, g["repo"], k))
+            else:
+                eq(gv, wv, "%s: row %d (%s) col %s value" % (label, i, g["repo"], k))
+
+
+@test
+def list_matches_roster_vocabulary():
+    r_rust = aimbot("--list")
+    eq(r_rust.returncode, 0, "rust --list exits 0: %s" % r_rust.stderr)
+    vocab = roster_oracle({})["vocab"]
+    for c in vocab["columns"]:
+        eq(("  %-12s " % c["k"]) in r_rust.stdout, True, "column %s listed" % c["k"])
+    for section in ("columns:", "modalities:", "flags:", "weightings:",
+                    "licence tiers:", "engines:", "publishers:", "caps:", "floors:"):
+        eq(section in r_rust.stdout, True, "section %s present" % section)
+
+
+@test
+def default_view_table_footer_and_query_alias():
+    r_rust = aimbot()
+    eq(r_rust.returncode, 0, "bare aimbot exits 0: %s" % r_rust.stderr)
+    lines = r_rust.stdout.splitlines()
+    eq(len(lines) > 20, True, "table has rows")
+    eq("model" in lines[0] and "quality" in lines[0], True, "header has columns")
+    eq("---" in lines[1], True, "separator line present")
+    eq("models," in r_rust.stderr and "--all drops all of them" in r_rust.stderr,
+       True, "footer prints summary and active filters: %r" % r_rust.stderr)
+
+    # explicit `query` subcommand matches bare invocation
+    r_sub = subprocess.run(
+        [str(BINARY), "query", "--data", str(DATA)],
+        capture_output=True, text=True, check=False,
+    )
+    eq(r_sub.returncode, 0, "aimbot query exits 0: %s" % r_sub.stderr)
+    eq(r_sub.stdout, r_rust.stdout, "aimbot query stdout matches bare aimbot")
+    eq(r_sub.stderr, r_rust.stderr, "aimbot query stderr matches bare aimbot")
+
+
+@test
+def json_parity_across_default_all_weights_raw_and_ladder():
+    assert_json_parity([], {}, "default")
+    assert_json_parity(["--weights", "coding"], {"weights": "coding"}, "coding weights")
+    assert_json_parity(["--raw"], {"raw": True}, "raw mode")
+    assert_json_parity(
+        ["--ram", "24", "--reserve", "2", "--ctx", "32768"],
+        {"ram": 24, "reserve": 2, "ctx": 32768},
+        "24gib box",
+    )
+    assert_json_parity(
+        ["--ram", "0", "--grep", "qwen3.8 27b"],
+        {"ram": 0, "grep": "qwen3.8 27b"},
+        "no budget",
+    )
+    assert_json_parity(
+        ["--ladder", "--grep", "qwen3.8 27b", "--ram", "24"],
+        {"ladder": True, "grep": "qwen3.8 27b", "ram": 24},
+        "ladder",
+    )
+    assert_json_parity(
+        ["--all", "--sort", "downloads"],
+        {"all": True, "sort": "downloads"},
+        "all downloads",
+    )
+
+
+@test
+def json_parity_across_modalities_flags_params_and_columns():
+    all_cols = [
+        "rank", "short", "score", "evidence", "kind", "params", "active",
+        "experts", "ctx", "extctx", "fitctx", "quant", "size", "kv", "keeps",
+        "bpw", "tg", "pp", "scicode", "tbench", "gbench", "swe", "arena",
+        "community", "langs", "bestfor", "think", "profiles", "spec",
+        "license", "downloads", "repo", "updated",
+    ]
+    assert_json_parity(
+        ["--columns", ",".join(all_cols), "--ram", "64"],
+        {"columns": all_cols, "ram": 64},
+        "all columns",
+    )
+    assert_json_parity(
+        ["--modality", "a2t", "--flag", "", "--engine", "",
+         "--license", "permissive,restricted,unknown"],
+        {"modalities": ["a2t"], "licenses": ["permissive", "restricted", "unknown"]},
+        "a2t modality",
+    )
+    assert_json_parity(
+        ["--modality", "decide", "--all"],
+        {"modalities": ["decide"], "all": True},
+        "renamed decide -> decision",
+    )
+    assert_json_parity(
+        ["--min-params", "1b", "--max-params", "9b", "--flag", "draft"],
+        {"minParams": 1, "maxParams": 9, "flags": ["draft"]},
+        "params band and draft flag",
+    )
+    assert_json_parity(
+        ["--cap", "q4", "--floor", "q2", "--sort", "size", "--asc"],
+        {"cap": "q4", "floor": "q2", "sort": "size", "asc": True},
+        "cap floor sort asc",
+    )
+    assert_json_parity(
+        ["--cap", "8.5", "--floor", "3.5", "--ram", "64"],
+        {"cap": "8.5", "floor": "3.5", "ram": 64},
+        "numeric bpw cap and floor",
+    )
+
+
+@test
+def tsv_and_limit_format_cleanly():
+    r = aimbot("--columns", "short,quant,size,score", "--limit", "10", "--tsv")
+    eq(r.returncode, 0, "rust tsv exits 0: %s" % r.stderr)
+    lines = r.stdout.splitlines()
+    eq(len(lines), 11, "header plus 10 rows")
+    eq(lines[0], "model\tquant\tgib\tquality", "tsv header")
+    eq(all(len(line.split("\t")) == 4 for line in lines), True, "every row has 4 tabs")
+    eq(r.stderr, "", "tsv writes no footer to stderr")
+
+
+@test
+def lazy_tables_fit_qwen38_flash_next_q8_at_192g_and_no_lazy_drops_it():
+    base = ["--ram", "192", "--reserve", "12", "--ctx", "262144",
+            "--grep", "qwen3.8 flash next"]
+    assert_json_parity(base, {"ram": 192, "reserve": 12, "ctx": 262144,
+                              "grep": "qwen3.8 flash next"}, "192g lazy on")
+    r_on = json.loads(aimbot(*base, "--json").stdout)
+    flash_on = next(r for r in r_on["rows"] if r["repo"] == "Qwen/Qwen3.8-Flash-Next")
+    eq(flash_on["rung"]["quant"], "Q8_0", "lazy on picks Q8_0 at 192g/12g/256k")
+    eq(flash_on["rung"]["repo"], "unsloth/Qwen3.8-Flash-Next-GGUF", "from unsloth")
+    eq("-l" in flash_on["size"]["text"], True, "size cell marks lazy offload")
+
+    assert_json_parity(base + ["--no-lazy"],
+                       {"ram": 192, "reserve": 12, "ctx": 262144,
+                        "grep": "qwen3.8 flash next", "lazy": False},
+                       "192g lazy off")
+    r_off = json.loads(aimbot(*base, "--no-lazy", "--json").stdout)
+    flash_off = next(r for r in r_off["rows"] if r["repo"] == "Qwen/Qwen3.8-Flash-Next")
+    eq(flash_off["rung"]["quant"], "UD-Q6_K_XL", "no-lazy falls back to UD-Q6_K_XL")
+
+
+@test
+def invalid_options_fail_with_helpful_errors():
+    for args, needle in (
+        (["--columns", "short,nosuchcol"], "nosuchcol"),
+        (["--sort", "nope"], "nope"),
+        (["--modality", "nope"], "nope"),
+        (["--flag", "nope"], "nope"),
+        (["--weights", "nope"], "nope"),
+        (["--min-params", "abc"], "abc"),
+    ):
+        r = aimbot(*args)
+        eq(r.returncode != 0, True, "bad args %r must fail" % (args,))
+        eq(needle in r.stderr, True, "bad args %r error names %r: %s" % (args, needle, r.stderr))
+
+
+def main():
+    r = subprocess.run(["cargo", "build", "--release"], cwd=ROOT)
+    if r.returncode:
+        return r.returncode
+    failed = 0
+    for fn in CASES:
+        try:
+            fn()
+            print("  ok   %s" % fn.__name__)
+        except Exception as e:
+            failed += 1
+            print("  FAIL %s: %s" % (fn.__name__, e))
+    print("\n%d cases, %d failed" % (len(CASES), failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

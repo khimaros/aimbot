@@ -298,8 +298,8 @@ test('with fits vram on, nothing on screen names a quant that does not fit', () 
   const over = [];
   for (const m of visible()) {
     for (const q of fittingQuants(m)) {
-      const need = q.gib + kvGib(m, wantCtx(m)) + draftGib(m);
-      if (q.gib && need > usable()) over.push(`${m.short} ${q.quant} at ${q.gib}`);
+      const need = residentGib(q) + kvGib(m, wantCtx(m)) + draftGib(m);
+      if (q.gib && need > usable()) over.push(`${m.short} ${q.quant} at ${residentGib(q)}`);
     }
     const cell = col('quant').cell(m);
     if (/class="warn"/.test(cell)) over.push(m.short + ' (row)');
@@ -858,8 +858,8 @@ test('the runtime filter is a multi-select over what actually loads a model', ()
   filters.licenses = new Set();  // and no tier picked is every licence
 
   eq([...filters.engines].sort().join(','),
-     'audio.cpp,crispasr,llama.cpp,stable-diffusion.cpp',
-     'four runtimes are on by default');
+     'audio.cpp,crispasr,llama.cpp,stable-diffusion.cpp,unslothai/llama.cpp',
+     'five runtimes are on by default');
 
   const shown_ = visible().map(m => m.short);
   ok(shown_.includes('whisper-large-v3-turbo'), 'crispasr models are in');
@@ -1924,16 +1924,18 @@ test('the copy button puts its icon back, not its text', () => {
 
 test('every row has its own reset, and none of them start live', () => {
   RESET();
-  eq(Object.keys(SECTIONS).join(','), 'hardware,ranking,filter,table',
-     'the four rows the page can put back');
+  eq(Object.keys(SECTIONS).join(','), 'hardware,limit,ranking,filter,table',
+     'the five rows the page can put back');
   Object.keys(SECTIONS).forEach(k => ok(resetOff(k), k + ' starts with nothing to undo'));
 
-  // and each one wakes for its own row: the button beside the hardware selects
-  // has no business knowing what the weighting is set to
+  // and each one wakes for its own row: the button beside the hardware inputs
+  // has no business knowing what the weighting or limits are set to
   setHardware({budget: 64});
   ok(!resetOff('hardware'), 'the box wakes its own button');
-  ['ranking', 'filter', 'table'].forEach(k => ok(resetOff(k), k + ' stays dead'));
+  ['limit', 'ranking', 'filter', 'table'].forEach(k => ok(resetOff(k), k + ' stays dead'));
 
+  setHardware({minCtx: 32768});
+  ok(!resetOff('limit'), 'context wakes the limit row');
   const facet = Object.keys(D.weights)[0];
   W = {...W, [facet]: 0.99};
   reweigh();
@@ -1950,7 +1952,9 @@ test('every row has its own reset, and none of them start live', () => {
 test('a row reset puts back its own row and nothing else', () => {
   RESET();
   const facet = Object.keys(D.weights)[0];
-  setHardware({budget: 64, reserve: 2});
+  setHardware({budget: 64, reserve: 2, minCtx: 32768, cap: 'q4'});
+  filters.flags.delete('fits');
+  setLadder(true);
   W = {...D.weights, [facet]: 0.99};
   reweigh();
   filters.mods = new Set(['t2a']);
@@ -1961,6 +1965,10 @@ test('a row reset puts back its own row and nothing else', () => {
   clickReset('hardware');
   eq(budget, DEFAULT_HARDWARE.budget, 'the box went back');
   eq(reserve, DEFAULT_HARDWARE.reserve, 'all of it');
+  eq(minCtx, 32768, 'limit context stayed where it was put');
+  eq(cap, 'q4', 'limit quant cap stayed where it was put');
+  eq(filters.flags.has('fits'), false, 'limit fits stayed where it was put');
+  eq(allQuants, true, 'limit best-quant stayed where it was put');
   eq(JSON.parse(localStorage.getItem('aim-budget')), null,
      'and the stored copy goes with it');
   ok(localStorage.getItem('aim-weights') !== null,
@@ -1969,6 +1977,13 @@ test('a row reset puts back its own row and nothing else', () => {
   eq(sort.k, 'name', 'and the sort');
   eq(W[facet], 0.99, 'and the weighting');
   eq([...filters.mods].join(','), 't2a', 'and the filter');
+
+  clickReset('limit');
+  eq(minCtx, DEFAULT_HARDWARE.minCtx, 'limit context went back');
+  eq(cap, DEFAULT_HARDWARE.cap, 'limit quant cap went back');
+  eq(filters.flags.has('fits'), true, 'limit fits went back');
+  eq(allQuants, false, 'limit best-quant went back');
+  eq([...filters.mods].join(','), 't2a', 'filter modality stayed untouched');
 
   clickReset('filter');
   eq([...filters.mods].join(','), [...DEFAULT_MODALITIES].join(','), 'the filter went back');
@@ -2013,8 +2028,9 @@ test('every reset says what it puts back, and one is not enough', () => {
   // pressed the old one until they had lost something they wanted
   const btns = [...PAGE_HTML.matchAll(/id="reset-(\w+)" aria-label="([^"]+)"/g)]
     .map(m => m[1] + ':' + m[2]);
-  eq(btns.join(','), 'hardware:reset hardware,ranking:reset ranking,'
-     + 'filter:reset filter,table:reset table', 'one named button per row');
+  eq(btns.join(','), 'hardware:reset hardware,limit:reset limit,'
+     + 'ranking:reset ranking,filter:reset filter,table:reset table',
+     'one named button per row');
   ok(!/id="reset"/.test(PAGE_HTML), 'the single button for everything is gone');
 
   // each hover names its own row and then the settings that belong to it, so
@@ -2034,7 +2050,7 @@ test('every reset says what it puts back, and one is not enough', () => {
 // undoes, where the eye arrives after it has read the controls.
 test('each reset sits at the end of the row it belongs to', () => {
   const rows = [...PAGE_HTML.matchAll(/<div class="(controls|tablebar)">([\s\S]*?)<\/div>/g)];
-  eq(rows.length, 4, 'three control rows and the table bar');
+  eq(rows.length, 5, 'four control rows and the table bar');
   rows.forEach(([, cls, body]) => {
     const at = body.search(/class="rst"/);
     ok(at > 0, cls + ' carries its own reset');
@@ -2047,7 +2063,7 @@ test('each reset sits at the end of the row it belongs to', () => {
 
 // the two ends of the quant ladder read low to high, the way the ladder does
 test('the quant floor comes before the ceiling', () => {
-  const at = id => PAGE_HTML.indexOf('<select id="' + id + '"');
+  const at = id => PAGE_HTML.indexOf('<input id="' + id + '"');
   ok(at('floor') > 0 && at('cap') > 0, 'both ends are on the page');
   ok(at('floor') < at('cap'), 'min sits left of max');
 });
@@ -2096,13 +2112,13 @@ test('relaxing one named filter leaves the others where they were set', () => {
 test('clearing the shape filter says so in the select rather than lying', () => {
   RESET();
   const before = visible().length;
-  eq(html('#modality').includes('every shape'), false,
+  eq(html('#modality').includes('any shape'), false,
      'the shapes cover the roster, so there is no all-shapes row to pick');
 
   clearFilter('modality');
   ok(visible().length > before, 'clearing the shape lets rows back: ' + before);
   const after = html('#modality');
-  ok(after.includes('every shape'), 'and the select says what is picked: ' + after);
+  ok(after.includes('any shape'), 'and the select says what is picked: ' + after);
   ok(/value=""[^>]*selected/.test(after), 'on the row that means it');
 
   // and it is a state you can leave, which is the other half of a control that
@@ -2513,7 +2529,7 @@ test('a missing factor is shrunk toward the middle, never scored zero', () => {
   // missing coding factor otherwise reads the model's own coding boards
   const versioned = missing.filter(k => chainFill(m, k) !== null);
   const coding = fill.value === null ? [] : missing.filter(k => chainFill(m, k) === null
-    && scaledFacet(k));
+    && codeFacet(k));
   const sum = (ks, f) => ks.reduce((a, k) => a + W[k] * f(k), 0);
   const filled = sum(versioned, () => 1) + sum(coding, () => 1);
   const k = SHRINK_LAMBDA * (askedWeight(m) - coveredWeight(m) - filled);
@@ -2875,15 +2891,15 @@ test('the fitted curve follows model size', () => {
   const nobody = {repo: 'nobody/none', quant: 'Q', bpw: 3};
   const at = (m, b) => retention(b, m, nobody);
   const sized = (lo, hi) => D.models.find(m => m.kind === 'text' && !m.native_low_bpw
-    && m.facts.params_total_b >= lo && m.facts.params_total_b <= hi);
-  const small = sized(7, 8.2), mid = sized(31, 33.5), large = sized(400, 5000);
-  ok(small && mid && large, 'a model near each anchor');
+    && m.n_eff >= lo && m.n_eff <= hi);
+  const small = sized(7, 9), mid = sized(27, 35), large = sized(400, 5000);
+  ok(small && mid && large, 'a model near each effective-size anchor');
   [2.5, 3.1].forEach(b => ok(at(small, b) < at(mid, b) && at(mid, b) < at(large, b),
     b + ' bpw keeps more on a larger model: ' + [small, mid, large].map(m =>
       m.short + ' ' + at(m, b).toFixed(3)).join(', ')));
-  near(at(small, 3.1), 0.77, 0.03, small.short + ' at 3.1 bpw');
-  near(at(mid, 3.1), 0.90, 0.02, mid.short + ' at 3.1 bpw');
-  near(at(large, 3.1), 0.96, 0.01, large.short + ' at 3.1 bpw');
+  near(at(small, 3.1), 0.79, 0.04, small.short + ' at 3.1 bpw');
+  near(at(mid, 3.1), 0.89, 0.03, mid.short + ' at 3.1 bpw');
+  near(at(large, 3.1), 0.97, 0.02, large.short + ' at 3.1 bpw');
   const unsized = Object.assign(Object.create(mid), {facts: {}, fit_curve: undefined});
   near(at(unsized, 3.1), interpAt(D.retention.fitted.points, 3.1), 1e-9,
     'a model of unknown size reads the middle curve');
@@ -2928,7 +2944,7 @@ test('a missing coding factor is predicted from every coding board that ran the 
   const from = codingFill(old).from;
   ok(from.includes('gbench.overall') && from.includes('swerebench.resolved'),
     'an unweighted coding board informs the prediction: ' + from);
-  ok(from.every(k => scaledFacet(k) && old.facets[k]), 'and only coding facets it carries');
+  ok(from.every(k => codeFacet(k) && old.facets[k]), 'and only coding facets it carries');
   ok(scored(next).value > scored(old).value,
     `qwen3.8 27b ${scored(next).value} ranks above qwen3.5-27b ${scored(old).value}`);
   RESET();
@@ -4133,14 +4149,67 @@ test('the hardware row is remembered', () => {
 
 test('the reserve menu offers the notch a dedicated box pays for', () => {
   RESET();
-  const picks = [...html('#reserve').matchAll(/value="(\d+)"/g)].map(m => +m[1]);
-  // 1 gib is the box that runs nothing else: no resident os to speak of and no
-  // igpu aperture, just llama.cpp's compute buffers, which is a notch below the
-  // 2 the strix measurement rounds up to and below what the menu used to offer
+  const listHtml = html('#reserve-list');
+  const picks = [...listHtml.matchAll(/value="(\d+)"/g)].map(m => +m[1]);
   ok(picks.includes(1), 'a 1 gib reserve is on the menu: ' + picks.join(', '));
-  ok(html('#reserve').includes('>1 gib reserve<'), 'and it says so on the row');
   setHardware({budget: 24, reserve: 1});
   near(usable(), 23, 1e-9, 'picking it leaves the box minus 1 gib');
+
+  // unified numeric combo inputs accept presets and arbitrary custom values
+  const type = (sel, text) => {
+    const el = document.querySelector(sel);
+    el.value = text;
+    el.oninput({target: el});
+    el.onchange({target: el});
+    return el;
+  };
+  type('#ram', '192');
+  near(budget, 192, 1e-9, 'ram accepts custom numeric gib');
+  type('#reserve', '14.5');
+  near(reserve, 14.5, 1e-9, 'reserve accepts custom numeric gib');
+  near(usable(), 177.5, 1e-9, 'usable reflects custom vram and reserve');
+  eq(JSON.parse(localStorage.getItem('aim-reserve')), 14.5, 'custom reserve remembered');
+  type('#bw', '300');
+  near(bandwidth, 300, 1e-9, 'bandwidth accepts custom gb/s');
+  type('#flops', '80');
+  near(flops, 80, 1e-9, 'flops accepts custom tflops');
+  type('#ctx', '40k');
+  eq(minCtx, 40960, 'context accepts k-suffixed custom values');
+  type('#ctx', '65536');
+  eq(minCtx, 65536, 'context accepts raw token counts');
+  type('#reserve', '0');
+  eq(reserve, 0, 'zero clears reserve');
+
+  // quant bpw inputs accept both arbitrary numeric bpw and preset names
+  type('#floor', '3.5');
+  eq(floor, '3.5', 'floor accepts custom numeric bpw');
+  near(floorBpw(), 3.5, 1e-9, 'floorBpw reads custom numeric bpw');
+  type('#cap', '8.5');
+  eq(cap, '8.5', 'cap accepts custom numeric bpw');
+  near(capBpw(), 8.5, 1e-9, 'capBpw reads custom numeric bpw');
+  type('#cap', '11');
+  eq(cap, 'q8', 'preset bpw normalizes to its preset key');
+  type('#floor', 'any');
+  eq(floor, 'none', 'any clears floor');
+
+  // params filter widget dropped from webui; filters use any + licenses
+  eq(PAGE_HTML.includes('id="params-band"'), false, 'params filter widget removed from webui');
+  eq(PAGE_HTML.includes('id="min-params"'), false, 'min-params input removed from webui');
+  ok(DEFAULT_ENGINES.includes('unslothai/llama.cpp'),
+     'unslothai/llama.cpp is in default runtimes: ' + DEFAULT_ENGINES.join(','));
+  filters.licenses = new Set(['permissive', 'restricted']);
+  drawFilterMenus();
+  ok(html('#license-ms').includes('2 licenses'), 'license summary uses licenses: ' + html('#license-ms'));
+  filters.licenses = new Set();
+  filters.pubs = new Set();
+  drawFilterMenus();
+  ok(html('#license-ms').includes('any license'), 'empty license filter says any license');
+  ok(html('#pub-ms').includes('any publisher'), 'empty publisher filter says any publisher');
+
+  // hover text stays concise and avoids specific machine loadouts
+  const controlsHtml = PAGE_HTML.split('<div class="layout">')[0];
+  ok(!/strix halo/i.test(controlsHtml), 'control tooltips avoid specific machine details');
+  ok(!/MODELS\.md/.test(controlsHtml), 'control tooltips avoid document references');
   RESET();
 });
 
@@ -4165,16 +4234,16 @@ test('the discount reaches only what the curve is evidence for', () => {
   setEffective(true);
   const meta = Object.keys(D.facet_meta);
   const scaled = meta.filter(scaledFacet);
-  ok(scaled.length > 20 && scaled.length < meta.length / 2,
-     'a minority of facets, not almost all (' + scaled.length + ' of ' + meta.length + ')');
-  // the sweep behind the curve is a code-editing pass rate
+  ok(scaled.length > 50 && scaled.length < meta.length,
+     'text ratio/signed/mcq families are scaled, non-ratio/non-text stay held ('
+     + scaled.length + ' of ' + meta.length + ')');
   ['aa4.scicode', 'swerebench.resolved', 'gbench.oneshot', 'lang.rust',
-   'epoch.aider_polyglot', 'card.swebench_verified'].forEach(k =>
-    ok(scaled.includes(k), k + ' is code, so the curve answers for it'));
-  ['aa4.non_hallucination', 'card.mmlu', 'epoch.chess_puzzles',
-   'epoch.lech_mazur_writing', 'aa4.tau_banking', 'card.mmmu',
-   'aa4.intelligence'].forEach(k =>
-    ok(!scaled.includes(k), k + ' is not code, so it keeps its published number'));
+   'epoch.aider_polyglot', 'card.swebench_verified', 'aa4.lcr',
+   'aa5.hle_diamond', 'aa5.omniscience_index', 'aa4.gpqa'].forEach(k =>
+    ok(scaled.includes(k), k + ' is a scaled text task facet'));
+  ['lmarena.rating', 'epoch.webdev_arena', 'epoch.lmca', 'epoch.vending_bench_2',
+   'card.mmmu', 'aa4.intelligence', 'aa5.speed', 'community.reddit-localllama'].forEach(k =>
+    ok(!scaled.includes(k), k + ' is non-ratio or non-text, so it keeps its published number'));
 });
 
 test('every facet is classified, and un-discounted ones say why', () => {
@@ -4191,14 +4260,14 @@ test('every facet is classified, and un-discounted ones say why', () => {
 
 test('an un-discounted facet does not move with the quant', () => {
   RESET();
-  const m = squeezed('aa4.non_hallucination');
+  const m = squeezed('aa4.intelligence');
   setEffective(false);
-  const raw = facetPctRaw(m, 'aa4.non_hallucination');
+  const raw = facetPctRaw(m, 'aa4.intelligence');
   setEffective(true);
-  eq(facetPctRaw(m, 'aa4.non_hallucination'), raw, 'hallucination is left alone');
+  eq(facetPctRaw(m, 'aa4.intelligence'), raw, 'composite index is left alone');
   ok(modelRetention(m) < 0.95,
      'while ' + m.short + ' is genuinely discounted, x' + modelRetention(m).toFixed(3));
-  ok(scaledFacet('aa4.scicode') && !scaledFacet('aa4.non_hallucination'),
+  ok(scaledFacet('aa4.scicode') && !scaledFacet('aa4.intelligence'),
      'the two sit on opposite sides of the evidence line');
 });
 
@@ -4446,6 +4515,179 @@ test('the page carries its own icon, and it is a monochrome crosshair', () => {
   eq((svg.match(/<circle/g) || []).length, 2, 'a ring and a centre');
   eq(((svg.match(/<path[^>]*d="([^"]*)"/) || []).pop() || '').split('M').length - 1, 4,
      'four ticks: ' + svg);
+});
+
+// epoch.webdev_arena is an elo in [1250, 1674], not a ratio score: multiplying it
+// by retention subtracts hundreds of elo points regardless of rank, the same bug
+// lmarena.rating already guards against.
+test('webdev arena elo is not multiplicatively scaled by quant retention', () => {
+  RESET();
+  eq(scaledFacet('epoch.webdev_arena'), false,
+     'epoch.webdev_arena is an elo and must not be scaled multiplicatively');
+  const moved = [];
+  D.models.filter(m => m.facets['epoch.webdev_arena']).forEach(m => {
+    setEffective(false);
+    const raw = facetPctRaw(m, 'epoch.webdev_arena');
+    setEffective(true);
+    const eff = facetPctRaw(m, 'epoch.webdev_arena');
+    if (raw !== eff) moved.push(m.short + ' p' + raw + ' -> p' + eff);
+  });
+  eq(moved.length, 0, 'webdev arena percentiles must not move with the quant\n'
+     + '       moved: ' + moved.join('; '));
+  RESET();
+});
+
+// a natively low-bpw checkpoint (ternary or 1-bit trained) is not a degraded
+// quant of a bf16 model, so a quant floor must not hide it when it fits vram.
+test('a quant floor does not hide natively low-bpw models', () => {
+  RESET();
+  const native = D.models.find(m => m.kind === 'text' && m.native_low_bpw
+    && quantChoices(m).some(c => c.gib && c.gib < 30 && rungBpw(c) && rungBpw(c) < 2.5));
+  ok(native, 'roster carries a natively low-bpw text model under 2.5 bpw');
+  setHardware({...DEFAULT_HARDWARE, budget: 128, floor: 'q4'});
+  ok(activeQuant(native) !== null,
+     native.short + ' is native_low_bpw and must survive a q4 floor');
+  RESET();
+});
+
+// loadRoster and applySettings must reset effective/ladder state so repeated
+// programmatic queries in one node process do not leak `raw: true`.
+test('loadRoster and applySettings reset effective and ladder flags', () => {
+  RESET();
+  applySettings({raw: true, ladder: true});
+  eq(hardware().effective, false, 'raw: true turns quant adjustment off');
+  applySettings({raw: false, ladder: false});
+  eq(hardware().effective, true, 'raw: false turns quant adjustment back on');
+  applySettings({raw: true});
+  loadRoster(D);
+  eq(hardware().effective, true, 'loadRoster restores quant adjustment to default');
+  RESET();
+});
+
+// sparse MoEs degrade faster than dense models of the same total parameter count,
+// and below the empirical anchor floor retention keeps decaying instead of clamping flat.
+test('retention accounts for MoE active size and decays smoothly below 2 bpw', () => {
+  RESET();
+  const nobody = {repo: 'nobody/none', quant: 'Q', bpw: 2};
+  const sparse = D.models.find(m => m.kind === 'text' && !m.native_low_bpw
+    && m.facts.params_total_b >= 150 && m.facts.params_active_b
+    && m.facts.params_active_b / m.facts.params_total_b < 0.08);
+  const giant = D.models.find(m => m.kind === 'text' && !m.native_low_bpw
+    && m.facts.params_total_b >= 2000 && m.facts.params_active_b >= 80);
+  ok(sparse && giant, 'roster has a sparse MoE and a large-active flagship');
+  ok(retention(2.0, sparse, nobody) < retention(2.0, giant, nobody) - 0.05,
+     sparse.short + ' keeps less at 2.0 bpw than ' + giant.short);
+  ok(retention(1.35, giant, nobody) < retention(1.60, giant, nobody) - 0.1,
+     'retention continues falling below 1.60 bpw rather than clamping flat');
+  RESET();
+});
+
+// signed bounded facets like omniscience_index [-100, 100] must degrade downward
+// when negative rather than multiplying a negative score toward zero.
+test('negative signed facets degrade downward under quant adjustment', () => {
+  RESET();
+  setEffective(true);
+  setHardware({...DEFAULT_HARDWARE, budget: 96, cap: 'none', floor: 'none'});
+  const m = D.models.find(x => x.kind === 'text' && !x.native_low_bpw
+    && x.facets['aa5.omniscience_index'] && x.facets['aa5.omniscience_index'].value < -5
+    && activeQuant(x) && modelRetention(x) < 0.95);
+  ok(m, 'some discounted model has a negative aa5.omniscience_index');
+  ok(scaledFacet('aa5.omniscience_index'), 'omniscience_index is quant discounted');
+  ok(facetValue(m, 'aa5.omniscience_index') < m.facets['aa5.omniscience_index'].value,
+     m.short + ' negative omniscience_index must move lower, not closer to zero: '
+     + m.facets['aa5.omniscience_index'].value + ' -> ' + facetValue(m, 'aa5.omniscience_index'));
+  // long context degrades steeper than code, and codingFill stays restricted to code
+  ok(scaledFacet('aa4.lcr'), 'long-context retrieval is quant discounted');
+  const lc = D.models.find(x => x.kind === 'text' && !x.native_low_bpw
+    && x.facets['aa4.lcr'] && x.facets['aa4.lcr'].value > 0
+    && x.facets['aa4.scicode'] && x.facets['aa4.scicode'].value > 0
+    && activeQuant(x) && modelRetention(x) < 0.92);
+  ok(lc, 'some discounted model carries both aa4.lcr and aa4.scicode');
+  const lcrRatio = facetValue(lc, 'aa4.lcr') / lc.facets['aa4.lcr'].value;
+  const codeRatio = facetValue(lc, 'aa4.scicode') / lc.facets['aa4.scicode'].value;
+  ok(lcrRatio < codeRatio, 'long context loses more than code: '
+     + lcrRatio.toFixed(3) + ' vs ' + codeRatio.toFixed(3));
+  const cf = codingFill(model('qwen3.8 flash next'));
+  ok(cf.from.every(k => !['aa4.gpqa', 'aa4.lcr', 'aa5.omniscience_index'].includes(k)),
+     'codingFill reads only code facets, not recall/longctx: ' + cf.from);
+  RESET();
+});
+
+// when a successor board has a large zero-score tie plateau (terminal-bench 4.0
+// has ~45% of models at 0.0 -> p23), chainPct must still preserve order across
+// models measured only on the retired board instead of flattening them all to p23.
+test('chainPct preserves order inside a successor zero-tie plateau', () => {
+  RESET();
+  const strong = model('solar open2 250b');
+  const weak = model('phi-4 mini');
+  ok(strong.facets['aa4.terminalbench'] && !strong.facets['aa5.terminalbench_v40'],
+     'solar open2 250b has only aa4.terminalbench');
+  ok(weak.facets['aa4.terminalbench'] && !weak.facets['aa5.terminalbench_v40'],
+     'phi-4 mini has only aa4.terminalbench');
+  const ps = chainPct(strong, 'aa4.terminalbench');
+  const pw = chainPct(weak, 'aa4.terminalbench');
+  ok(ps > pw + 10,
+     'solar open2 250b (' + ps.toFixed(1) + ') must map well above phi-4 mini (' + pw.toFixed(1) + ')');
+  RESET();
+});
+
+// new presets and gorgon halo speed exposure
+test('presets include research, chat, ml and hardware menu exposes gorgon halo', () => {
+  RESET();
+  ['research', 'chat', 'ml'].forEach(p => ok(PRESETS[p], 'preset ' + p + ' exists'));
+  ok(BANDWIDTHS.some(([, label]) => /gorgon halo/i.test(label)),
+     'bandwidth menu names gorgon halo');
+  RESET();
+});
+
+// the rust core builds to wasm and drives the dashboard's operate commands and
+// kv arithmetic, so the browser and the host binary share one implementation.
+test('the page loads aimbot-core wasm and builds operate commands through it', () => {
+  RESET();
+  ok(typeof CORE !== 'undefined' && CORE && CORE.wasm,
+     'aimbot.wasm is instantiated on boot');
+  const withAttn = D.models.filter(m => m.facts && m.facts.attn);
+  ok(withAttn.length > 50, 'many models carry attention geometry');
+  const drift = withAttn.filter(m =>
+    Math.abs((CORE.kvGib(m.facts, 32768) || 0) - kvGib(m, 32768)) > 1e-9);
+  eq(drift.length, 0, 'wasm kv_gib agrees with roster.js across the roster');
+  const m = model('qwen3.8 flash next');
+  const pick = pickedQuant(m);
+  const res = CORE.command(m, {k: 'llama.cpp'}, pick, pickedProfile(m), {});
+  ok(res && res.text && res.text.startsWith('llama-server '),
+     'wasm command builds llama-server argv: ' + JSON.stringify(res));
+  eq(snippets(m).find(s => s.label.startsWith('llama-server')).text, res.text,
+     'operate tab renders the command straight from wasm');
+  const wasmRanked = rankedRows();
+  const jsRanked = sorted(expand(visible()));
+  eq(JSON.stringify(wasmRanked.map(x => x.repo)),
+     JSON.stringify(jsRanked.map(x => x.repo)),
+     'wasm rankedRows matches js sorted(expand(visible()))');
+  ok(Array.isArray(CORE.rosterFilterCounts(rosterState())),
+     'wasm rosterFilterCounts answers');
+  RESET();
+});
+
+// a lookup table over 4 gib (llama.cpp's TENSOR_READ_LAZY threshold) is read
+// lazily off disk with `--lazy-mode on`, so resident memory excludes it. on a
+// 192 gib box with 12 gib reserve at 256k context, qwen3.8 flash next fits
+// unsloth Q8_0 lazily (128.5 gib resident) and falls back to UD-Q6_K_XL when
+// lazy tables are turned off.
+test('lazy lookup tables reduce resident fit so qwen3.8 flash next Q8_0 fits 192g', () => {
+  RESET();
+  const m = model('qwen3.8 flash next');
+  setHardware({...DEFAULT_HARDWARE, budget: 192, reserve: 12, minCtx: 262144});
+  const qOn = activeQuant(m);
+  ok(qOn && qOn.quant === 'Q8_0' && qOn.repo === 'unsloth/Qwen3.8-Flash-Next-GGUF',
+     'lazy on picks unsloth Q8_0 at 192g/12g/256k, got ' + JSON.stringify(qOn));
+  ok(col('size').get(m) < 135 && col('size').get(m) > 120,
+     'resident size subtracts ~50.7 gib lookup table, got ' + col('size').get(m));
+  ok(col('size').cell(m).includes('-l'),
+     'size cell marks lazy table offload: ' + col('size').cell(m));
+  const cmd = snippets(m).find(s => s.label.startsWith('llama-server')).text;
+  ok(cmd.includes('--lazy-mode on'),
+     'operate command emits --lazy-mode on for lazy lookup rung: ' + cmd);
+  RESET();
 });
 """
 

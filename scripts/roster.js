@@ -7,9 +7,9 @@
 // in a browser.
 //
 // it exists because three things need those answers and only one of them is a
-// browser. `docs/index.html` inlines this file and puts controls on it,
-// `scripts/aimbot` requires it to answer from a terminal, and
-// `research/dashboard-table` requires it to generate MODELS.md's ranking. one
+// browser. `docs/index.html` inlines this file alongside `docs/aimbot.wasm`,
+// `aimbot` runs the same arithmetic from `crates/core`, and
+// `research/dashboard-table` boots the page to generate MODELS.md's ranking. one
 // implementation, because two of them drifted once already -- the page scored a
 // mean of percentiles while a second composite in python min-max normalised raw
 // values, and they disagreed about which model was first.
@@ -116,6 +116,11 @@ const facetKeys = (m, key) => key.endsWith('.*')
 // discounting them would invent a number rather than adjust one.
 
 let effective = true;
+// lookup tables over 4 gib (llama.cpp's TENSOR_READ_LAZY threshold) are paged
+// lazily off disk under `--lazy-mode on` instead of pinned in vram.
+let lazy = true;
+const lazyGib = q => lazy && q && q.lookupGib ? q.lookupGib : 0;
+const residentGib = q => q && q.gib ? Math.max(0, q.gib - lazyGib(q)) : q && q.gib;
 let budget = null;                  // gib of memory, or null
 // weights are not the whole resident set: the kv cache grows with context and
 // the compute buffers are not free either. what is left after that reserve is
@@ -134,8 +139,15 @@ let CAPS = [];
 let FLOORS = [];
 let cap = null;
 let floor = null;
-const capBpw = () => (CAPS.find(c => c[0] === cap) || CAPS[0])[1];
-const floorBpw = () => (FLOORS.find(c => c[0] === floor) || FLOORS[0])[1];
+const parseBpwValue = (val, table, fallback) => {
+  if (val == null || val === '' || val === 'none') return fallback;
+  const hit = table.find(c => c[0] === val);
+  if (hit) return hit[1];
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+const capBpw = () => parseBpwValue(cap, CAPS, Infinity);
+const floorBpw = () => parseBpwValue(floor, FLOORS, 0);
 
 // the cap and the floor pick a rung off a LADDER, and a ladder is a text
 // model's problem: a speech or image model publishes one or two files and there
@@ -167,10 +179,18 @@ const tagBits = tag => {
   const m = TAG_BITS.exec(tag || '');
   return m ? +(m[1] || m[2]) : null;
 };
-const capBits = () => cap === 'none' ? Infinity : +cap.slice(1);
+const capBits = () => {
+  if (cap == null || cap === '' || cap === 'none') return Infinity;
+  if (typeof cap === 'string' && /^[qf]/i.test(cap)) {
+    const n = +cap.slice(1);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  const b = capBpw();
+  return Number.isFinite(b) ? b : Infinity;
+};
 
 function affordable(m, all, room) {
-  const fits = all.filter(c => c.gib && c.gib <= room);
+  const fits = all.filter(c => c.gib && residentGib(c) <= room);
   if (!laddered(m)) {
     // a PREFERENCE, so it yields rather than emptying the list: pyannote
     // publishes one f32 file and nothing else, and a ceiling that hid it would
@@ -179,7 +199,7 @@ function affordable(m, all, room) {
     const under = fits.filter(c => (tagBits(c.quant) ?? 0) <= bits);
     return under.length ? under : fits;
   }
-  const ceiling = capBpw(), bottom = floorBpw();
+  const ceiling = capBpw(), bottom = m.native_low_bpw ? 0 : floorBpw();
   return fits.filter(c => !c.bpw
     || (rungBpw(c) <= ceiling && rungBpw(c) >= bottom));
 }
@@ -316,7 +336,7 @@ const wantCtx = m => m.facts.context_native
 function fitContext(m) {
   const q = activeQuant(m), a = m.facts.attn, native = m.facts.context_native;
   if (!budget || !q || !q.gib || !a || !native) return null;
-  const room = (usable() - q.gib - draftGib(m, q)) * (1024 ** 3);
+  const room = (usable() - residentGib(q) - draftGib(m, q)) * (1024 ** 3);
   if (room <= 0) return 0;
   const perTok = kvPerToken(a);
   const windowed = a.window ? a.other_layers * a.window * perTok : 0;
@@ -339,7 +359,7 @@ function quantChoices(m) {
     // a repo does not name its files after the tag -- whisper.cpp's
     // `ggml-large-v3-turbo-q8_0.bin` is the Q8_0 rung
     seen.set(key, {repo: r.repo, quant: a.quant, file: a.file || a.quant,
-                   gib: a.gib, bpw: a.bpw,
+                   gib: a.gib, lookupGib: a.lookup_gib, bpw: a.bpw,
                    // what the file IS, where its tensor table has been read.
                    // `realBpw` is over the block geometry of every tensor;
                    // `bpw` beside it is file size over parameter count
@@ -519,7 +539,7 @@ function smallestRung(m) {
   // a repo that publishes no sizes has not failed to be small, and the lowest
   // rung by type is the answer that does not invent a measurement
   if (!sized.length) return byQuality(all, m).slice(-1)[0] || null;
-  return sized.reduce((a, b) => (b.gib < a.gib ? b : a));
+  return sized.reduce((a, b) => (residentGib(b) < residentGib(a) ? b : a));
 }
 // an entry with no quants at all -- onnx-only weights the roster carries to say
 // what it is MISSING -- has no size to weigh, and answering "does it fit" with
@@ -655,16 +675,27 @@ function ppTps(m) {
 const answers = (c, q) => !!(c.discounts && q && c.quant_repo === q.repo
   && !((c.ref || {}).superseded || []).includes(q.quant));
 
-// the fitted curve for this model's size, which build-viewer computes with the
-// same function as MODELS.md; a model of no published size reads the middle one
+// the fitted curve for this model's effective size, which build-viewer computes
+// with the same function as MODELS.md; a model of no published size reads the 32b curve
 const fitOf = m => m.fit_curve || D.retention.fitted.points;
+const nEffOf = m => (m.fit_curve && m.n_eff) ? m.n_eff : 32;
+
+function retentionParam(bpw, nEff) {
+  const pr = (D.retention || {}).params;
+  if (!pr) return 0;
+  if (bpw >= 16) return 1;
+  if (bpw <= pr.b0) return 0;
+  const n = Math.max(nEff || 32, 1);
+  return 1 / (1 + pr.c * Math.pow(n, -pr.alpha) * Math.pow(bpw - pr.b0, -pr.p));
+}
 
 function curveFor(m, q = activeQuant(m)) {
   const r = D.retention;
+  const nEff = nEffOf(m);
   const mine = ((r.measured || {})[m.repo] || []).find(c => answers(c, q));
-  if (mine) return {points: monotone(mine.points), kind: 'measured', src: mine, fit: fitOf(m)};
-  if (r.median && r.median.points) return {points: r.median.points, kind: 'median', src: r.median};
-  return {points: fitOf(m), kind: 'fitted', src: r.fitted};
+  if (mine) return {points: monotone(mine.points), kind: 'measured', src: mine, fit: fitOf(m), nEff};
+  if (r.median && r.median.points) return {points: r.median.points, kind: 'median', src: r.median, nEff};
+  return {points: fitOf(m), kind: 'fitted', src: r.fitted, nEff};
 }
 
 // a sweep's dips between neighbouring rungs sit inside its own error bars --
@@ -716,8 +747,11 @@ function interpolate(c, bpw) {
 // capped at what the sweep's lowest arm kept, since the fit for a model's size
 // can read higher than its own measurement (0.72 at 2.08 bpw for qwen3.8 27b,
 // whose sweep kept 0.655 at 2.2) and fewer bits never keep more
+const readFit = (pts, nEff, bpw) => bpw < pts[0][0]
+  ? Math.min(retentionParam(bpw, nEff), pts[0][1]) : interpolate(pts, bpw);
 const readCurve = (c, bpw) => c.kind === 'measured' && bpw < c.points[0][0]
-  ? Math.min(interpolate(c.fit, bpw), c.points[0][1]) : interpolate(c.points, bpw);
+  ? Math.min(readFit(c.fit, c.nEff, bpw), c.points[0][1])
+  : c.kind === 'fitted' ? readFit(c.points, c.nEff, bpw) : interpolate(c.points, bpw);
 const retention = (bpw, m, q = activeQuant(m)) => readCurve(curveFor(m, q), bpw);
 
 // the bits a curve is read at. the fitted curve was drawn over models whose
@@ -753,13 +787,16 @@ function belowCurve(m, q = m && activeQuant(m)) {
   return !!(q && rungBpw(q) && retentionBpw(m, q) < curveFor(m, q).points[0][0]);
 }
 
-// an ALLOWLIST: a facet is discounted only where the curve is evidence about
-// what it measures. the curve is one sweep of one model on a code-editing pass
-// rate, so it answers for code and says so about everything else. build-viewer
-// refuses to build a facet that is on neither list.
+// an ALLOWLIST: a facet is discounted only where its scale and task family are
+// classified in QUANT_EVIDENCE. `codeFacet` is the narrower coding-family set
+// that codingFill imputes across, kept separate from `scaledFacet` so recall or
+// reasoning facets never leak into coding imputation.
 let scaledSet = null;
+let codeSet = null;
 const scaledFacet = key =>
   (scaledSet || (scaledSet = new Set(D.retention.scaled))).has(key);
+const codeFacet = key =>
+  (codeSet || (codeSet = new Set(D.retention.code || D.retention.scaled))).has(key);
 
 // whether `quant adjusted` moves any score this model has at all
 const discounted = m => Object.keys(m.facets).some(scaledFacet);
@@ -772,8 +809,24 @@ function whyNotScaled(key) {
   }
   return (evidenceOf[key] || {}).why || '';
 }
-const facetValue = (m, key) => m.facets[key].value
-  * (scaledFacet(key) ? modelRetention(m) : 1);
+
+function facetRetention(m, key) {
+  const r = modelRetention(m);
+  if (r >= 1 || !scaledFacet(key)) return 1;
+  const sens = ((D.retention.sensitivity || {})[key]) ?? 1;
+  return Math.pow(Math.max(r, 0), sens);
+}
+
+function facetValue(m, key) {
+  const v = m.facets[key].value;
+  if (!effective || !scaledFacet(key)) return v;
+  const r = facetRetention(m, key);
+  if (r >= 1) return v;
+  const sc = (D.retention.scale || {})[key] || 'ratio';
+  if (sc === 'signed_100') return (v + 100) * r - 100;
+  if (sc === 'mcq4') return v > 0.25 ? 0.25 + (v - 0.25) * r : v;
+  return v > 0 ? v * r : v;
+}
 
 // percentiles ship precomputed over raw values, so effective mode has to rank
 // the cohort again -- against the scaled numbers, or a discount every model
@@ -909,7 +962,7 @@ const askedFactors = m => Object.entries(W)
 // voice, not eleven
 function codingFill(m) {
   const from = Object.keys(m.facets)
-    .filter(key => scaledFacet(key) && relevant(key) && facetPct(m, key) !== null);
+    .filter(key => codeFacet(key) && relevant(key) && facetPct(m, key) !== null);
   if (!from.length) return {value: null, from};
   const boards = {};
   from.forEach(key => (boards[key.split('.')[0]] ||= []).push(chainPct(m, key)));
@@ -935,14 +988,43 @@ const chainOf = key => {
   return out;
 };
 
+// spread flat tie plateaus (like terminal-bench 4.0's zero-score band at p23)
+// linearly across their rank interval while keeping the exact band mean and
+// strict monotonicity across the sorted bridge array.
+function spreadTies(xs) {
+  const out = xs.slice();
+  for (let i = 0; i < xs.length; ) {
+    let j = i;
+    while (j + 1 < xs.length && xs[j + 1] === xs[i]) j++;
+    if (j > i) {
+      const v = xs[i];
+      const prev = i > 0 ? xs[i - 1] : 0;
+      const nextUp = j + 1 < xs.length ? xs[j + 1] : 100;
+      const half = Math.min(v - prev, nextUp - v);
+      for (let k = i; k <= j; k++) {
+        out[k] = (v - half) + 2 * half * (k - i) / (j - i);
+      }
+    }
+    i = j + 1;
+  }
+  return out;
+}
+
 let bridgeCache = {};
 function bridges(old, now) {
   const k = old + '>' + now;
   if (!bridgeCache[k]) {
     const both = D.models.map(m => [facetPct(m, old), facetPct(m, now)])
       .filter(([a, b]) => a !== null && b !== null);
-    bridgeCache[k] = both.length < MIN_BRIDGES ? null
-      : {old: both.map(p => p[0]).sort((a, b) => a - b), now: both.map(p => p[1]).sort((a, b) => a - b)};
+    if (both.length < MIN_BRIDGES) {
+      bridgeCache[k] = null;
+    } else {
+      const nowSorted = both.map(p => p[1]).sort((a, b) => a - b);
+      bridgeCache[k] = {
+        old: both.map(p => p[0]).sort((a, b) => a - b),
+        now: spreadTies(nowSorted),
+      };
+    }
   }
   return bridgeCache[k];
 }
@@ -986,7 +1068,7 @@ function score(m) {
       have++; num += w * p; den += w;
       if ((m.facets[key] || {}).cohort_from === 'board') board.push(key);
     } else if (version !== null) { num += w * version; filled += w; }
-    else if (fill.value !== null && scaledFacet(key)) { num += w * fill.value; filled += w; }
+    else if (fill.value !== null && codeFacet(key)) { num += w * fill.value; filled += w; }
   }
   // evidence is what was MEASURED: a prediction fills the composite and never
   // the coverage it is judged by
@@ -1020,7 +1102,7 @@ const facetCell = (m, key, digits) => {
   // like one the discount forgot
   const held = effective && !scaledFacet(key) && modelRetention(m) < 1;
   return `<td class="n${scaled ? ' eff' : ''}"${scaled
-    ? ` title="${num(f.value, digits)} raw, x${modelRetention(m).toFixed(3)} `
+    ? ` title="${num(f.value, digits)} raw, x${facetRetention(m, key).toFixed(3)} `
       + `${curveFor(m).kind} retention at ${(activeQuant(m) || {}).bpw} bpw"`
     : held ? ` title="published as-is: ${esc(whyNotScaled(key))}"` : ''}>`
     + `<span class="bar" style="--w:${pct === null ? 0 : pct}%">`
@@ -1047,7 +1129,7 @@ const COLUMNS = [
    cell: m => `<td>${esc(m.short)}<span class="sub"> ${esc(m._q ? m._q.quant
      : m.publisher)}</span></td>`},
   {k: 'score', t: 'quality', num: true, get: m => scored(m).value ?? -1,
-   help: "the weighted mean of its percentiles, over the factors it was actually measured on. a coding factor nobody ran is predicted halfway between its own coding mean and 50; any other unmeasured weight pulls toward 50. under 20% coverage that pull decides the answer, so no number is shown at all -- see the evidence column. set the weights under factors",
+   help: 'weighted mean of benchmark percentiles (requires at least 20% weight coverage)',
    cell: m => {
      const s = scored(m);
      if (s.value === null) {
@@ -1083,7 +1165,7 @@ const COLUMNS = [
        + `<span>${num(s.value, 0)}</span></span></td>`;
    }},
   {k: 'evidence', t: 'evidence', num: true, get: m => scored(m).cover,
-   help: 'how much of the weight this view asks for was actually measured, as a share. it reads WEIGHT rather than a count of factors because that is what the composite spends -- four of the cheap factors and one of the dear ones are the same evidence. under 20% no quality is reported at all',
+   help: 'share of active benchmark weight measured for this model (under 20%, quality is hidden)',
    cell: m => {
      const s = scored(m);
      const cls = s.cover >= 0.999 ? 'dim' : s.cover >= COVER_FLOOR ? 'warn' : 'faint';
@@ -1122,7 +1204,7 @@ const COLUMNS = [
      return `<td class="n">${round1(a)}b</td>`;
    }},
   {k: 'experts', t: 'experts', num: true, get: m => m.facts.experts ?? -1,
-   help: 'experts routed per token, of the total. a count of experts, not of parameters: qwen3.6 35b a3b routes 8 of 256 and that comes to about 3b',
+   help: 'active experts routed per token out of total experts',
    cell: m => {
      const e = m.facts.experts, a = m.facts.experts_active;
      if (e) return `<td class="n dim">${a ? a + ' / ' : ''}${e}</td>`;
@@ -1147,7 +1229,7 @@ const COLUMNS = [
          + ' window: extrapolated, not trained"' : ''}>${ctxLabel(ext)}</td>`;
    }},
   {k: 'fitctx', t: 'fits ctx', num: true, get: m => fitContext(m) ?? -1,
-   help: 'the longest context whose kv cache still fits once the weights and the reserve are paid for, capped at what the model was trained for. the cache is sized at f16, llama.cpp\'s default, so quantizing it with --cache-type-k/v q8_0 buys roughly twice this. needs a vram budget',
+   help: 'longest f16 kv context that fits beside resident weights and reserve, capped at native context',
    cell: m => {
      if (!budget) return '<td class="n faint" title="set a vram budget under hardware">-</td>';
      const c = fitContext(m);
@@ -1156,7 +1238,7 @@ const COLUMNS = [
      return `<td class="n${full ? '' : ' warn'}">${ctxLabel(c)}</td>`;
    }},
   {k: 'quant', t: 'quant', num: false, get: m => (readQuant(m) || {}).quant || '',
-   help: 'the quant the row is read as, and who built it. with a vram budget set, the best one that fits, out of every publisher of the model rather than one; without a budget, the one the registry pins. where nothing fits it names the smallest rung published and marks it, because the row is still being read from a file',
+   help: 'best fitting quant and publisher for the current hardware and runtime range',
    cell: m => {
      const q = readQuant(m);
      // two different nothings. an entry with no files published is a gap in the
@@ -1173,21 +1255,23 @@ const COLUMNS = [
        + `<span class="sub"> ${esc(quantAuthor(q))}</span></td>`;
    }},
   {k: 'size', t: 'gib', num: true,
-   get: m => readQuant(m) ? readQuant(m).gib + draftGib(m, readQuant(m)) : -1,
-   help: 'what has to be resident before any cache: the weights at the quant the row reads, plus the drafter where the publisher ships it as a separate file rather than folding it into the build. the kv cache is not included -- add the kv gib column for that',
+   get: m => readQuant(m) ? residentGib(readQuant(m)) + draftGib(m, readQuant(m)) : -1,
+   help: 'resident weight size in gib before kv cache (-l excludes lazy lookup table, +d includes drafter)',
    cell: m => {
      const q = readQuant(m);
      if (!q || q.gib === undefined) return '<td class="n"><span class="faint">-</span></td>';
-     const d = draftGib(m, readQuant(m));
-     // the weight of a rung nothing fits is the size of the miss, so it wears
-     // the same warning the quant name does
-     return `<td class="n${!activeQuant(m) ? ' warn' : ''}"${d ? ` title="${gib(q.gib)} weights + ${gib(d)} for `
-       + `${esc(m.speculative.draft.file)}, the ${esc(draftKind(m))} head"` : ''}>`
-       + `${gib(q.gib + d)}`
-       + (d ? '<span class="sub"> +d</span>' : '') + '</td>';
+     const d = draftGib(m, q), l = lazyGib(q), res = residentGib(q) + d;
+     const parts = [];
+     if (l || d) parts.push(`${gib(q.gib)} weights`);
+     if (l) parts.push(`- ${gib(l)} lazy table (--lazy-mode on)`);
+     if (d) parts.push(`+ ${gib(d)} for ${esc(m.speculative.draft.file)}, the ${esc(draftKind(m))} head`);
+     return `<td class="n${!activeQuant(m) ? ' warn' : ''}"${parts.length ? ` title="${parts.join(' ')}"` : ''}>`
+       + `${gib(res)}`
+       + (d ? '<span class="sub"> +d</span>' : '')
+       + (l ? '<span class="sub"> -l</span>' : '') + '</td>';
    }},
   {k: 'kv', t: 'kv gib', num: true, get: m => kvGib(m, wantCtx(m)),
-   help: 'what the kv cache costs at the context you set, at f16 keys and values -- llama.cpp\'s default, and what this page assumes throughout. --cache-type-k/v q8_0 roughly halves it. resident memory is this plus gib plus the reserve',
+   help: 'f16 kv cache size in gib at the configured context length',
    cell: m => {
      const v = kvGib(m, wantCtx(m));
      if (!minCtx) return '<td class="n faint" title="set a context under hardware">-</td>';
@@ -1196,7 +1280,7 @@ const COLUMNS = [
    }},
   {k: 'keeps', t: 'keeps', num: true,
    get: m => discounted(m) ? rungKeeps(m) ?? -1 : -1,
-   help: 'the share of its coding and software-agent scores the quant curve says the rung this row reads keeps, which is what `quant adjusted` multiplies them by. dim while that is off, blank for a model with no such score. the curve itself is on each model\'s quantization tab',
+   help: 'estimated fraction of full-precision quality retained at the selected quant',
    cell: m => {
      if (!discounted(m)) {
        return '<td class="n faint" title="quant adjusted touches none of this model\'s scores">-</td>';
@@ -1213,10 +1297,10 @@ const COLUMNS = [
        + `${num(k * 100, 1)}%</td>`;
    }},
   {k: 'bpw', t: 'bpw', num: true, get: m => (readQuant(m) || {}).bpw ?? -1,
-   help: 'bits per weight: the file over the parameter count. where a rung publishes a tensor table that disagrees with that by more than a packer\'s rounding -- a drafter folded into the file, a component counted in the denominator and shipped beside the gguf -- the page judges the rung by the table instead, so this cell and the quality behind it can name different numbers',
+   help: 'average bits per weight of the selected quant file',
    cell: m => `<td class="n dim">${num((readQuant(m) || {}).bpw, 2) || '-'}</td>`},
   {k: 'tg', t: 'tg t/s', num: true, get: m => (tgTps(m) || {}).empty ?? -1,
-   help: 'estimated tokens generated per second with the cache empty: the bandwidth you set, discounted, over the active weights at the fitted quant, times what speculative decoding yields where the model ships a drafter. it does not charge for reading the drafter itself, so it runs optimistic for a large one. a second, dimmer figure appears where a full cache at your context costs more than 15% of it. arithmetic, never a measurement',
+   help: 'estimated decode speed in tokens/sec from bandwidth, active weights, and speculative yield (second figure at full context)',
    cell: m => {
      const t = tgTps(m);
      if (!t) return noEstimate(bandwidth, 'set a memory bandwidth under hardware');
@@ -1230,7 +1314,7 @@ const COLUMNS = [
        + (decay ? `<span class="sub"> ${tps(t.full)}</span>` : '') + '</td>';
    }},
   {k: 'pp', t: 'pp t/s', num: true, get: m => ppTps(m) ?? -1,
-   help: 'estimated prompt tokens prefilled per second: the compute you set, discounted, over two flops per active weight. it ignores attention, so it reads optimistic on a long prompt',
+   help: 'estimated prefill speed in tokens/sec from compute and active parameters',
    cell: m => {
      const v = ppTps(m);
      return v === null ? noEstimate(flops, 'set a compute figure under hardware')
@@ -1291,7 +1375,7 @@ const COLUMNS = [
   // cell because the filter acts on the tier, and a model that vanished should
   // be identifiable by the same column that explains why
   {k: 'license', t: 'license', num: false, get: m => licenseOf(m).id || '',
-   help: 'the licence its huggingface repo declares, under its own name rather than the hub\'s `other`, with how registry/licenses.yaml classifies it. `unknown` is nobody here having read those terms, not a verdict on them',
+   help: 'declared licence and classification tier (permissive, restricted, or unknown)',
    cell: m => {
      const l = licenseOf(m);
      return `<td class="dim">${esc(l.id || '-')}`
@@ -1377,7 +1461,7 @@ const shown = () => order.filter(k => !hidden.has(k) && available(k));
 // twelve transcribers that DO emit text are `kind: speech` and not in it.
 const MODALITIES = [
   {k: 'text', t: 'language models', test: m => m.kind === 'text',
-   help: 'the registry `kind`: an LLM you serve as a chat or completion endpoint, whatever else it also takes in. this is the roster MODELS.md ranks'},
+   help: 'chat and completion language models'},
   {k: 'any2t', t: 'any to text', test: m => modOut(m, 'text'),
    help: 'everything that emits text, which is the language models plus the transcribers -- a wider roster than that one and a different one'},
   {k: 't2t', t: 'text to text', test: m => m.kind === 'text'
@@ -1522,7 +1606,7 @@ const FLAGS = [
   {k: 'think', t: 'thinking knob', shown: false, test: m => !!m.thinking.knob,
    help: 'its chat template reads a thinking control'},
   {k: 'fits', t: 'fits vram', test: m => fitsBudget(m),
-   help: 'some quant of it fits your vram, after the reserve and the context kv cache'},
+   help: 'hide models with no quant that fits available memory'},
 ];
 
 // a stored or shared filter set can name a flag this page no longer offers, the
@@ -1592,11 +1676,42 @@ function sorted(rows) {
   return out;
 }
 
+// snapshot of mutable view state for the wasm roster engine.
+const rosterState = () => ({
+  weights: W,
+  budget, reserve, minCtx, cap, floor, bandwidth, flops, effective, lazy, allQuants,
+  sort, order, hidden: [...hidden],
+  filters: {
+    q: filters.q,
+    pubs: [...filters.pubs],
+    mods: [...filters.mods],
+    flags: [...filters.flags],
+    engines: [...filters.engines],
+    licenses: [...filters.licenses],
+    minParams: filters.minParams,
+    maxParams: filters.maxParams,
+  },
+});
+
 // the rows a table would draw, in order, each carrying the rank it landed at.
 // rank is a position in the CURRENT ranking rather than a property of a model,
 // so it renumbers when the weights move -- which is the point of it. split out
 // of drawTable so that something with no dom can ask for the same list.
 function rankedRows() {
+  if (typeof CORE !== 'undefined' && CORE && CORE.rosterRank) {
+    const byRepo = new Map(D.models.map(m => [m.repo, m]));
+    const res = CORE.rosterRank(rosterState());
+    return res.rows.map(r => {
+      const m = byRepo.get(r.repo);
+      if (r.q) {
+        const q = quantChoices(m).find(c => c.repo === r.q.repo && c.quant === r.q.quant);
+        return Object.assign(Object.create(m), {_q: q, _s: r.score, _rank: r.rank});
+      }
+      m._s = r.score;
+      m._rank = r.rank;
+      return m;
+    });
+  }
   const rows = sorted(expand(visible()));
   rows.forEach((m, i) => { m._rank = i + 1; });
   return rows;
@@ -1606,7 +1721,7 @@ function rankedRows() {
 
 // every default, out of the payload. the config travels from
 // `registry/dashboard.yaml` through `scripts/build-viewer` into
-// `docs/data.json`, so the page, `scripts/aimbot` and MODELS.md read one copy
+// `docs/data.json`, so the page, `aimbot` and MODELS.md read one copy
 // of it and a judgement about what the ranking means lives beside the models
 // it ranks. must run before anything renders, and before the page restores
 // whatever a reader stored over the top.
@@ -1672,6 +1787,18 @@ function loadRoster(payload) {
   floor = DEFAULT_HARDWARE.floor;
   bandwidth = DEFAULT_HARDWARE.bandwidth;
   flops = DEFAULT_HARDWARE.flops;
+  effective = true;
+  lazy = true;
+  allQuants = false;
+  scaledSet = null;
+  codeSet = null;
+  evidenceOf = null;
+  pctCache = null;
+  kindFacets = null;
+  clearScores();
+  if (typeof CORE !== 'undefined' && CORE && CORE.rosterLoad) {
+    CORE.rosterLoad(payload);
+  }
   return D;
 }
 
@@ -1689,8 +1816,9 @@ function applySettings(o) {
   if (o.floor) floor = o.floor;
   if (o.bandwidth !== undefined && o.bandwidth !== null) bandwidth = o.bandwidth;
   if (o.flops !== undefined && o.flops !== null) flops = o.flops;
-  if (o.raw) effective = false;
-  if (o.ladder) allQuants = true;
+  if (o.raw !== undefined) effective = !o.raw;
+  if (o.lazy !== undefined && o.lazy !== null) lazy = !!o.lazy;
+  if (o.ladder !== undefined) allQuants = !!o.ladder;
   // the page opens with filters already on, so naming one REPLACES that
   // default and `all` drops the four of them
   if (o.all) {
@@ -1741,6 +1869,9 @@ const vocabulary = () => ({
 // so they do not sum to the difference, and a caller printing them should say
 // so rather than imply an accounting.
 const filterCounts = () => {
+  if (typeof CORE !== 'undefined' && CORE && CORE.rosterFilterCounts) {
+    return CORE.rosterFilterCounts(rosterState());
+  }
   const total = D.models.length, out = [];
   // the search text and the publisher list are filters too, and this list used
   // to leave both out -- the search being the worse omission, since a query
@@ -1788,19 +1919,19 @@ const filterCounts = () => {
 };
 
 // the current hardware, for a caller that wants to print what it answered under
-const hardware = () => ({budget, reserve, minCtx, cap, floor, effective,
+const hardware = () => ({budget, reserve, minCtx, cap, floor, effective, lazy,
                          bandwidth, flops});
 
 // under node this is a module; inlined into the page it is not, and the page
 // reads every one of these as a plain global from the same scope.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {loadRoster, applySettings, rankedRows, vocabulary, hardware,
-                    filterCounts, licenseOf,
+                    filterCounts, licenseOf, lazyGib, residentGib,
                     visible, sorted, expand, col, shown, scored, activeQuant, readQuant,
                     fittingQuants, quantChoices, rungPool, rungEngines,
                     unusedSweeps, kvGib, fitContext, tgTps, ppTps,
-                    modelRetention, rungKeeps, retention, retentionBpw, curveFor, belowCurve,
-                    discounted,
+                    modelRetention, rungKeeps, retention, retentionParam, retentionBpw,
+                    curveFor, belowCurve, discounted, scaledFacet, codeFacet, facetRetention,
                     facetValue, facetPctRaw,
                     COLUMNS, MODALITIES, FLAGS, proseText, esc, num, gib, ctxLabel};
 }

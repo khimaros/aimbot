@@ -1,0 +1,484 @@
+#!/usr/bin/env python3
+"""`aimbot locate`, `aimbot refs`, `aimbot prefetch`, and `aimbot cleanup` end to end.
+
+    tests/cache         # cargo builds the binary, then every case runs
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import textwrap
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BINARY = ROOT / "target" / "release" / "aimbot"
+FIXTURE = ROOT / "tests" / "fixtures" / "host" / "models.yaml"
+GOLDEN = ROOT / "tests" / "fixtures" / "host" / "golden.yaml"
+
+MODEL_REPO = "unsloth/Z-Image-Turbo-GGUF"
+STALE_REPO = "unsloth/Old-Model-GGUF"
+VAE_REPO = "Comfy-Org/z_image_turbo"
+LORA_REPO = "AtomicChat/Uncensored-GGUF"
+SHARD_REPO = "unsloth/Sharded-GGUF"
+
+CASES = []
+
+
+def test(fn):
+    CASES.append(fn)
+    return fn
+
+
+def eq(got, want, what):
+    if got != want:
+        raise AssertionError("%s\n  got:  %r\n  want: %r" % (what, got, want))
+
+
+def aimbot(env, *args):
+    return subprocess.run([str(BINARY), *args], stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, env=env, check=False)
+
+
+def build_cache(root, layout, extra_revs=None):
+    """create a fake hf hub cache under root."""
+    snaps = {}
+    for repo, names in layout.items():
+        base = root / ("models--" + repo.replace("/", "--"))
+        blobs = base / "blobs"
+        blobs.mkdir(parents=True, exist_ok=True)
+        snap = base / "snapshots" / "rev_head"
+        snap.mkdir(parents=True, exist_ok=True)
+        (base / "refs").mkdir(parents=True, exist_ok=True)
+        (base / "refs" / "main").write_text("rev_head\n")
+        for n, name in enumerate(names):
+            blob = blobs / ("sha%d" % n)
+            blob.write_bytes(b"0" * 1024)
+            link = snap / name
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(os.path.relpath(blob, link.parent))
+        snaps[repo] = snap
+    for repo, rev_map in (extra_revs or {}).items():
+        base = root / ("models--" + repo.replace("/", "--"))
+        blobs = base / "blobs"
+        for rev, names in rev_map.items():
+            snap = base / "snapshots" / rev
+            snap.mkdir(parents=True, exist_ok=True)
+            for n, name in enumerate(names):
+                blob = blobs / ("old_%s_%d" % (rev, n))
+                blob.write_bytes(b"9" * 512)
+                link = snap / name
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(os.path.relpath(blob, link.parent))
+    return snaps
+
+
+@test
+def locate_returns_primary_and_sidecars_and_single_exit_codes():
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        cache = tmp / "cache"
+        snaps = build_cache(cache, {
+            MODEL_REPO: [
+                "z-image-turbo-Q8_0.gguf",
+                "z-image-turbo-Q5_0.gguf",
+                "z-image-turbo-Q5_1.gguf",
+                "z-image-turbo-Q2_K.gguf",
+                "mmproj-F16.gguf",
+            ],
+            SHARD_REPO: [
+                "Sharded-UD-IQ4_XS-00001-of-00003.gguf",
+                "Sharded-UD-IQ4_XS-00002-of-00003.gguf",
+            ],
+        })
+        # mark Q2_K's blob incomplete
+        (cache / ("models--" + MODEL_REPO.replace("/", "--")) / "blobs"
+         / "sha3.incomplete").write_bytes(b"partial")
+        env = dict(os.environ, HF_HUB_CACHE=str(cache))
+
+        # default mode: primary + mmproj sidecars
+        r = aimbot(env, "locate", "%s:Q8_0" % MODEL_REPO)
+        eq(r.returncode, 0, "locate default exits 0: %s" % r.stderr)
+        eq(r.stdout.splitlines(), [
+            str(snaps[MODEL_REPO] / "z-image-turbo-Q8_0.gguf"),
+            str(snaps[MODEL_REPO] / "mmproj-F16.gguf"),
+        ], "prints primary and mmproj sidecar")
+
+        # --single drops sidecars
+        rs = aimbot(env, "locate", "--single", "%s:Q8_0" % MODEL_REPO)
+        eq(rs.returncode, 0, "locate --single exits 0")
+        eq(rs.stdout.splitlines(), [str(snaps[MODEL_REPO] / "z-image-turbo-Q8_0.gguf")],
+           "--single drops sidecar")
+
+        # --in DIR resolves against an explicit snapshot directory
+        ri = aimbot(env, "locate", "--in", str(snaps[MODEL_REPO]), "%s:Q8_0" % MODEL_REPO)
+        eq(ri.returncode, 0, "--in exits 0")
+        eq(str(snaps[MODEL_REPO] / "z-image-turbo-Q8_0.gguf") in ri.stdout.splitlines(), True,
+           "--in resolves file")
+
+        # exit codes: 1 missing, 2 incomplete, 3 ambiguous, 4 partial shard set
+        eq(aimbot(env, "locate", "--single", "nobody/None:Q8_0").returncode, 1, "missing -> 1")
+        eq(aimbot(env, "locate", "--single", "%s:Q2_K" % MODEL_REPO).returncode, 2, "incomplete -> 2")
+        eq(aimbot(env, "locate", "--single", "%s:Q5" % MODEL_REPO).returncode, 3, "ambiguous -> 3")
+        eq(aimbot(env, "locate", "--single", "%s:UD-IQ4_XS" % SHARD_REPO).returncode, 4, "partial -> 4")
+
+
+@test
+def refs_reads_host_config_and_swap_config_accurately():
+    env = dict(os.environ)
+    r = aimbot(env, "refs", "--config", str(FIXTURE))
+    eq(r.returncode, 0, "refs --config exits 0: %s" % r.stderr)
+    from_host = set(r.stdout.splitlines())
+
+    rs = aimbot(env, "refs", "--swap", str(GOLDEN))
+    eq(rs.returncode, 0, "refs --swap exits 0: %s" % rs.stderr)
+    from_swap = set(rs.stdout.splitlines())
+    eq(from_host, from_swap, "host config and generated swap yaml produce identical refs")
+
+    # check draft-dspark sidecar glob, lora without scale, and macro refs
+    eq("unsloth/Inkling-2-Mini-GGUF\tdspark-*" in from_host, True,
+       "same-repo dspark drafter emits dspark-* glob")
+    eq("ggml-org/whisper-vad\tggml-silero-v6.2.0.bin" in from_host, True,
+       "macro hf:// ref is included when unfiltered")
+
+    # synthetic swap yaml with comments, unlisted, and scaled lora list
+    with tempfile.TemporaryDirectory() as d:
+        swap = Path(d) / "swap.yaml"
+        swap.write_text(textwrap.dedent(f"""\
+            macros:
+              "shared": |
+                --vad-model hf://{VAE_REPO}:vad.bin
+            models:
+              "listed:Q8_0":
+                cmd: |
+                  hf-exec sd-server
+                  --diffusion-model hf://{MODEL_REPO}:Q8_0
+                  --lora-scaled hf://{LORA_REPO}:lora/a.gguf:1.25,hf://{LORA_REPO}:lora/b.gguf:0.5
+                  #--vae hf://{VAE_REPO}:commented.safetensors
+              "hidden:Q8_0":
+                unlisted: true
+                cmd: |
+                  llama-server --hf-repo {STALE_REPO}:Q8_0
+        """))
+        got = set(aimbot(env, "refs", "--swap", str(swap)).stdout.splitlines())
+        eq("%s\tQ8_0" % MODEL_REPO in got, True, "hf:// quant listed")
+        eq("%s\tlora/a.gguf" % LORA_REPO in got, True, "scaled lora stripped of scale")
+        eq("%s\tlora/b.gguf" % LORA_REPO in got, True, "second lora item listed")
+        eq("%s\tvad.bin" % VAE_REPO in got, True, "macro ref listed when unfiltered")
+        eq("%s\tcommented.safetensors" % VAE_REPO not in got, True, "commented line ignored")
+        eq(any(line.startswith(STALE_REPO) for line in got), False, "unlisted skipped")
+
+        # model filter skips macros and rejects unknown names with exit 2
+        only = set(aimbot(env, "refs", "--swap", str(swap), "listed:Q8_0").stdout.splitlines())
+        eq("%s\tvad.bin" % VAE_REPO not in only, True, "macros skipped when model named")
+        eq(aimbot(env, "refs", "--swap", str(swap), "no-such-model").returncode, 2,
+           "unknown model exits 2")
+        repos = aimbot(env, "refs", "--swap", str(swap), "--repos-only").stdout.splitlines()
+        eq(repos, sorted([LORA_REPO, MODEL_REPO, VAE_REPO]), "--repos-only sorted unique")
+
+
+@test
+def prefetch_fetches_with_case_insensitive_includes_and_respects_yes():
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        cache = tmp / "cache"
+        log_file = tmp / "hf.log"
+        # repo with refs/main ahead of snapshots/ so relink triggers
+        base = cache / ("models--" + VAE_REPO.replace("/", "--"))
+        (base / "refs").mkdir(parents=True)
+        (base / "snapshots" / "rev_old").mkdir(parents=True)
+        (base / "refs" / "main").write_text("rev_missing\n")
+
+        hf = bindir / "hf"
+        hf.write_text(textwrap.dedent("""\
+            #!/usr/bin/env python3
+            import os, sys
+            with open(os.environ["HF_LOG"], "a") as f:
+                f.write(" ".join(sys.argv[1:]) + "\\n")
+            if "--dry-run" in sys.argv:
+                repo = sys.argv[2]
+                if repo == "%s":
+                    print("Will download 0 files (out of 1) totalling 0 B.")
+                else:
+                    print("Will download 1 files (out of 2) totalling 1.5 G.")
+                sys.exit(0)
+            sys.exit(0)
+        """ % VAE_REPO))
+        hf.chmod(0o755)
+        env = dict(os.environ, PATH="%s:%s" % (bindir, os.environ["PATH"]),
+                   HF_HUB_CACHE=str(cache), HF_LOG=str(log_file))
+
+        # non-tty without --yes does not run real downloads
+        r_no = aimbot(env, "prefetch", "%s:Q8_0" % MODEL_REPO)
+        eq(r_no.returncode, 0, "non-tty without --yes exits cleanly: %s" % r_no.stderr)
+        eq("--yes" in r_no.stdout, True, "tells user to pass --yes: %s" % r_no.stdout)
+        logged = log_file.read_text().splitlines()
+        eq(any("--dry-run" not in line for line in logged), False,
+           "no real download without --yes: %s" % logged)
+
+        # with --yes, runs case-insensitive download and relinks ahead ref
+        log_file.write_text("")
+        r_yes = aimbot(env, "prefetch", "--yes", "%s:Q8_0" % MODEL_REPO, VAE_REPO)
+        eq(r_yes.returncode, 0, "prefetch --yes exits 0: %s" % r_yes.stderr)
+        real = [l for l in log_file.read_text().splitlines() if "--dry-run" not in l]
+        eq(any(MODEL_REPO in l and "*[Qq]8_0*" in l for l in real), True,
+           "fetches MODEL_REPO with case-insensitive include: %s" % real)
+        eq(any(VAE_REPO in l for l in real), True, "relinks ahead ref repo: %s" % real)
+
+
+@test
+def cleanup_prunes_stale_quants_deletes_unreferenced_and_repairs():
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        cache = tmp / "cache"
+        snaps = build_cache(
+            cache,
+            {
+                MODEL_REPO: ["z-image-turbo-Q8_0.gguf", "z-image-turbo-Q4_K_M.gguf"],
+                STALE_REPO: ["old-Q8_0.gguf"],
+            },
+            extra_revs={MODEL_REPO: {"rev_superseded": ["old-rev-Q8_0.gguf"]}},
+        )
+        # orphan repo with no refs/ must be kept
+        orphan = cache / "models--org--Orphan-GGUF" / "snapshots" / "rev_orphan"
+        orphan.mkdir(parents=True)
+        (orphan / "orphan-Q8_0.gguf").write_bytes(b"x")
+
+        rm_log = tmp / "rm.log"
+        cache_json = tmp / "cache.json"
+        cache_json.write_text(json.dumps([
+            {"repo_id": MODEL_REPO, "repo_type": "model", "size_on_disk": 2048,
+             "snapshot_path": str(snaps[MODEL_REPO])},
+            {"repo_id": STALE_REPO, "repo_type": "model", "size_on_disk": 1024,
+             "snapshot_path": str(snaps[STALE_REPO])},
+        ]))
+        hf = bindir / "hf"
+        hf.write_text(textwrap.dedent("""\
+            #!/usr/bin/env python3
+            import os, sys
+            if sys.argv[1:3] == ["cache", "ls"]:
+                sys.stdout.write(open(os.environ["HF_JSON"]).read())
+                sys.exit(0)
+            if sys.argv[1:3] == ["cache", "rm"]:
+                with open(os.environ["HF_RM_LOG"], "a") as f:
+                    f.write(" ".join(sys.argv[1:]) + "\\n")
+                sys.exit(0)
+            sys.exit(1)
+        """))
+        hf.chmod(0o755)
+        swap = tmp / "swap.yaml"
+        swap.write_text("models:\n  m:\n    cmd: |\n      llama-server --hf-repo %s:Q8_0\n" % MODEL_REPO)
+        env = dict(os.environ, PATH="%s:%s" % (bindir, os.environ["PATH"]),
+                   HF_HUB_CACHE=str(cache), HF_JSON=str(cache_json), HF_RM_LOG=str(rm_log))
+
+        # dry-run touches nothing
+        dry = aimbot(env, "cleanup", "--swap", str(swap), "--dry-run")
+        eq(dry.returncode, 0, "cleanup --dry-run exits 0: %s" % dry.stderr)
+        eq((snaps[MODEL_REPO] / "z-image-turbo-Q4_K_M.gguf").exists(), True, "dry-run keeps stale")
+
+        # real cleanup deletes STALE_REPO via hf cache rm, prunes Q4_K_M + rev_superseded, keeps Q8_0 + orphan
+        r = aimbot(env, "cleanup", "--swap", str(swap), "--yes")
+        eq(r.returncode, 0, "cleanup --yes exits 0: %s" % r.stderr)
+        eq((snaps[MODEL_REPO] / "z-image-turbo-Q8_0.gguf").exists(), True, "kept referenced Q8_0")
+        eq((snaps[MODEL_REPO] / "z-image-turbo-Q4_K_M.gguf").exists(), False, "pruned stale Q4_K_M")
+        eq((snaps[MODEL_REPO].parent / "rev_superseded").exists(), False, "pruned superseded rev")
+        eq(orphan.exists(), True, "kept orphan repo with no ref")
+        eq("cache rm model/%s -y" % STALE_REPO in rm_log.read_text(), True,
+           "deleted unreferenced repo via hf cache rm")
+
+        # --repair removes empty stub, dangling symlink, and dead ref
+        stub = cache / "models--org--Empty-Stub"
+        stub.mkdir()
+        dangling = snaps[MODEL_REPO] / "broken.gguf"
+        dangling.symlink_to("../../blobs/does_not_exist")
+        dead_ref = cache / ("models--" + MODEL_REPO.replace("/", "--")) / "refs" / "dead"
+        dead_ref.write_text("missing_rev\n")
+
+        rep = aimbot(env, "cleanup", "--repair", "--yes")
+        eq(rep.returncode, 0, "cleanup --repair --yes exits 0: %s" % rep.stderr)
+        eq(stub.exists(), False, "removed empty stub")
+        eq(dangling.is_symlink(), False, "removed dangling symlink")
+        eq(dead_ref.exists(), False, "removed dead ref")
+
+
+@test
+def cleanup_handles_non_gguf_managed_repos_human_sizes_and_unlisted_host_config():
+    whisper_repo = "ggerganov/whisper.cpp"
+    flux_vae = "unsloth/FLUX.2-VAE"
+    custom_vad = "org/custom-vad"
+    unrelated = "openai/clip-vit-base-patch32"
+    inkling_repo = "unsloth/Inkling-2-Mini-GGUF"
+
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        cache = tmp / "cache"
+        snaps = build_cache(
+            cache,
+            {
+                whisper_repo: ["ggml-large-v3-turbo-q8_0.bin", "ggml-medium.bin", "config.json"],
+                flux_vae: ["ae.safetensors"],
+                custom_vad: ["ggml-silero-v6.2.0.bin"],
+                unrelated: ["pytorch_model.bin", "config.json"],
+                inkling_repo: ["Inkling-2-Mini-Q8_0.gguf"],
+            },
+        )
+        rm_log = tmp / "rm.log"
+        cache_json = tmp / "cache.json"
+        # real `hf cache ls --revisions --format json` shape: human `size`, no `size_on_disk`
+        cache_json.write_text(json.dumps([
+            {
+                "id": "model/%s" % whisper_repo,
+                "repo_id": whisper_repo,
+                "repo_type": "model",
+                "revision": "rev1",
+                "snapshot_path": str(snaps[whisper_repo]),
+                "size": "874.2M",
+                "last_modified": "2 days ago",
+                "refs": ["main"],
+            },
+            {
+                "id": "model/%s" % flux_vae,
+                "repo_id": flux_vae,
+                "repo_type": "model",
+                "revision": "rev1",
+                "snapshot_path": str(snaps[flux_vae]),
+                "size": "335.5M",
+                "last_modified": "2 days ago",
+                "refs": ["main"],
+            },
+            {
+                "id": "model/%s" % custom_vad,
+                "repo_id": custom_vad,
+                "repo_type": "model",
+                "revision": "rev1",
+                "snapshot_path": str(snaps[custom_vad]),
+                "size": "1.8M",
+                "last_modified": "2 days ago",
+                "refs": ["main"],
+            },
+            {
+                "id": "model/%s" % unrelated,
+                "repo_id": unrelated,
+                "repo_type": "model",
+                "revision": "rev1",
+                "snapshot_path": str(snaps[unrelated]),
+                "size": "605.3M",
+                "last_modified": "3 months ago",
+                "refs": ["main"],
+            },
+            {
+                "id": "model/%s" % inkling_repo,
+                "repo_id": inkling_repo,
+                "repo_type": "model",
+                "revision": "rev1",
+                "snapshot_path": str(snaps[inkling_repo]),
+                "size": "2.4G",
+                "last_modified": "1 day ago",
+                "refs": ["main"],
+            },
+        ]))
+        hf = bindir / "hf"
+        hf.write_text(textwrap.dedent("""\
+            #!/usr/bin/env python3
+            import os, sys
+            if sys.argv[1:3] == ["cache", "ls"]:
+                sys.stdout.write(open(os.environ["HF_JSON"]).read())
+                sys.exit(0)
+            if sys.argv[1:3] == ["cache", "rm"]:
+                with open(os.environ["HF_RM_LOG"], "a") as f:
+                    f.write(" ".join(sys.argv[1:]) + "\\n")
+                sys.exit(0)
+            sys.exit(1)
+        """))
+        hf.chmod(0o755)
+        env = dict(os.environ, PATH="%s:%s" % (bindir, os.environ["PATH"]),
+                   HF_HUB_CACHE=str(cache), HF_JSON=str(cache_json), HF_RM_LOG=str(rm_log))
+
+        # 1. swap config: whisper pinned to one .bin (stale .bin pruned, config.json kept);
+        #    custom_vad unlisted (.bin deleted); flux_vae in registry (.safetensors deleted);
+        #    unrelated non-aimbot repo untouched; human `size` strings parsed (non-zero output)
+        swap = tmp / "swap.yaml"
+        swap.write_text(textwrap.dedent(f"""\
+            models:
+              "whisper:Q8_0":
+                cmd: |
+                  aimbot exec whisper-server -m hf://{whisper_repo}:ggml-large-v3-turbo-q8_0.bin
+              "vad:silero":
+                unlisted: true
+                cmd: |
+                  aimbot exec whisper-server --vad-model hf://{custom_vad}:ggml-silero-v6.2.0.bin
+        """))
+        r = aimbot(env, "cleanup", "--swap", str(swap), "--yes")
+        eq(r.returncode, 0, "cleanup --swap --yes exits 0: %s" % r.stderr)
+        eq("0.0 B" in r.stdout, False, "human size strings must not report 0.0 B:\n%s" % r.stdout)
+        eq((snaps[whisper_repo] / "ggml-large-v3-turbo-q8_0.bin").exists(), True,
+           "kept pinned whisper .bin")
+        eq((snaps[whisper_repo] / "config.json").exists(), True,
+           "kept non-weight metadata file")
+        eq((snaps[whisper_repo] / "ggml-medium.bin").exists(), False,
+           "pruned stale whisper .bin")
+        rms = rm_log.read_text()
+        eq("cache rm model/%s -y" % flux_vae in rms, True,
+           "deleted unreferenced registry .safetensors repo:\n%s" % rms)
+        eq("cache rm model/%s -y" % custom_vad in rms, True,
+           "deleted unlisted config .bin repo:\n%s" % rms)
+        eq("cache rm model/%s -y" % inkling_repo in rms, True,
+           "deleted unreferenced gguf repo:\n%s" % rms)
+        eq(unrelated in rms, False,
+           "must NOT touch unrelated non-aimbot HF cache repo:\n%s" % rms)
+
+        # 2. host config (--config) with unlisted: true deletes both unlisted gguf and .bin repos
+        rm_log.write_text("")
+        host_cfg = tmp / "models.yaml"
+        host_cfg.write_text(textwrap.dedent("""\
+            extends: default
+            hardware:
+              ram_gib: 128
+            selection:
+              "inkling-2-mini:Q8_0":
+                model: thinkingmachines/Inkling-2-Mini
+                quant: Q8_0
+                repo: unsloth/Inkling-2-Mini-GGUF
+                unlisted: true
+              "whisper-large-v3-turbo:Q8_0":
+                model: openai/whisper-large-v3-turbo
+                quant: Q8_0
+                unlisted: true
+        """))
+        r2 = aimbot(env, "cleanup", "--config", str(host_cfg), "--yes")
+        eq(r2.returncode, 0, "cleanup --config --yes exits 0: %s" % r2.stderr)
+        rms2 = rm_log.read_text()
+        eq("cache rm model/%s -y" % inkling_repo in rms2, True,
+           "host config unlisted gguf deleted:\n%s" % rms2)
+        eq("cache rm model/%s -y" % whisper_repo in rms2, True,
+           "host config unlisted whisper .bin deleted:\n%s" % rms2)
+        eq(unrelated in rms2, False,
+           "host config cleanup leaves unrelated HF cache repo untouched:\n%s" % rms2)
+
+
+def main():
+    build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
+                           cwd=ROOT)
+    if build.returncode:
+        sys.exit("!!! cargo build failed")
+    failed = 0
+    for fn in CASES:
+        try:
+            fn()
+            print("ok   %s" % fn.__name__)
+        except AssertionError as e:
+            failed += 1
+            print("FAIL %s\n       %s" % (fn.__name__, str(e).replace("\n", "\n       ")))
+    print("%d cases, %d failed" % (len(CASES), failed))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

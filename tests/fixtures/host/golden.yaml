@@ -1,0 +1,416 @@
+healthCheckTimeout: 14400
+logLevel: "debug"
+logToStdout: "both"
+startPort: 7861
+
+default_metadata: &default_metadata
+  max_tokens: "${ctx}"
+  modsi: "${modsi}"
+  modso: "${modso}"
+  tuned: "${tuned}"
+  think: "${think}"
+  knob: "${knob}"
+  voices: "${voices}"
+  diarizes: "${diarizes}"
+  registry: "${registry}"
+
+macros:
+  "ctx": 4096
+  "temp": 0.8
+  "min_p": 0.1
+  "top_p": 0.9
+  "top_k": 40
+  "pp": 0.0
+  "rp": 1.0
+  "cache_ram": 0
+  "modsi": "text"
+  "modso": "text"
+  "tuned": "instruct,chat"
+  "think": ""
+  "knob": ""
+  "voices": ""
+  "diarizes": ""
+  "registry": ""
+  "home": "/home/user"
+
+  "llama-server": |
+    aimbot exec
+    llama-server
+    --port ${PORT}
+    --temp ${temp}
+    --min-p ${min_p}
+    --top-p ${top_p}
+    --top-k ${top_k}
+    --presence-penalty ${pp}
+    --repeat-penalty ${rp}
+    --fit off
+    --ctx-size ${ctx}
+    --n-gpu-layers all
+    --n-gpu-layers-draft all
+    --parallel 1
+    --cache-ram ${cache_ram}
+    --log-timestamps
+    --log-prompts-dir /tmp/llama-prompts/
+
+  "unsloth-llama-server": |
+    aimbot exec
+    unsloth-llama-server
+    --port ${PORT}
+    --temp ${temp}
+    --min-p ${min_p}
+    --top-p ${top_p}
+    --top-k ${top_k}
+    --presence-penalty ${pp}
+    --repeat-penalty ${rp}
+    --fit off
+    --ctx-size ${ctx}
+    --n-gpu-layers all
+    --n-gpu-layers-draft all
+    --parallel 1
+    --cache-ram ${cache_ram}
+    --log-timestamps
+    --log-prompts-dir /tmp/llama-prompts/
+
+  "crispasr-server": |
+    aimbot exec
+    crispasr
+    --server
+    --port ${PORT}
+    --threads 16
+    --vad
+    --vad-model hf://ggml-org/whisper-vad:ggml-silero-v6.2.0.bin
+    --diarize-method pyannote
+    --sherpa-segment-model hf://cstr/pyannote-v3-segmentation-GGUF:pyannote-seg-3.0.gguf
+    --diarize-embedder hf://cstr/titanet-large-GGUF:titanet-large.gguf
+
+  "crispasr-tts-server": |
+    aimbot exec
+    crispasr
+    --server
+    --port ${PORT}
+    --threads 16
+    --voice-dir /home/user/.local/share/crispasr/voices
+    --accept-marking-responsibility
+    --no-watermark
+
+  "sd-server": |
+    aimbot exec
+    sd-server
+    --listen-port ${PORT}
+    --diffusion-fa
+    --verbose
+
+models:
+  "breeze-tts-2:Q8_0":
+    filters:
+      setParams:
+        consent_attestation: "operator attests to holding rights to the reference audio"
+        spoken_disclaimer: false
+    macros: {ctx: 2048, tuned: "base", modso: "audio", registry: "BreezeBlue/Breeze-TTS-2"}
+    metadata: *default_metadata
+    cmd: |
+      ${crispasr-tts-server}
+      --backend bt2-tts
+      --accept-license other
+      --model hf://cstr/breeze-tts-2-GGUF:Q8_0
+      --codec-model hf://cstr/qwen3-tts-tokenizer-12hz-GGUF:qwen3-tts-tokenizer-12hz.gguf
+
+  "deepseek-v4-flash:UD-IQ3_XXS":
+    macros: {ctx: 196608, temp: 1.0, top_p: 0.95, think: "high,max", tuned: "instruct,chat,reason,tools", registry: "deepseek-ai/DeepSeek-V4-Flash-0731", cache_ram: 749}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/DeepSeek-V4-Flash-0731-GGUF:UD-IQ3_XXS
+      --spec-type draft-dspark
+      --spec-draft-n-max 3
+
+  "embeddinggemma-2:Q8_0":
+    macros: {ctx: 8192, tuned: "base", modsi: "text,image,audio,video", modso: "embeddings", registry: "google/embeddinggemma-2", cache_ram: 42}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/embeddinggemma-2-GGUF:Q8_0
+      --embeddings
+      --batch-size 8192
+      --ubatch-size 8192
+
+  "ernie-image-turbo:Q8_0":
+    aliases: ["tti-1", "gpt-image-1.5"]
+    checkEndpoint: "/"
+    macros: {tuned: "base", modso: "image", registry: "baidu/ERNIE-Image-Turbo"}
+    metadata: *default_metadata
+    cmd: |
+      ${sd-server}
+      --diffusion-model hf://unsloth/ERNIE-Image-Turbo-GGUF:Q8_0
+      --vae hf://unsloth/FLUX.2-VAE:flux2-vae.safetensors
+      --llm hf://unsloth/Ministral-3-3B-Instruct-2512-GGUF:Q8_0
+      --steps 8
+      --cfg-scale 1.0
+      --sampling-method euler
+
+  "functiongemma-270m-it:Q8_0":
+    macros: {ctx: 32768, temp: 1.0, top_p: 0.95, top_k: 64, tuned: "tools", registry: "google/functiongemma-270m-it"}
+    metadata: *default_metadata
+    cmd: |
+      ${llama-server}
+      --hf-repo unsloth/functiongemma-270m-it-GGUF:Q8_0
+
+  "gemma-4-31b-it:Q8_0":
+    macros: {ctx: 262144, temp: 1.0, top_p: 0.95, top_k: 64, think: "off,high", knob: "enable_thinking", tuned: "instruct,chat,reason,code,tools", modsi: "text,image,video", registry: "google/gemma-4-31B-it", cache_ram: 8192}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/gemma-4-31B-it-GGUF:Q8_0
+      --spec-type draft-mtp
+      --spec-draft-n-max 6
+
+  "gemma-4-e4b-it:Q8_0":
+    macros: {ctx: 131072, temp: 1.0, top_p: 0.95, top_k: 64, think: "off,high", knob: "enable_thinking", tuned: "instruct,chat,reason,tools", modsi: "text,image,video,audio", registry: "google/gemma-4-E4B-it", cache_ram: 914}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/gemma-4-E4B-it-GGUF:Q8_0
+      --spec-type draft-mtp
+      --spec-draft-n-max 6
+
+  "inkling-2-mini:UD-Q8_K_XL":
+    macros: {ctx: 262144, temp: 1.0, think: "off=none,minimal,low,medium,high,xhigh,max", knob: "reasoning_effort", tuned: "instruct,chat,reason,code,tools", modsi: "text,image", registry: "thinkingmachines/Inkling-2-Mini", cache_ram: 4176}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/Inkling-2-Mini-GGUF:UD-Q8_K_XL
+      --spec-type draft-dspark
+      --spec-draft-n-max 3
+
+  "inkling-small:UD-IQ3_S":
+    macros: {ctx: 262144, temp: 1.0, top_p: 1.0, min_p: 0.0, think: "off=none,minimal,low,medium,high,max", knob: "reasoning_effort", tuned: "instruct,chat,reason,code,tools", modsi: "text,image,audio", registry: "thinkingmachines/Inkling-Small", cache_ram: 3619}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/Inkling-Small-GGUF:UD-IQ3_S
+
+  "minimax-h3-image:UD-Q4_K_XL":
+    checkEndpoint: "/"
+    macros: {tuned: "base", modsi: "text,image", modso: "image", registry: "MiniMaxAI/MiniMax-H3-Image"}
+    metadata: *default_metadata
+    cmd: |
+      ${sd-server}
+      --diffusion-model hf://unsloth/MiniMax-H3-Image-GGUF:UD-Q4_K_XL
+      --vae hf://Comfy-Org/MiniMax-H3-Image:vae/minimax_h3_image_vae_fp16.safetensors
+      --llm hf://leejet/MiniMax-H3-GGUF:qwen3vl_32b_minimax_h3-Q4_K_M.gguf
+      --steps 6
+      --cfg-scale 1.0
+      --sampling-method euler
+      --sigmas minimax-h3-image
+
+  "moss-transcribe-diarize:Q8_0":
+    aliases: ["diarize-1"]
+    timeouts:
+      responseHeader: 600
+    macros: {tuned: "base", modsi: "text,audio", diarizes: "native", registry: "OpenMOSS-Team/MOSS-Transcribe-Diarize"}
+    metadata: *default_metadata
+    cmd: |
+      ${crispasr-server}
+      --backend moss-diarize
+      --model hf://cstr/MOSS-Transcribe-Diarize-GGUF:Q8_0
+
+  "qwen-image-2.1:Q8_0":
+    checkEndpoint: "/"
+    macros: {tuned: "base", modso: "image", registry: "Qwen/Qwen-Image-2.1"}
+    metadata: *default_metadata
+    cmd: |
+      ${sd-server}
+      --diffusion-model hf://leejet/Qwen-Image-2.1-GGUF:Q8_0
+      --vae hf://Comfy-Org/Qwen-Image-2.1:qwen_image_2.1_vae_bf16.safetensors
+      --llm hf://Qwen/Qwen3-VL-8B-Instruct-GGUF:Q8_0
+      --steps 20
+      --cfg-scale 1.0
+      --sampling-method euler
+
+  "qwen3-coder-30b-a3b-instruct:Q8_0":
+    macros: {ctx: 262144, temp: 0.7, top_p: 0.8, top_k: 20, rp: 1.05, tuned: "instruct,code,fim,tools", registry: "Qwen/Qwen3-Coder-30B-A3B-Instruct"}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q8_0
+
+  "qwen3-tts-1.7b-customvoice:Q8_0":
+    aliases: ["tts-1", "tts-1-hd"]
+    macros: {tuned: "base", modso: "audio", voices: "aiden,dylan,eric,ono_anna,ryan,serena,sohee,uncle_fu,vivian", registry: "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"}
+    metadata: *default_metadata
+    cmd: |
+      ${crispasr-tts-server}
+      --backend qwen3-tts-customvoice
+      --model hf://cstr/qwen3-tts-1.7b-customvoice-GGUF:Q8_0
+      --codec-model hf://cstr/qwen3-tts-tokenizer-12hz-GGUF:qwen3-tts-tokenizer-12hz.gguf
+
+  "qwen3-tts-1.7b-voicedesign:Q8_0":
+    filters:
+      setParams:
+        consent_attestation: "operator attests to holding rights to the reference audio"
+        spoken_disclaimer: false
+    macros: {tuned: "base", modso: "audio", registry: "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"}
+    metadata: *default_metadata
+    cmd: |
+      ${crispasr-tts-server}
+      --backend qwen3-tts
+      --model hf://cstr/qwen3-tts-1.7b-voicedesign-GGUF:Q8_0
+      --codec-model hf://cstr/qwen3-tts-tokenizer-12hz-GGUF:qwen3-tts-tokenizer-12hz.gguf
+
+  "qwen3.5-4b:Q8_0":
+    macros: {ctx: 262144, temp: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0, think: "off,high", knob: "enable_thinking", tuned: "instruct,chat,reason,code,tools", modsi: "text,image,video", registry: "Qwen/Qwen3.5-4B", cache_ram: 4096}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/Qwen3.5-4B-MTP-GGUF:Q8_0
+
+  "qwen3.6-35b-a3b:Q8_0":
+    aliases: ["llm-1-mini"]
+    macros: {ctx: 262144, temp: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0, think: "off,high", knob: "enable_thinking", tuned: "instruct,chat,reason,code,tools", modsi: "text,image,video", registry: "Qwen/Qwen3.6-35B-A3B", cache_ram: 2560}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/Qwen3.6-35B-A3B-MTP-GGUF:Q8_0
+      --spec-type draft-mtp
+      --spec-draft-n-max 6
+      --reasoning-preserve
+
+  "qwen3.8-27b:Q8_0":
+    macros: {ctx: 262144, temp: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, think: "off,low,medium,xhigh", knob: "reasoning_effort", tuned: "instruct,chat,reason,code,tools", modsi: "text,image,video", registry: "Qwen/Qwen3.8-27B", cache_ram: 8192}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/Qwen3.8-27B-GGUF:Q8_0
+      --spec-type draft-mtp
+      --spec-draft-n-max 3
+
+  "qwen3.8-flash-next-hierophant:UD-IQ4_XS":
+    aliases: ["hierophant-1"]
+    macros: {ctx: 262144, temp: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, think: "off,low,medium,xhigh", knob: "reasoning_effort", tuned: "instruct,chat,reason,code,tools", modsi: "text,image,video", registry: "Qwen/Qwen3.8-Flash-Next", cache_ram: 3072}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/Qwen3.8-Flash-Next-GGUF:UD-IQ4_XS
+      --spec-type draft-mtp
+      --spec-draft-n-max 3
+      --reasoning-preserve
+      --lazy-mode on
+      --lora hf://khimaros/unsloth-Qwen3.8-Flash-Next-hierophant-LoRA-GGUF:UD-IQ4_XS
+
+  "qwen3.8-flash-next:UD-IQ4_XS":
+    aliases: ["llm-1"]
+    macros: {ctx: 262144, temp: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, think: "off,low,medium,xhigh", knob: "reasoning_effort", tuned: "instruct,chat,reason,code,tools", modsi: "text,image,video", registry: "Qwen/Qwen3.8-Flash-Next", cache_ram: 3072}
+    metadata: *default_metadata
+    cmd: |
+      ${unsloth-llama-server}
+      --hf-repo unsloth/Qwen3.8-Flash-Next-GGUF:UD-IQ4_XS
+      --spec-type draft-mtp
+      --spec-draft-n-max 3
+      --reasoning-preserve
+      --lazy-mode on
+
+  "whisper-large-v3-turbo:Q8_0":
+    aliases: ["stt-1", "whisper-1"]
+    timeouts:
+      responseHeader: 600
+    macros: {tuned: "base", modsi: "text,audio", registry: "openai/whisper-large-v3-turbo"}
+    metadata: *default_metadata
+    cmd: |
+      ${crispasr-server}
+      --backend whisper
+      --model hf://ggerganov/whisper.cpp:ggml-large-v3-turbo-q8_0.bin
+
+groups:
+  "text-to-image":
+    persistent: false
+    exclusive: false
+    swap: true
+    members:
+    - "ernie-image-turbo:Q8_0"
+    - "minimax-h3-image:UD-Q4_K_XL"
+    - "qwen-image-2.1:Q8_0"
+
+  "speech-to-text":
+    persistent: false
+    exclusive: false
+    swap: true
+    members:
+    - "moss-transcribe-diarize:Q8_0"
+    - "whisper-large-v3-turbo:Q8_0"
+
+  "text-to-speech":
+    persistent: false
+    exclusive: false
+    swap: true
+    members:
+    - "breeze-tts-2:Q8_0"
+    - "qwen3-tts-1.7b-customvoice:Q8_0"
+    - "qwen3-tts-1.7b-voicedesign:Q8_0"
+
+  "embedding":
+    persistent: false
+    exclusive: false
+    swap: true
+    members:
+    - "embeddinggemma-2:Q8_0"
+
+  "topic-naming":
+    persistent: false
+    exclusive: false
+    swap: true
+    members:
+    - "gemma-4-e4b-it:Q8_0"
+    - "qwen3.5-4b:Q8_0"
+
+  "tool-use":
+    persistent: false
+    exclusive: false
+    swap: true
+    members:
+    - "functiongemma-270m-it:Q8_0"
+
+  "code-apply":
+    persistent: false
+    exclusive: false
+    swap: true
+    members: []
+
+  "code-autocomplete":
+    persistent: false
+    exclusive: false
+    swap: true
+    members:
+    - "qwen3-coder-30b-a3b-instruct:Q8_0"
+
+  "public":
+    persistent: false
+    exclusive: false
+    swap: true
+    members:
+    - "qwen3-coder-30b-a3b-instruct:Q8_0"
+
+  "remote":
+    persistent: false
+    exclusive: false
+    swap: false
+    members: []
+
+  "default":
+    persistent: false
+    exclusive: false
+    swap: true
+    members:
+    - "gemma-4-31b-it:Q8_0"
+    - "inkling-2-mini:UD-Q8_K_XL"
+    - "inkling-small:UD-IQ3_S"
+    - "qwen3.6-35b-a3b:Q8_0"
+    - "qwen3.8-27b:Q8_0"
+    - "qwen3.8-flash-next-hierophant:UD-IQ4_XS"
+    - "qwen3.8-flash-next:UD-IQ4_XS"
+
+  "solo":
+    persistent: false
+    exclusive: true
+    swap: true
+    members:
+    - "deepseek-v4-flash:UD-IQ3_XXS"

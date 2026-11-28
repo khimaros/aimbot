@@ -42,25 +42,44 @@ header nav { display: flex; gap: 1rem; font-size: 11px; }
 .controls .lbl { color: var(--faint); text-transform: uppercase; letter-spacing: .04em;
                  min-width: 5rem; flex: none; }
 .controls input[type=search] {
-  font: inherit; font-size: 12px; color: var(--fg); background: var(--panel);
-  border: 1px solid var(--line); padding: .3rem .55rem; min-width: 15rem;
+  font: inherit; font-size: 11px; line-height: 1.3; color: var(--fg); background: var(--panel);
+  border: 1px solid var(--line); padding: .25rem .5rem; min-width: 14rem;
 }
 
 .controls input[type=search]:focus { outline: none; border-color: var(--faint); }
 .controls select {
-  font: inherit; font-size: 11px; color: var(--dim); background: var(--panel);
-  border: 1px solid var(--line); padding: .25rem .5rem; cursor: pointer;
+  font: inherit; font-size: 11px; line-height: 1.3; color: var(--dim); background: var(--panel);
+  border: 1px solid var(--line); padding: .25rem .45rem; cursor: pointer;
 }
 .controls select:hover { color: var(--fg); border-color: var(--faint); }
+.numbox, .band {
+  display: inline-flex; align-items: center; gap: .3rem;
+  background: var(--panel); border: 1px solid var(--line);
+  padding: .25rem .45rem; color: var(--dim); font-size: 11px; line-height: 1.3;
+}
+.numbox:hover, .band:hover,
+.numbox:focus-within, .band:focus-within { border-color: var(--faint); }
+.numbox .bk, .band .bk, .numbox .bu, .band .bu, .band .sep {
+  color: var(--faint); user-select: none;
+}
+.numbox input, .band input {
+  font: inherit; font-size: 11px; line-height: 1.3; color: var(--fg); background: transparent;
+  border: 0; padding: 0; width: 2ch; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.numbox input::-webkit-calendar-picker-indicator,
+.band input::-webkit-calendar-picker-indicator { display: none; }
+.numbox input:focus, .band input:focus { outline: none; }
+.numbox input::placeholder, .band input::placeholder { color: var(--faint); }
 button {
-  font: inherit; font-size: 11px; color: var(--dim); background: var(--panel);
-  border: 1px solid var(--line); padding: .25rem .6rem; cursor: pointer;
+  font: inherit; font-size: 11px; line-height: 1.3; color: var(--dim); background: var(--panel);
+  border: 1px solid var(--line); padding: .25rem .55rem; cursor: pointer;
 }
 button:hover { color: var(--fg); border-color: var(--faint); }
 /* a row reset with nothing to undo is dead rather than merely quiet. it stays
    hoverable -- the native `disabled` property takes the pointer events with it,
    and the hover text is the only thing that says why there is nothing to do */
-.rst { padding: .2rem .35rem; line-height: 0; }
+.rst { padding: .22rem .35rem; display: inline-flex; align-items: center; justify-content: center; }
 button[data-off="1"] { color: var(--faint); opacity: .45; }
 button[data-off="1"]:hover { color: var(--faint); border-color: var(--line); }
 button[aria-pressed="true"] { color: var(--fg); border-color: var(--faint); background: var(--bg); }
@@ -278,37 +297,69 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
     <nav id="nav"></nav>
   </header>
 
-  <!-- one row per thing you are deciding: what hardware it has to run on,
-       what quality means and what the table shows, then which models. -->
+  <!-- one row per concern: hardware, limit, ranking, filter. -->
   <div class="controls">
     <span class="lbl">hardware</span>
-    <select id="ram" data-help="how much memory the box has. the quant column, the sizes and the retention behind `quant adjusted` all switch to the best quant that fits in what is left after the reserve and the kv cache, searched across every publisher of the model rather than one">
-      <option value="">any vram</option>
-    </select>
-    <select id="reserve" data-help="held back for everything that is not weights or kv cache: compute buffers, the host, whatever else is resident. 12 gib is the default because a nominal 128 gib box does not have 128 to give -- measured on the strix halo this document is scoped to, the firmware and igpu aperture take 2.9, the resident os about 5.9, and llama.cpp's compute buffers about 2, which is 10.9 before a single weight is loaded"></select>
-    <select id="ctx" data-help="the context you need to serve. its kv cache is computed from each model's own attention geometry -- full, windowed and linear layers counted separately -- and subtracted before anything is asked to fit. a model whose native window is shorter is not a fit at all. the cache is sized at f16, llama.cpp's default; --cache-type-k/v q8_0 roughly halves every figure here"></select>
-    <select id="floor" data-help="how far down is still worth running. below this a model reads as not fitting rather than as a two-bit version of itself"></select>
-    <select id="cap" data-help="how far up the quant ladder to go. past q8 the extra bytes buy nothing measurable and cost decode speed, so the fit stops there unless you say otherwise"></select>
-    <select id="bw" data-help="how fast the box reads memory, from its spec sheet. decode is bandwidth bound, so this drives the `tg t/s` column: effective bandwidth over the bytes one token reads, which is the active weights at the fitted quant plus the kv cache at your context"></select>
-    <select id="flops" data-help="what the box computes at, dense fp16, from its spec sheet. prefill is compute bound rather than bandwidth bound, so it drives the `pp t/s` column on its own: two flops per active weight per prompt token"></select>
+    <label class="numbox">
+      <span class="bk">vram</span>
+      <input id="ram" list="ram-list" inputmode="decimal" autocomplete="off" aria-label="vram gib" data-help="total memory available for weights and kv cache (pick a preset or type gib)">
+      <span class="bu">gib</span>
+    </label>
+    <datalist id="ram-list"></datalist>
+    <label class="numbox">
+      <span class="bk">reserve</span>
+      <input id="reserve" list="reserve-list" inputmode="decimal" autocomplete="off" aria-label="reserve gib" data-help="memory reserved for os, runtime, and compute buffers (pick a preset or type gib)">
+      <span class="bu">gib</span>
+    </label>
+    <datalist id="reserve-list"></datalist>
+    <label class="numbox">
+      <span class="bk">bw</span>
+      <input id="bw" list="bw-list" inputmode="decimal" autocomplete="off" aria-label="memory bandwidth gb/s" data-help="peak memory bandwidth for decode speed estimates (tg t/s)">
+      <span class="bu">gb/s</span>
+    </label>
+    <datalist id="bw-list"></datalist>
+    <label class="numbox">
+      <span class="bk">flops</span>
+      <input id="flops" list="flops-list" inputmode="decimal" autocomplete="off" aria-label="compute tflops" data-help="peak dense fp16 compute for prefill speed estimates (pp t/s)">
+      <span class="bu">tflops</span>
+    </label>
+    <datalist id="flops-list"></datalist>
     <button class="rst" id="reset-hardware" aria-label="reset hardware"></button>
   </div>
   <div class="controls">
+    <span class="lbl">limit</span>
+    <label class="numbox">
+      <span class="bk">context</span>
+      <input id="ctx" list="ctx-list" autocomplete="off" aria-label="minimum context tokens" data-help="minimum context length to fit in memory at f16 kv (pick a preset or type tokens, e.g. 64k)">
+    </label>
+    <datalist id="ctx-list"></datalist>
+    <span class="band">
+      <span class="bk">quant</span>
+      <input id="floor" list="floor-list" inputmode="decimal" autocomplete="off" aria-label="minimum quant bpw" data-help="lowest bits per weight worth serving (pick a preset or type bpw)">
+      <span class="sep">-</span>
+      <input id="cap" list="cap-list" inputmode="decimal" autocomplete="off" aria-label="maximum quant bpw" data-help="highest bits per weight to select (pick a preset or type bpw)">
+      <span class="bu">bpw</span>
+    </span>
+    <datalist id="floor-list"></datalist>
+    <datalist id="cap-list"></datalist>
+    <span id="kinds" class="chips"></span>
+    <button id="ladder-btn" aria-pressed="true" data-help="on, one row per model at its best fitting quant. off, one row per quant rung">best quant</button>
+    <button class="rst" id="reset-limit" aria-label="reset limit"></button>
+  </div>
+  <div class="controls">
     <span class="lbl">ranking</span>
-    <select id="preset" data-help="a named set of weights. `balanced` is the one this page and MODELS.md both open on; the others reweight toward one question. changing any weight yourself moves this to `custom ranking`"></select>
-    <button id="factors-btn" aria-pressed="false" data-help="build your own weighting: one slider per measurement, grouped by what measured it. the ranking resorts as you drag, and a model missing a factor is scored as typical on it rather than zero or exempt">custom ranking</button>
-    <button id="eff-btn" aria-pressed="true" data-help="off, the scores are what the source published. on, they answer `what would i get from the quant i can actually run`: a benchmark scores the model at the precision the scorer served, so the score is multiplied by the retention that quant's bits per weight predict and the percentiles are recomputed against the discounted cohort. only the coding and software-agent benchmarks are discounted, because the sweeps behind the curve measured coding and agentic benchmarks -- every other number is published as-is and says why on hover. the curve depends on model size, fitted to published sweeps of models from 1b to 748b: at 3.1 bpw a model near 8b keeps about 77%, near 32b 90% and from 400b up 96%. where a quantizer marked its own sweep of the files on offer, that sweep answers for its rungs instead. below a curve's lowest point it stops falling and returns that value; the quality cell says so on hover where that happens.">quant adjusted</button>
+    <select id="preset" data-help="preset weighting over benchmark scores"></select>
+    <button id="factors-btn" aria-pressed="false" data-help="adjust individual benchmark weights">custom ranking</button>
+    <button id="eff-btn" aria-pressed="true" data-help="discount text benchmark scores by the fitted quant's estimated retention">quant adjusted</button>
     <button class="rst" id="reset-ranking" aria-label="reset ranking"></button>
   </div>
   <div class="controls">
     <span class="lbl">filter</span>
-    <input type="search" id="q" placeholder="full text search" data-help="matches the text: name, repo, architecture, registry notes, card summary, best-for, hub tags, discussed tasks and quant names. not the numeric columns">
-    <select id="modality" data-help="what the model turns into what. the shapes are the ones llama-swap-groups derives its group membership from, so this page and a host name them alike. one at a time: they overlap rather than partition, so two of them together say less than the one that describes what you are after"></select>
-    <span class="ms" id="engines-ms" data-help="which runtimes you have. a model is shown when one of the selected ones loads its weights: llama.cpp comes from the architecture it merged, crispasr from the backend the registry names, the rest are written on the model because a gguf does not say what wrote it. picking none is no filter at all, which is also how the entries nothing here runs become visible"></span>
-    <span class="ms" id="license-ms" data-help="which licence tiers to show, as registry/licenses.yaml classifies the licence each repo declares. permissive is commercial use, redistribution and derivatives with at most attribution asked back; restricted adds a condition you would have to hold your own product against; unknown is nobody here having read those terms, which is the absence of a claim rather than a bad one. it opens on permissive alone, so the other two are a tick away with their counts beside them. picking none is every licence"></span>
-    <span class="ms" id="pub-ms" data-help="narrow to the publishers you care about, taken from the repo owner. picking none is every publisher"></span>
-    <span id="kinds" class="chips"></span>
-    <button id="ladder-btn" aria-pressed="true" data-help="on, one row per model, reading the largest quant that fits. off, one row per quant on offer, so the whole size ladder is on screen -- every rung with `fits vram` off, and the ones that fit with it on -- and with quant adjusted each row scores at its own bits per weight, which merges every model and every quant into one ranked list of what you could actually run. the rungs come from every publisher of the model and are ordered by bits per weight rather than by file size, because a second repo's packing means the bigger file is not automatically the better one">best quant</button>
+    <input type="search" id="q" placeholder="full text search" data-help="filter by name, repo, architecture, notes, tags, or quant">
+    <select id="modality" data-help="filter by input/output modality"></select>
+    <span class="ms" id="engines-ms" data-help="filter by supported runtime engine"></span>
+    <span class="ms" id="license-ms" data-help="filter by license"></span>
+    <span class="ms" id="pub-ms" data-help="filter by model publisher"></span>
     <button class="rst" id="reset-filter" aria-label="reset filter"></button>
   </div>
 
@@ -316,7 +367,7 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
     <aside class="panel side" id="factors"></aside>
     <div class="grid-side">
       <div class="tablebar">
-        <button id="share" aria-label="copy link" data-help="copy a link that reproduces this exact table: the weights, the filters, the hardware, the columns and the sort. only what you changed goes in the link, so it stays short and shows what was actually moved. the address bar holds that same link as you work, so copying it from there reads the same table"><svg class="icon" viewBox="0 0 16 16"
+        <button id="share" aria-label="copy link" data-help="copy a link to the current view"><svg class="icon" viewBox="0 0 16 16"
           width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor"
           stroke-width="1.6" stroke-linecap="round"><path
           d="M6.6 9.4a2.6 2.6 0 0 0 3.9 .3l2.4-2.4a2.7 2.7 0 0 0-3.8-3.8L7.7 4.9"/><path
@@ -380,6 +431,60 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
 // measured nothing, so an unmeasured model reads as unremarkable rather than as
 // whatever its one remaining factor says.
 const DATA_URL = '__DATA_URL__';
+const WASM_URL = '__WASM_URL__';
+// the rust core (`crates/core` compiled to wasm32), populated before `boot`.
+let CORE = null;
+
+async function loadCore(url) {
+  const resp = await fetch(url, {cache: 'no-cache'});
+  if (!resp.ok) throw new Error(`${url}: ${resp.status}`);
+  const buf = await resp.arrayBuffer();
+  // browsers cap sync wasm compilation on the main thread; node has no cap
+  // and needs boot to finish before `setTimeout(..., 0)` probes run
+  const instance = typeof process !== 'undefined'
+    ? new WebAssembly.Instance(new WebAssembly.Module(buf), {})
+    : (await WebAssembly.instantiate(buf, {})).instance;
+  const ex = instance.exports;
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const rpc = req => {
+    const bytes = enc.encode(JSON.stringify(req));
+    const ptr = ex.alloc(bytes.length);
+    new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+    const packed = ex.call(ptr, bytes.length);
+    ex.dealloc(ptr, bytes.length);
+    const outPtr = Number(packed >> 32n), outLen = Number(packed & 0xffffffffn);
+    const text = dec.decode(new Uint8Array(ex.memory.buffer, outPtr, outLen));
+    ex.dealloc(outPtr, outLen);
+    const res = JSON.parse(text);
+    if (res.err) throw new Error(res.err);
+    return res.ok;
+  };
+  // pass only the fields command.rs reads, skipping facets/forums/prose
+  const slimModel = m => !m ? null : {
+    repo: m.repo,
+    repos: (m.repos || []).map(r => ({repo: r.repo, readout: r.readout})),
+    facts: m.facts && {context_native: m.facts.context_native},
+    sampling: m.sampling,
+    speculative: m.speculative,
+    components: m.components,
+    readout: m.readout,
+    modalities: m.modalities,
+    crispasr: m.crispasr,
+    audiocpp: m.audiocpp,
+    gufo: m.gufo,
+  };
+  return {
+    wasm: true,
+    command: (model, rt, pick, profile, roleFlags) =>
+      rpc({op: 'command', model: slimModel(model), rt, pick: pick || null,
+           profile: profile || '', role_flags: roleFlags || {}}),
+    kvGib: (facts, ctx) => rpc({op: 'kv_gib', facts, ctx}),
+    recommend: (model, rung) => rpc({op: 'recommend', model, rung: rung || null}),
+    rosterLoad: payload => rpc({op: 'roster_load', payload}),
+    rosterRank: state => rpc({op: 'roster_rank', state}),
+    rosterFilterCounts: state => rpc({op: 'roster_filter_counts', state}),
+  };
+}
 
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('aim-' + k)) ?? d; } catch (e) { return d; } },
@@ -393,8 +498,8 @@ __ROSTER_JS__
 // writes `docs/index.html`, so every name it defines is in scope here.
 //
 // it is a separate file because a browser is not the only thing that needs
-// those answers: `scripts/aimbot` requires it to query the roster from a
-// terminal and `research/dashboard-table` requires it to generate MODELS.md's
+// those answers: `aimbot` runs the same arithmetic from `crates/core` in a
+// terminal and `research/dashboard-table` boots this page to generate MODELS.md's
 // ranking, neither of which can afford to reimplement a ranking that would
 // then disagree with this page. what is left below is the half that needs a
 // dom: drawing, the modal, the controls and the share link.
@@ -671,7 +776,7 @@ function drawModalities() {
   // the control lying about the rows under it, so the state gets a row of its
   // own. only when nothing is picked: the shapes partition the roster between
   // them and a permanent `every shape` choice would be a choice of nothing.
-  el.innerHTML = (picked ? '' : `<option value="" selected>every shape`
+  el.innerHTML = (picked ? '' : `<option value="" selected>any shape`
     + ` (${D.models.length})</option>`)
     + MODALITIES.map(x => {
     const n = D.models.filter(x.test).length;
@@ -723,7 +828,7 @@ function drawLicenses() {
   const items = (D.licenses || []).map(t => ({
     k: t.k, t: t.label || t.k, n: counts[t.k] || 0, help: t.help || ''}));
   drawMulti('license-ms', 'data-license', items, filters.licenses,
-            summarize(items, filters.licenses, 'every licence', 'tiers'));
+            summarize(items, filters.licenses, 'any license', 'licenses'));
 }
 
 // a publisher capitalizes its own name however it likes -- `Qwen` beside
@@ -737,7 +842,7 @@ function drawPublishers() {
   D.models.forEach(m => { counts[m.publisher] = (counts[m.publisher] || 0) + 1; });
   const items = Object.keys(counts).sort(byName).map(p => ({k: p, t: p, n: counts[p]}));
   drawMulti('pub-ms', 'data-pub', items, filters.pubs,
-            summarize(items, filters.pubs, 'every publisher', 'publishers'));
+            summarize(items, filters.pubs, 'any publisher', 'publishers'));
 }
 
 const drawFilterMenus = () => {
@@ -965,7 +1070,8 @@ function onHover(e) {
   // cell and a figure underlined inside a sentence are the same claim about
   // where a number came from, and they carry the same payload
   const ref = e.target.closest('[data-ref]');
-  const th = e.target.closest('[data-help]');
+  const th = e.target.closest('[data-help]')
+    || e.target.closest('.numbox, .band')?.querySelector('[data-help]');
   if (ref) { showTip(ref); tipFor = ref; }
   else if (th) { showHelp(th); tipFor = th; }
   else hideTip();
@@ -1781,7 +1887,7 @@ function quantTable(m, repo, pick) {
        + ' of them are a mix">layers</th>' : '')
     + '</tr></thead><tbody>'
     + rows.map(c => {
-      const over = budget && c.gib && c.gib > usable();
+      const over = budget && c.gib && residentGib(c) > usable();
       // a size beside a rung reads as an offer, so a rung mainline has no type
       // for says so ON ITS NAME. a column of its own printed `mainline` nine
       // rows in ten to say something about the tenth
@@ -1895,7 +2001,8 @@ function curveChart(m, groups) {
   const Y = v => B.t + (1 - v) * (B.h - B.t - B.b);
   const line = c => {
     const floor = curveFloor(c);
-    const xs = [...new Set([lo, floor, hi, ...c.points.map(p => p[0]),
+    const tail = [lo, 1.25, 1.35, 1.5, 1.6, 1.7].filter(b => b < floor);
+    const xs = [...new Set([...tail, floor, hi, ...c.points.map(p => p[0]),
       ...(c.kind === 'measured' ? c.fit.map(p => p[0]) : [])])]
       .filter(b => b >= lo && b <= hi).sort((a, b) => a - b);
     const path = bs => bs.map((b, i) => `${i ? 'L' : 'M'}${X(b).toFixed(1)},`
@@ -2019,8 +2126,7 @@ function discountBlock(m, q) {
       : `<b>${num(kept * 100, 1)}%</b> of the measured score, on the facets below`]);
   if (belowCurve(m, q)) {
     rows.push(['note', '<span class="warn">this rung sits below everything the curve'
-      + ' measured, so the figure is the last thing the curve knew rather than a'
-      + ' prediction</span>']);
+      + ' measured, so the figure is extrapolated down the parametric tail</span>']);
   }
   const scaled = (D.retention.evidence || []).filter(e => e.scaled);
   const held = (D.retention.evidence || []).filter(e => !e.scaled);
@@ -2029,9 +2135,7 @@ function discountBlock(m, q) {
     + '<table><tbody>'
     + rows.map(([k, v]) => `<tr><th class="nw">${k}</th><td>${v}</td></tr>`).join('')
     + '</tbody></table>'
-    + `<p class="faint">discounted: ${names(scaled)}. published as-is: ${names(held)}`
-    + ' -- the curve is a code-editing pass rate, so it is evidence about writing'
-    + ' code and says nothing about the rest.</p>';
+    + `<p class="faint">discounted (by task sensitivity): ${names(scaled)}. published as-is: ${names(held)}.</p>`;
 }
 
 // a sweep is published up the quant ladder, and that is the last order to read
@@ -2391,37 +2495,12 @@ function rungRuntime(q, m) {
 // built FROM: some repos publish twenty quants, and a snippet for the one the
 // registry pins is not much use to somebody who cannot fit it. every flag below
 // is still a pure function of registry facts -- the quant repo, the profile's
-// where `hf download` puts a file when it is told nothing else, and what it prints
-// back. the snapshot directory IS the revision, so a pinned revision is both the
-// bytes that get fetched and the path that gets pointed at -- no directory for a
-// reader to agree with the tool on first. HF_HOME/HF_HUB_CACHE move it, and for
-// gufo the pinned revision has to travel with the download: without it the same
-// file lands in a directory named for somebody else's snapshot.
-const HF_CACHE = '~/.cache/huggingface/hub';
-
-// samplers, the native context, the derived knob.
-
-// the `--task` values audio.cpp's own cli documents (docs/usage.md). a spec's
-// `tasks:` list is wider and names capabilities -- `clone`, `design` -- that the
-// flag spells `clon` and `vdes`, so only the words both sides use get spelled
-const AUDIOCPP_TASKS = ['gen', 'tts', 'clon', 'vc', 'svc', 's2s', 'asr',
-                        'align', 'vad', 'diar', 'sep', 'vdes', 'midi'];
-
-const SAMPLER_FLAG = {temp: '--temp', top_p: '--top-p', top_k: '--top-k',
-                      min_p: '--min-p', presence_penalty: '--presence-penalty',
-                      repeat_penalty: '--repeat-penalty'};
 const LLAMA_BASE_URL = 'http://localhost:8080/v1';
 const VERDICT_URL = 'https://github.com/khimaros/verdict';
 const VERDICT_PORT = 8477;
-// what a head is fed by, from verdict's readme: raw hidden states, no pooling
-const HEAD_SERVER_FLAGS = ['--embeddings', '--pooling none'];
 // not a sampling profile in the registry: a decision samples nothing, so this is
 // the samplers row's way of saying the file is being read as the other product
 const DECISION_PROFILE = 'decisions';
-const SERVER_LABEL = {native: 'llama-server, answering /v1/systemone itself',
-                      chat: 'llama-server, the backend verdict reads',
-                      layout: 'llama-server, the backend verdict reads',
-                      head: 'llama-server, as the embedding endpoint verdict reads'};
 let ops ={runtime: null, repo: null, quant: null, profile: null};
 
 // what you are being shown a command for. the runtime decides which repos are
@@ -2518,51 +2597,10 @@ function pickedProfile(m) {
   return ['tool-use', 'thinking', 'instruct'].find(n => names.includes(n)) || names[0] || '';
 }
 
-function llamaServer(m, pick, profileName) {
-  const p = m.sampling[profileName] || {};
-  const cmd = ['llama-server'];
-  if (pick) cmd.push(`--hf-repo ${pick.repo}:${pick.quant}`);
-  // no `--mmproj` case, deliberately, and it is the same rule the drafter below
-  // follows: a sidecar in the SERVED repo is llama.cpp's to resolve. a vision
-  // projector is auto-downloaded beside the weights whenever the model came
-  // from `-hf`, and `common/arg.cpp` makes that conditional on the flag being
-  // unset -- `download_mmproj = use_mmproj && !no_mmproj && mmproj.path.empty()
-  // && mmproj.url.empty()`. so naming it here would SUPPRESS the fetch that
-  // works, and point `mmproj.path` at an `hf://` string read as a local file.
-  // nothing in the registry carries the projector as a component either: 42
-  // entries take images and none of them has a `components:` block at all.
-  const notes = (m.components || []).map(componentNote);
-  // speculative decoding is a property of the GGUF, not of the model: a quant
-  // saying `speculative: false` cannot draft whatever the model declares
-  // and a decision generates nothing to draft
-  const spec = (pick && pick.speculative === false) || profileName === DECISION_PROFILE
-    ? {} : (m.speculative || {});
-  // a drafter in the served repo needs no flag -- llama.cpp resolves a sidecar
-  // beside the weights on its own, and the head folded into the build is simply
-  // there. one somebody ELSE published is a second download and has to be asked
-  // for by name, which is what `-hfd <user>/<model>:<quant>` takes
-  if (spec.draft && pick && spec.draft.repo !== pick.repo) {
-    cmd.push(`--hf-repo-draft ${spec.draft.repo}:${spec.draft.file}`);
-  }
-  if (spec.type) {
-    cmd.push('--spec-type ' + spec.type);
-    if (spec.n_max) cmd.push('--spec-draft-n-max ' + spec.n_max);
-  }  if (m.facts.context_native) cmd.push('-c ' + m.facts.context_native);
-  // a head reads a whole prompt out of one batch, so the batch is the context
-  if (pick && (readoutOf(m, pick.repo) || {}).kind === 'head') {
-    cmd.push(...HEAD_SERVER_FLAGS);
-    if (m.facts.context_native) {
-      cmd.push('-b ' + m.facts.context_native, '-ub ' + m.facts.context_native);
-    }
-  }
-  Object.entries(SAMPLER_FLAG).forEach(([f, flag]) => {
-    if (p[f] !== undefined && p[f] !== null) cmd.push(`${flag} ${p[f]}`);
-  });
-  // the turns and thinking facts in this registry were derived by executing the
-  // template, which llama.cpp only does under --jinja
-  cmd.push('--jinja');
-  return withNotes(notes, cmd);
-}
+// the operate command is built in rust (`crates/core/src/command.rs`) via wasm
+// so the page and the host binary share one argv builder.
+const llamaServer = (m, pick, profileName) =>
+  CORE.command(m, {k: 'llama.cpp'}, pick, profileName, {lazy}).text;
 
 // pi's thinking enum, ascending. a template level outside it cannot be asked
 // for, so it is not advertised. LEVEL_ALIAS is the reverse direction from the
@@ -2661,220 +2699,20 @@ function verdictConfig(m, pick) {
                            `--port ${VERDICT_PORT}`])};
 }
 
-// a component by role, as `hf://repo:file` -- which is how every runtime here
-// takes a weight it did not download itself
-const partOf = (m, role) => (m.components || []).find(c => c.role === role);
-// `hfTag`, not `c.quant`: a component is as often pinned by FILENAME as by tag
-// -- every vae here is, since `ae.safetensors` is not a quant -- and reading
-// the tag alone put a literal `undefined` into the command for 11 of the 16
-// image models
-const hfRef = c => c ? `hf://${c.repo}:${hfTag(c)}` : null;
-
-// a companion this page has no flag for is NAMED rather than dropped: the
-// reader needs to know the file is required even where this page will not guess
-// what to call it -- see the closing branch of otherRuntime on not inventing a
-// runtime's flags.
-const componentNote = c => `# also needs (${c.role}): ${hfRef(c)}`;
-
 // the notes go ABOVE the command and never inside it. a `#` on a continued line
 // is not a comment on that line: the backslash-newline is removed before
-// comments are read, so it swallows the rest of the command AND the
-// continuation, and every argument after it runs as its own command.
-// cosyvoice3 carries five companions, so this is the difference between a
-// command a reader can paste and `--tts: command not found`.
+// comments are read, so it swallows the rest of the command AND the continuation.
 const withNotes = (notes, argv) => notes.concat([argv.join(' \\\n  ')]).join('\n');
 
 // which flag a component of each role travels under, out of the runtime's own
-// entry in registry/dashboard.yaml rather than spelled here. the same map is
-// hand-written in llama-tools, which is why it moved: one fact, two repos,
-// nothing keeping them equal.
-const roleFlags = k => ((D.config.runtimes || []).find(r => r.k === k) || {}).roles || {};
+// entry in registry/dashboard.yaml rather than spelled here.
+const roleFlags = k => {
+  const base = ((D.config.runtimes || []).find(r => r.k === k) || {}).roles || {};
+  return k === 'llama.cpp' || k === 'unslothai/llama.cpp' ? {...base, lazy} : base;
+};
 
-// split a model's components into the ones this runtime has a flag for and the
-// ones it does not. the second list is NAMED rather than dropped or guessed at,
-// which is what sd.cpp used to do with ideogram 4's `uncond` -- that branch
-// never looked at components at all, so the file went unmentioned entirely.
-function partition(m, k) {
-  const flags = roleFlags(k);
-  const args = [], notes = [];
-  (m.components || []).forEach(c => {
-    (flags[c.role] ? args : notes).push(
-      flags[c.role] ? `${flags[c.role]} ${hfRef(c)}` : componentNote(c));
-  });
-  return {args, notes};
-}
-
-// the command each runtime wants, built from the same registry facts the
-// llama.cpp one is. the roles are not decoration: `role: diffusion`, `vae` and
-// `llm` are the three files stable-diffusion.cpp asks for by those names, and
-// kokoro's `role: model-path` is TTS.cpp's own flag.
-function otherRuntime(m, rt, pick, profile) {
-  // the FILE, not the tag: none of these runtimes resolves `repo:Q8_0` the way
-  // llama.cpp's `--hf-repo` does, and the two are the same string except where
-  // the publisher names its files something else
-  const ref = pick ? `hf://${pick.repo}:${pick.file || pick.quant}` : '<weights>';
-  if (rt.k === 'crispasr') {
-    // the backend can be pinned on the quant rather than the model: two
-    // conversions of one checkpoint, and only one of them loads
-    // PER FIELD, never as a block with a fallback. the rung's block and the
-    // model's carry different things -- the backend follows the conversion and
-    // a licence gate may too -- so `pick.crispasr || m.crispasr` reads whichever
-    // block exists and then finds the other's field missing. dropping
-    // `--backend` is not a missing flag but a wrong load: crispasr sniffs the
-    // gguf instead, and 11 entries here have a written backend the detector
-    // disagrees with
-    const at = f => ((pick || {}).crispasr || {})[f] || (m.crispasr || {})[f];
-    const backend = at('backend');
-    const speaks = (m.modalities.output || []).includes('audio');
-    // `-m auto` where the pinned file is not one crispasr reads. kokoro is the
-    // case: this registry pins a TTS.cpp conversion and crispasr converts the
-    // checkpoint itself, so naming our file would be a command that fails
-    const reads = (m.crispasr || {}).repos || [];
-    const mine = pick && (!reads.length || reads.includes(pick.repo));
-    // the companions, which crispasr does NOT resolve for itself: twelve
-    // entries here load a second file beside the model and the command used to
-    // name none of them, which is a server that starts and emits nothing
-    const part = partition(m, rt.k);
-    const gate = at('accept_license');
-    return {label: `crispasr, ${speaks ? 'synthesis' : 'transcription'}`
-              + (mine ? '' : ' -- it downloads its own conversion'),
-            text: withNotes(
-              part.notes,
-              ['crispasr'].concat(
-                backend ? ['--backend ' + backend] : [],
-                ['-m ' + (mine ? ref : 'auto')],
-                part.args,
-                // crispasr will not fetch weights it considers non-commercial
-                // until the caller names the licence. read off its own table,
-                // not from the licence tier: one of the seven non-permissive
-                // crispasr models here is gated
-                gate ? ['--accept-license ' + gate] : [],
-                speaks ? ['--tts "hello world"', '--tts-output out.wav']
-                       : ['-f audio.wav']))};
-  }
-  if (rt.k === 'whisper.cpp') {
-    return {label: 'whisper.cpp, the files this repo pins are its own',
-            text: `whisper-cli \\\n  -m ${ref} \\\n  -f audio.wav`};
-  }
-  if (rt.k === 'stable-diffusion.cpp') {
-    // the flagged components come from the runtime's own map, so a placeholder
-    // is only needed where the registry pins none at all -- sd.cpp will not
-    // start without a vae and a text encoder, and saying `<vae>` is clearer
-    // than a command that silently omits one
-    const part = partition(m, rt.k);
-    const flags = roleFlags(rt.k);
-    const missing = Object.keys(flags)
-      .filter(r => !partOf(m, r))
-      .map(r => `${flags[r]} <${r}>`);
-    return {label: 'stable-diffusion.cpp, three files',
-            text: withNotes(part.notes,
-              ['sd', '--diffusion-model ' + ref].concat(
-                part.args, missing, imageArgs(m.sampling[profile] || {}),
-                ['-p "a photograph of a cat"']))};
-  }
-  if (rt.k === 'TTS.cpp') {
-    return {label: 'TTS.cpp',
-            text: ['tts-cli', '--model-path ' + ref,
-                   '--prompt "hello world"',
-                   '--save-path out.wav'].join(' \\\n  ')};
-  }
-  // audio.cpp and gufo are the two engines this page never takes a file from:
-  // each loads a weight it named for itself -- audio.cpp's own package of the
-  // checkpoint, gufo the exact file its guide was measured at -- so the command
-  // installs and points at THAT rather than at the rung on the row. the join is
-  // in the payload (`m.audiocpp`, `m.gufo`), read off each project's own catalog
-  // at build time, and it is absent whenever the catalog is ambiguous.
-  if (rt.k === 'audio.cpp') {
-    const ac = m.audiocpp || {}, pk = ac.package || {};
-    // `--task` is a separate argument from `--family` and its vocabulary is the
-    // cli's, not the spec's: a spec lists `clone` and `design` as capabilities
-    // and the flag accepts `clon` and `vdes`. only the tasks that appear in both
-    // are spelled, because a wrong --task is a loader that refuses to start
-    const task = (ac.tasks || []).find(t => AUDIOCPP_TASKS.includes(t));
-    const io = !task ? [] : task === 'asr' ? ['--audio audio.wav']
-                           : ['--text "hello world"', '--out out.wav'];
-    // which repo the bytes come from is the part a reader cannot guess from a
-    // model row: for most families audio.cpp republishes its own gguf, and for
-    // the rest it downloads the vendor checkpoint as a snapshot directory
-    const notes = [pk.repo ? `# ${pk.id} is downloaded from ${pk.repo}`
-                           : '# audio.cpp publishes no package of these weights',
-                   // the family may well publish a q8_0 gguf of the same thing,
-                   // but a spec does not say a package is THIS checkpoint rather
-                   // than a sibling, so only the one from the matched repo is
-                   // named and the rest is counted
-                   (ac.packages || 0) > 1
-                     ? `# ${ac.family} publishes ${ac.packages} package(s)` : '',
-                   pk.dir ? '# --model takes the snapshot directory, not one file'
-                          : ''].filter(Boolean);
-    return {label: `audio.cpp, ${ac.family || 'family not in the catalog'}`,
-            text: notes.concat(
-              [`audiocpp_model_manager install ${pk.id || '<package>'}`
-               + ' --models-dir models'],
-              [withNotes([], ['audiocpp_cli']
-                .concat(task ? [`--task ${task}`] : [])
-                .concat(ac.family ? [`--family ${ac.family}`]
-                                  : ['--family <family>'])
-                .concat([`--model ${pk.path || 'models/<package>'}`])
-                .concat(io))]).join('\n')};
-  }
-  if (rt.k === 'gufo') {
-    // the weight behind the picked rung, and the guide's first where the guide
-    // names the checkpoint and no rung is its own
-    const g = m.gufo || {};
-    const rung = (g.rungs || []).find(r => pick && r.repo === pick.repo
-                                           && r.quant === pick.quant) || {};
-    const w = (g.weights || []).find(x => x.repo === rung.repo && x.file === rung.file)
-      || (g.weights || [])[0] || {};
-    const flags = (g.serve || {}).flags || [];
-    // the sidecar flag is the guide's own -- `--dflash-model` for the dflash2
-    // build, `--mtp-model` for the mtp one -- and the sidecar file is the weight
-    // gufo's lock files the flag's part under, or, read off the old index, the
-    // one whose label names the mode. naming the wrong one is a server that
-    // starts with no drafter and quietly runs at a fraction of the figure the
-    // guide quotes, which is the failure this page keeps ruling out one flag at
-    // a time
-    const draftFlag = flags.find(f => f !== 'model' && f.endsWith('-model'));
-    const mode = (g.serve || {}).speculative;
-    const sidecar = x => x.part ? x.part === draftFlag.replace(/-model$/, '')
-      : (x.label || '').toLowerCase().includes(mode.toLowerCase());
-    const draft = mode && draftFlag ? (g.weights || []).find(x => x !== w && sidecar(x)) : null;
-    // the path `hf download` reports for the bytes it just fetched, rather than
-    // a directory this page picked and a --local-dir that has to agree with it.
-    // the weight is a file in some repos and a subdirectory in others -- the
-    // flash next rung is `UD-Q4_K_XL/` -- and both read the same way from here
-    const at = x => [HF_CACHE, `models--${(x.repo || '').replace('/', '--')}`,
-                     `snapshots/${x.revision || '<revision>'}`,
-                     x.file].filter(Boolean).join('/');
-    // one flat list: `withNotes` joins these with newlines, so a nested array
-    // here arrives as ONE line with commas where the line breaks were
-    const notes = w.repo
-      ? ['# gufo measured its figures on these bytes:',
-         ['hf download', w.repo, w.file || '',
-          `--revision ${w.revision || '<revision>'}`].filter(Boolean).join(' '),
-         // without --revision the same file lands under a directory named for
-         // whatever is current, and the path below is somebody else's snapshot
-         '# --revision is the directory: skip it and this path is not there',
-         '# that is hf download\'s default cache; HF_HOME moves it']
-      : ['# gufo names no weights for this model'];
-    return {label: (g.serve ? `gufo serve ${g.serve.kind}` : 'gufo')
-              + ', on its own guide',
-            text: withNotes(notes,
-              [`gufo serve --port 8080 ${(g.serve || {}).kind || '<kind>'}`,
-               `--model ${w.repo ? at(w) : '<weights>'}`]
-              .concat(mode ? [`--speculative ${mode}`] : [])
-              .concat(draft ? [`--${draftFlag} ${at(draft)}`] : []))};
-  }
-  if (rt.k === 'vllm') {
-    return {label: 'vllm serve, the base weights rather than a gguf',
-            text: ['vllm serve ' + m.repo].concat(
-              m.facts.context_native ? ['--max-model-len ' + m.facts.context_native] : [])
-              .join(' \\\n  ')};
-  }
-  // a runtime named because it is the only thing that loads the file, and this
-  // page has never run it: say where it lives rather than invent its flags
-  return {label: rt.k + ', which this page cannot spell a command for',
-          text: `# ${ref}\n# needs ${rt.k}; see the registry notes for where it lives`};
-}
+const otherRuntime = (m, rt, pick, profile) =>
+  CORE.command(m, rt, pick, profile, roleFlags(rt.k));
 
 // one runtime at a time. four commands stacked up made the reader scroll past
 // three they had not asked for to reach the one they had.
@@ -2882,14 +2720,10 @@ function snippets(m) {
   const rt = pickedRuntime(m), pick = pickedQuant(m), profile = pickedProfile(m);
   const out = [];
   if (!rt.k) return out;
+  out.push(CORE.command(m, rt, pick, profile, roleFlags(rt.k)));
   if (servesLlama(rt)) {
-    const read = pick && activeReadout(m, pick.repo);
-    out.push({label: SERVER_LABEL[(read || {}).kind] || `llama-server, ${profile || 'no'} samplers`,
-              text: llamaServer(m, pick, profile), open: true});
     const verdict = verdictConfig(m, pick);
     if (verdict) out.push(verdict);
-  } else {
-    out.push(otherRuntime(m, rt, pick, profile));
   }
   // a decision model answers no chat turn, so there is no chat client to configure
   if (m.kind === 'decision' || profile === DECISION_PROFILE) return out;
@@ -2945,27 +2779,22 @@ function drawChrome() {
     };
   });
 
-  // the sizes cards and unified-memory boxes actually come in
-  document.querySelector('#ram').innerHTML = '<option value="">any vram</option>'
-    + [8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 512].map(g =>
-      `<option value="${g}"${g === budget ? ' selected' : ''}>${g} gib vram</option>`).join('');
-  document.querySelector('#cap').innerHTML = CAPS.map(([k, , label]) =>
-    `<option value="${k}"${k === cap ? ' selected' : ''}>${label}</option>`).join('');
-  // 1 gib is the dedicated box: nothing resident but llama.cpp's compute
-  // buffers, a notch below the 2 that a machine with a host on it rounds up to
-  document.querySelector('#reserve').innerHTML = [0, 1, 2, 4, 8, 12, 16, 24].map(g =>
-    `<option value="${g}"${g === reserve ? ' selected' : ''}>`
-    + (g ? `${g} gib reserve` : 'no reserve') + '</option>').join('');
-  document.querySelector('#ctx').innerHTML = [0, 4096, 8192, 16384, 32768, 65536,
-    131072, 262144, 524288, 1048576].map(c =>
-    `<option value="${c}"${c === minCtx ? ' selected' : ''}>`
-    + (c ? `min ${ctxLabel(c)} context` : 'any context') + '</option>').join('');
-  document.querySelector('#floor').innerHTML = FLOORS.map(([k, , label]) =>
-    `<option value="${k}"${k === floor ? ' selected' : ''}>${label}</option>`).join('');
-  document.querySelector('#bw').innerHTML = BANDWIDTHS.map(([v, label]) =>
-    `<option value="${v}"${v === bandwidth ? ' selected' : ''}>${label}</option>`).join('');
-  document.querySelector('#flops').innerHTML = FLOPSES.map(([v, label]) =>
-    `<option value="${v}"${v === flops ? ' selected' : ''}>${label}</option>`).join('');
+  // numeric combo datalists + values (hardware + runtime)
+  document.querySelector('#ram-list').innerHTML = RAM_PRESETS.map(g =>
+    `<option value="${g}" label="${g ? g + ' gib' : 'any'}"></option>`).join('');
+  document.querySelector('#reserve-list').innerHTML = RESERVE_PRESETS.map(g =>
+    `<option value="${g}" label="${g ? g + ' gib' : 'none'}"></option>`).join('');
+  document.querySelector('#bw-list').innerHTML = BANDWIDTHS.map(([v, label]) =>
+    `<option value="${v}" label="${esc(label)}"></option>`).join('');
+  document.querySelector('#flops-list').innerHTML = FLOPSES.map(([v, label]) =>
+    `<option value="${v}" label="${esc(label)}"></option>`).join('');
+  document.querySelector('#ctx-list').innerHTML = CTX_PRESETS.map(c =>
+    `<option value="${c ? ctxLabel(c) : 'any'}" label="${c ? c.toLocaleString() + ' tokens' : 'any'}"></option>`).join('');
+  document.querySelector('#floor-list').innerHTML = FLOORS.map(([k, bpw, label]) =>
+    `<option value="${k === 'none' ? 'any' : bpw}" label="${esc(label)}"></option>`).join('');
+  document.querySelector('#cap-list').innerHTML = CAPS.map(([k, bpw, label]) =>
+    `<option value="${k === 'none' ? 'any' : bpw}" label="${esc(label)}"></option>`).join('');
+  syncNumericInputs();
   drawPreset();
   drawFilterMenus();
 
@@ -3010,11 +2839,14 @@ function shareState() {
                 mods: [...filters.mods].sort(),
                 flags: [...filters.flags].sort(),
                 engines: [...filters.engines].sort(),
-                licenses: [...filters.licenses].sort()},
+                licenses: [...filters.licenses].sort(),
+                minParams: filters.minParams ?? null,
+                maxParams: filters.maxParams ?? null},
                {q: '', pubs: [], mods: [...DEFAULT_MODALITIES].sort(),
                 flags: [...DEFAULT_FLAGS].sort(),
                 engines: [...DEFAULT_ENGINES].sort(),
-                licenses: [...DEFAULT_LICENSES].sort()}),
+                licenses: [...DEFAULT_LICENSES].sort(),
+                minParams: null, maxParams: null}),
   };
   if (sort.k !== 'score' || sort.dir !== -1) st.sort = sort;
   if (JSON.stringify([...hidden].sort()) !== JSON.stringify([...DEFAULT_HIDDEN].sort()))
@@ -3090,6 +2922,8 @@ function applyState(st) {
     if (st.f.flags) filters.flags = new Set(knownFlags(st.f.flags));
     if (st.f.engines) filters.engines = new Set(st.f.engines);
     if (st.f.licenses) filters.licenses = new Set(knownLicenses(st.f.licenses));
+    if (st.f.minParams !== undefined) filters.minParams = st.f.minParams;
+    if (st.f.maxParams !== undefined) filters.maxParams = st.f.maxParams;
     saveFilters();
     // a shared link can land on a different shape than the one booted, and the
     // score is computed under a shape
@@ -3171,7 +3005,7 @@ function rememberWeights() {
 
 // every default on this page, out of the payload. the config travels from
 // `registry/dashboard.yaml` through `scripts/build-viewer` into
-// `docs/data.json`, so the page, `scripts/aimbot` and MODELS.md read one copy
+// `docs/data.json`, so the page, `aimbot` and MODELS.md read one copy
 // of it and a judgement about what the ranking means lives beside the models
 // it ranks. must run before anything renders, and before boot() restores what
 // a reader stored over the top.
@@ -3206,7 +3040,9 @@ function boot(payload) {
              // no `licenses` key, and lands on this page's default rather than
              // on no licence filter at all
              licenses: new Set(knownLicenses(
-               f && f.licenses ? f.licenses : DEFAULT_LICENSES))};
+               f && f.licenses ? f.licenses : DEFAULT_LICENSES)),
+             minParams: f && f.minParams != null ? f.minParams : null,
+             maxParams: f && f.maxParams != null ? f.maxParams : null};
   Object.entries(DEFAULT_HARDWARE).forEach(([k, v]) => HW_SET[k](store.get(k, v)));
 
   // a shared link beats what this browser happened to have stored: somebody
@@ -3273,17 +3109,118 @@ function setHardware(patch) {
   });
   pctCache = null;
   clearScores();
+  syncNumericInputs();
   drawColumns();
   drawTable();
   if (openRepo) drawModal(true);
 }
 
-[['#ram', 'budget', true], ['#reserve', 'reserve', true], ['#cap', 'cap', false],
- ['#ctx', 'minCtx', true], ['#floor', 'floor', false],
- ['#bw', 'bandwidth', true], ['#flops', 'flops', true],
-].forEach(([sel, key, numeric]) => {
-  document.querySelector(sel).onchange = e =>
-    setHardware({[key]: numeric ? +e.target.value : e.target.value});
+const RAM_PRESETS = [0, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 512];
+const RESERVE_PRESETS = [0, 1, 2, 4, 8, 12, 16, 24];
+const CTX_PRESETS = [0, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576];
+
+function parseNum(raw, zeroWord) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return null;
+  if (zeroWord && (s === zeroWord || s === 'none' || s === 'off' || s === 'any')) return 0;
+  const m = s.match(/^(\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const v = parseFloat(m[1]);
+  return Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+function parseCtx(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'any' || s === 'none' || s === 'off' || s === '0') return 0;
+  const m = s.match(/^(\d+(?:\.\d+)?)\s*([km])?/);
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  if (!Number.isFinite(n) || n < 0) return null;
+  if (m[2] === 'm') return Math.round(n * 1048576);
+  if (m[2] === 'k') return Math.round(n * 1024);
+  return Math.round(n);
+}
+
+function fmtBpwInput(val, table) {
+  if (!val || val === 'none') return 'any';
+  const hit = table.find(c => c[0] === val);
+  return hit ? (Number.isFinite(hit[1]) ? String(hit[1]) : 'any') : String(val);
+}
+
+function parseBpwInput(raw, table) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'any' || s === 'none' || s === 'off') return 'none';
+  const byKey = table.find(c => c[0] === s);
+  if (byKey) return byKey[0];
+  const m = s.match(/^(\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  if (!Number.isFinite(n) || n < 0) return null;
+  const byBpw = table.find(c => c[1] === n);
+  return byBpw ? byBpw[0] : String(n);
+}
+
+function sizeNumInput(el) {
+  if (!el || !el.style) return;
+  const text = el.value || el.placeholder || '';
+  el.style.width = Math.max(1, text.length) + 'ch';
+}
+
+const NUM_BOXES = [
+  {sel: '#ram', key: 'budget', fmt: () => budget ? String(budget) : 'any',
+   parse: s => parseNum(s, 'any')},
+  {sel: '#reserve', key: 'reserve', fmt: () => String(reserve),
+   parse: s => parseNum(s, 'none')},
+  {sel: '#bw', key: 'bandwidth', fmt: () => bandwidth ? String(bandwidth) : 'off',
+   parse: s => parseNum(s, 'off')},
+  {sel: '#flops', key: 'flops', fmt: () => flops ? String(flops) : 'off',
+   parse: s => parseNum(s, 'off')},
+  {sel: '#ctx', key: 'minCtx', fmt: () => minCtx ? ctxLabel(minCtx) : 'any',
+   parse: parseCtx},
+  {sel: '#floor', key: 'floor', fmt: () => fmtBpwInput(floor, FLOORS),
+   parse: s => parseBpwInput(s, FLOORS)},
+  {sel: '#cap', key: 'cap', fmt: () => fmtBpwInput(cap, CAPS),
+   parse: s => parseBpwInput(s, CAPS)},
+];
+
+function syncNumericInputs() {
+  const active = typeof document !== 'undefined' && document.activeElement;
+  NUM_BOXES.forEach(b => {
+    const el = document.querySelector(b.sel);
+    if (!el) return;
+    const text = b.fmt();
+    el.placeholder = text;
+    if (el !== active) el.value = text;
+    sizeNumInput(el);
+  });
+}
+
+NUM_BOXES.forEach(b => {
+  const el = document.querySelector(b.sel);
+  // clearing on focus lets the native datalist show every preset while the
+  // placeholder keeps the current value visible
+  el.onfocus = () => { el.placeholder = b.fmt(); el.value = ''; sizeNumInput(el); };
+  el.oninput = e => {
+    sizeNumInput(el);
+    const v = b.parse(e.target.value);
+    if (v !== null) setHardware({[b.key]: v});
+  };
+  el.onchange = e => {
+    const v = b.parse(e.target.value);
+    if (v !== null) setHardware({[b.key]: v});
+    const text = b.fmt();
+    el.value = text;
+    el.placeholder = text;
+    sizeNumInput(el);
+  };
+  el.onblur = () => {
+    const text = b.fmt();
+    el.value = text;
+    el.placeholder = text;
+    sizeNumInput(el);
+  };
 });
 
 function saveFilters() {
@@ -3291,7 +3228,9 @@ function saveFilters() {
                         mods: [...filters.mods],
                         flags: [...filters.flags],
                         engines: [...filters.engines],
-                        licenses: [...filters.licenses]});
+                        licenses: [...filters.licenses],
+                        minParams: filters.minParams,
+                        maxParams: filters.maxParams});
 }
 
 document.querySelector('#q').oninput = e => {
@@ -3351,20 +3290,38 @@ const RESET_ICON = '<svg class="icon" viewBox="0 0 16 16" width="14" height="14"
   + '<path d="M2 2.4v3.6h3.6"/>'
   + '<circle cx="8.2" cy="8.2" r="1.05" fill="currentColor" stroke="none"/></svg>';
 
+const HARDWARE_KEYS = ['budget', 'reserve', 'bandwidth', 'flops'];
+const LIMIT_KEYS = ['minCtx', 'floor', 'cap'];
+const nonFitsFlags = ks => new Set([...ks].filter(k => k !== 'fits'));
+
 const SECTIONS = {
   hardware: {
     label: 'hardware',
-    about: 'vram, reserve, context, the ceiling and floor of the quant ladder,'
-      + ' bandwidth and compute',
-    at: () => Object.entries(DEFAULT_HARDWARE)
-      .every(([k, v]) => HW_GET[k]() === v),
-    back: () => setHardware({...DEFAULT_HARDWARE}),
-    keys: () => Object.keys(DEFAULT_HARDWARE),
+    about: 'vram, reserve, bandwidth and compute',
+    at: () => HARDWARE_KEYS.every(k => HW_GET[k]() === DEFAULT_HARDWARE[k]),
+    back: () => setHardware(Object.fromEntries(
+      HARDWARE_KEYS.map(k => [k, DEFAULT_HARDWARE[k]]))),
+    keys: () => HARDWARE_KEYS,
+  },
+  limit: {
+    label: 'limit',
+    about: 'context, quant bpw range, `fits vram` and `best quant`',
+    at: () => LIMIT_KEYS.every(k => HW_GET[k]() === DEFAULT_HARDWARE[k])
+      && filters.flags.has('fits') === DEFAULT_FLAGS.includes('fits')
+      && !allQuants,
+    back: () => {
+      setHardware(Object.fromEntries(
+        LIMIT_KEYS.map(k => [k, DEFAULT_HARDWARE[k]])));
+      if (DEFAULT_FLAGS.includes('fits')) filters.flags.add('fits');
+      else filters.flags.delete('fits');
+      saveFilters();
+      setLadder(false);
+    },
+    keys: () => LIMIT_KEYS.concat(['allQuants']),
   },
   ranking: {
     label: 'ranking',
-    about: 'every factor weight, `quant adjusted`, and which of the weighting'
-      + ' sidebar\'s groups are shut',
+    about: 'factor weights, `quant adjusted`, and sidebar groups',
     at: () => sameWeights(W, D.weights) && effective
       && sameSet(folded, allGroups()),
     back: () => {
@@ -3376,27 +3333,27 @@ const SECTIONS = {
   },
   filter: {
     label: 'filter',
-    about: 'the search, the shape, the runtimes, the licences, the publishers,'
-      + ' the kind chips and `best quant`',
-    at: () => !filters.q && !filters.pubs.size && !filters.minParams
-      && !filters.maxParams
+    about: 'search, modality, runtimes, licenses and publishers',
+    at: () => !filters.q && !filters.pubs.size
       && sameSet(filters.mods, DEFAULT_MODALITIES)
-      && sameSet(filters.flags, DEFAULT_FLAGS)
+      && sameSet(nonFitsFlags(filters.flags), nonFitsFlags(DEFAULT_FLAGS))
       && sameSet(filters.engines, DEFAULT_ENGINES)
-      && sameSet(filters.licenses, DEFAULT_LICENSES) && !allQuants,
+      && sameSet(filters.licenses, DEFAULT_LICENSES),
     back: () => {
+      const keepFits = filters.flags.has('fits');
+      const nextFlags = new Set(nonFitsFlags(DEFAULT_FLAGS));
+      if (keepFits) nextFlags.add('fits');
       filters = {...filters, q: '', kind: new Set(), pubs: new Set(),
-                 mods: new Set(DEFAULT_MODALITIES), flags: new Set(DEFAULT_FLAGS),
+                 mods: new Set(DEFAULT_MODALITIES), flags: nextFlags,
                  engines: new Set(DEFAULT_ENGINES),
                  licenses: new Set(DEFAULT_LICENSES),
                  minParams: null, maxParams: null};
-      setLadder(false);
     },
-    keys: () => ['filters', 'allQuants'],
+    keys: () => ['filters'],
   },
   table: {
     label: 'table',
-    about: 'which columns are on, their order, and what the rows are sorted by',
+    about: 'visible columns, column order, and sort',
     at: () => sameSet(hidden, defaultHidden())
       && order.join(',') === defaultOrder().join(',')
       && sort.k === DEFAULT_SORT.k && sort.dir === DEFAULT_SORT.dir,
@@ -3458,9 +3415,11 @@ addEventListener('keydown', e => {
 });
 addEventListener('hashchange', applyHash);
 
-fetch(DATA_URL, {cache: 'no-cache'})
-  .then(r => r.json())
-  .then(boot)
+Promise.all([
+  fetch(DATA_URL, {cache: 'no-cache'}).then(r => r.json()),
+  loadCore(WASM_URL),
+])
+  .then(([data, core]) => { CORE = core; boot(data); })
   .catch(e => {
     document.querySelector('#rows').innerHTML =
       `<tr><td class="empty bad">could not load ${DATA_URL}: ${esc(e.message)}</td></tr>`;

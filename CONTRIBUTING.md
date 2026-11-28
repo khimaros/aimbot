@@ -458,11 +458,11 @@ quant, kv gib, bpw -- because they are functions of what the reader set. those
 live in `scripts/roster.js`: the fit, the kv cache, the retention curves, the
 composite and the column definitions, with no dom and no localStorage.
 
-three things read that module and none of them reimplements it.
-`scripts/build-viewer` inlines it into `docs/index.html`, so the site is still
-one file a reader can open off disk. `scripts/aimbot` requires it under node to
-answer from a terminal. `research/dashboard-table` boots the built page to
-generate MODELS.md's ranking, which is the same arithmetic one layer out.
+three things share that arithmetic: `crates/core` compiles into the `aimbot`
+cli (terminal queries and host operations) and into `docs/aimbot.wasm` (loaded
+by `docs/index.html`), while `scripts/build-viewer` inlines `scripts/roster.js`
+into `docs/index.html` and `research/dashboard-table` boots the built page to
+generate MODELS.md's ranking.
 
 so: change a FACT in `registry/models.yaml`, a DEFAULT in
 `registry/dashboard.yaml`, a JUDGEMENT ABOUT A LICENCE in
@@ -498,5 +498,5 @@ cost 16 text models -- most of the frontier open-weights tier, and four of them
 on `unknown`, which is an absence of a claim about the terms rather than a claim
 against them. a filter is for a reader to narrow with, not an answer to give
 them before they ask. every build still prints the models in the `unknown`
-state, and `scripts/aimbot` names each active filter and how many models it
+state, and `aimbot` names each active filter and how many models it
 hides, which is how a narrowed view explains itself.

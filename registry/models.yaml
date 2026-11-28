@@ -5476,7 +5476,7 @@ models:
     kind: text
     name:
       short: gemma 4 26b a4b
-      match: gemma\s*-?4[\s-]*26b|gemma4[\s-]*26b|26b-?a4b
+      match: gemma\s*-?4[\s-]*26b|gemma4[\s-]*26b|(?<!diffusiongemma[\s-])26b-?a4b
     repos:
     - unsloth/gemma-4-26B-A4B-it-GGUF
     runtime:
@@ -9164,6 +9164,13 @@ models:
         {card@unsloth/Inkling-2-Mini-GGUF}. it taps the looped layers, and inkling 2's drafter is
         ggml-org PR 32218, open. unsloth's prebuilt carries that PR in its own, which also reads
         the older layout the published drafter is in
+      alternatives:
+      - type: draft-dflash
+        repo: maternion/Inkling-2-Mini-DFlash2-GGUF
+        quant: Q4_K_M
+        n_max: 7
+        note: third-party DFlash2 block-diffusion drafter converted from incoai/Inkling-2-Mini-DFlash2
+          {card}; llama.cpp merged looped DFlash2 support in PR 33073 (2026-11-26)
     sampling:
       thinking:
         source: generation-config
@@ -10092,6 +10099,222 @@ models:
       gate_default: true
       accepts: [low, medium, xhigh]
       default: xhigh
+  prism-ml/Ternary-Bonsai-2.5-27B-gguf:
+    kind: text
+    native_low_bpw: true
+    gguf_only: true
+    name:
+      short: bonsai 2.5 27b
+      match: (?:ternary[\s-]*)?bonsai[\s-]*2\.5(?:[\s-]*27b)?\b
+    notes: >-
+      prism's 2.5 ternary refresh derived from qwen3.8-27b, published as gguf-only alongside
+      dedicated MTP variants and vision projectors {card}. uses the same Hadamard-rotated
+      PTQ1_0 and PQ2_0 packings as bonsai 2 27b, so stock llama.cpp rejects those types and
+      requires prism's fork.
+    repos:
+    - repo: prism-ml/Ternary-Bonsai-2.5-27B-gguf
+      files:
+        Ternary-Bonsai-2.5-27B-PTQ1_0.gguf:
+          quant: PTQ1_0
+          runtime:
+            mainline: false
+            fork: https://github.com/PrismML-Eng/llama.cpp
+            note: ternary packing with Hadamard activation transform; stock llama.cpp rejects PTQ1_0
+        Ternary-Bonsai-2.5-27B-PQ2_0.gguf:
+          quant: PQ2_0
+          runtime:
+            mainline: false
+            fork: https://github.com/PrismML-Eng/llama.cpp
+            note: 2-bit-slot ternary packing for faster unpacking; stock llama.cpp rejects PQ2_0
+        Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf:
+          quant: PTQ1_0-MTP
+          runtime:
+            mainline: false
+            fork: https://github.com/PrismML-Eng/llama.cpp
+            note: PTQ1_0 build with the MTP draft head retained; needs prism's fork
+        Ternary-Bonsai-2.5-27B-PQ2_0-mtp.gguf:
+          quant: PQ2_0-MTP
+          runtime:
+            mainline: false
+            fork: https://github.com/PrismML-Eng/llama.cpp
+            note: PQ2_0 build with the MTP draft head retained; needs prism's fork
+        Q2_0:
+          runtime:
+            mainline: false
+            fork: https://github.com/PrismML-Eng/llama.cpp
+            note: requires prism's fork for the Hadamard activation transform
+        Ternary-Bonsai-2.5-27B-Q2_0-mtp.gguf:
+          quant: Q2_0-MTP
+          runtime:
+            mainline: false
+            fork: https://github.com/PrismML-Eng/llama.cpp
+            note: Q2_0 build with MTP head; requires prism's fork
+    runtime:
+      arch: qwen35
+      mainline: true
+      since: b7990
+      merged: '2026-02-10'
+    ids:
+      aa: ''
+      gbench: ''
+      lmarena: ''
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+    sampling:
+      thinking:
+        source: vendor-card
+        temp: 1.0
+        top_p: 0.95
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 0.0
+        repeat_penalty: 1.0
+        tuned: [instruct, chat, reason, code, tools]
+    modalities:
+      input: [text, image]
+      output: [text]
+    turns:
+      source: prism-ml/Ternary-Bonsai-2.5-27B-gguf
+      developer: rejected
+      leading_system_max: 1
+      mid_system: rejected
+      mid_developer: rejected
+    thinking:
+      knob: reasoning_effort
+      gate: enable_thinking
+      gate_default: true
+      accepts: [low, medium, xhigh]
+      default: xhigh
+  google/diffusiongemma-26B-A4B-it:
+    kind: text
+    name:
+      short: diffusiongemma 26b a4b
+      match: diffusion[\s-]*gemma(?:[\s-]*26b)?
+    notes: >-
+      google's diffusion language model on the gemma 4 26b a4b MoE backbone with vision input {card}.
+      runs via unsloth's llama.cpp prebuilt (`diffusion-gemma` feature pin) rather than stock mainline.
+    repos:
+    - unsloth/diffusiongemma-26B-A4B-it-GGUF
+    ids:
+      aa: diffusiongemma-26b-a4b
+      gbench: ''
+      lmarena: ''
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+    runtime:
+      arch: diffusion-gemma
+      mainline: false
+      fork: https://github.com/unslothai/llama.cpp
+      note: supported via unslothai/llama.cpp prebuilt (`diffusion-gemma` pin)
+    sampling:
+      instruct:
+        source: tuned-here
+        temp: 1.0
+        top_p: 0.95
+        top_k: 64
+        note: gemma 4 baseline sampling defaults; diffusiongemma's own generation_config
+          specifies denoising steps and entropy bounds rather than autoregressive top_p/top_k
+        tuned: [instruct, chat]
+    modalities:
+      input: [text, image]
+      output: [text]
+    turns:
+      source: unsloth/diffusiongemma-26B-A4B-it-GGUF
+      developer: as-system
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: ok
+    thinking:
+      knob: enable_thinking
+      kind: boolean
+      default: false
+  KRAFTON/Raon-1-mini-preview:
+    kind: text
+    name:
+      short: raon 1 mini
+      match: raon[\s-]*1[\s-]*mini
+    notes: >-
+      krafton's compact reasoning model with 256k context and an official gguf ladder plus
+      a DFlash drafter {card}. upstream llama.cpp merged `raon1` in PR 32176 (2026-11-25).
+    repos:
+    - KRAFTON/Raon-1-mini-gguf
+    ids:
+      aa: ''
+      gbench: ''
+      lmarena: ''
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+    runtime:
+      arch: raon1
+      mainline: false
+      tracking: https://github.com/ggml-org/llama.cpp/pull/32176
+      note: merged upstream in llama.cpp PR 32176 (2026-11-25)
+    sampling:
+      thinking:
+        source: quant-card
+        temp: 1.0
+        top_p: 0.95
+        top_k: 20
+        presence_penalty: 1.5
+        tuned: [instruct, chat, reason, code, tools]
+    modalities:
+      input: [text]
+      output: [text]
+    turns:
+      source: KRAFTON/Raon-1-mini-gguf
+      developer: rejected
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: rejected
+    thinking:
+      knob: enable_thinking
+      kind: boolean
+      default: true
+  XingChen-AGI/Xing4.0-29B-A4B:
+    kind: text
+    name:
+      short: xing4.0 29b a4b
+      match: xing[\s-]*4\.0(?:[\s-]*29b)?
+    notes: >-
+      29b-a4b sparse MoE with 256k context {card}. upstream llama.cpp merged `xing4_0`
+      in PR 31589 (2026-11-05).
+    repos:
+    - bartowski/XingChen-AGI_Xing4.0-29B-A4B-GGUF
+    ids:
+      aa: ''
+      gbench: ''
+      lmarena: ''
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+    runtime:
+      arch: xing4_0
+      mainline: false
+      tracking: https://github.com/ggml-org/llama.cpp/pull/31589
+      note: merged upstream in llama.cpp PR 31589 (2026-11-05)
+    sampling:
+      thinking:
+        source: vendor-card
+        temp: 1.0
+        top_p: 0.95
+        repeat_penalty: 1.05
+        tuned: [instruct, chat, reason, code]
+    modalities:
+      input: [text]
+      output: [text]
+    turns:
+      source: bartowski/XingChen-AGI_Xing4.0-29B-A4B-GGUF
+      developer: dropped
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: dropped
+    thinking:
+      knob: enable_thinking
+      kind: boolean
+      default: true
   tencent/Hy-Memory-30B-A3B:
     kind: text
     name:
@@ -10255,9 +10478,9 @@ models:
     runtime:
       arch: hy_v4_flash
       mainline: false
-      tracking: https://github.com/ggml-org/llama.cpp/pull/32517
-      note: every publisher built against the open PR, and stock llama.cpp does not load these files
-        {card@AtomicChat/Hy4-flash-GGUF}
+      tracking: https://github.com/ggml-org/llama.cpp/pull/32960
+      note: upstream llama.cpp merged `hy_v4_flash` in PR 32960 (2026-11-25); AngelSlim's
+        SPARK NVFP4 files still need tencent's custom patch {card@AtomicChat/Hy4-flash-GGUF}
     sampling:
       thinking:
         source: vendor-card
