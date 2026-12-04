@@ -193,12 +193,31 @@ const usable = () => budget === null ? null : Math.max(0, budget - reserve);
 
 // memory placement of one rung across vram, system ram, and nvme, grounded in
 // the user's offload choices and what the selected runtimes actually support.
-function placement(m, q, vramRoomOverride) {
+// optional `opts` overrides engine, offload set, lazy, fitMode, sram, or ctx
+// (used by the operate tab when inspecting or adjusting one runtime's command).
+function placement(m, q, vramRoomOverride, opts) {
   const out = {fits: false, tier: 'none', vramGib: 0, ramGib: 0, nvmeGib: 0,
                expsRamFrac: 0, layersRamFrac: 0, nCpuMoe: 0, cpuMoe: false,
                ngl: null, cpuOffloadGb: 0, offloadToCpu: false};
   if (!q || !q.gib) return out;
-  const nvmeGib = lazyGib(q, m);
+  const o = opts || {};
+  const eng = o.engine || null;
+  const offSet = o.offload || offload;
+  const lazyOn = o.lazy !== undefined ? o.lazy : lazy;
+  const fm = o.fitMode !== undefined ? o.fitMode : fitMode;
+  const sr = o.sram !== undefined ? o.sram : sram;
+  const supports = kind => eng
+    ? runtimeOffloads(eng).includes(kind)
+    : runtimeSupportsOffload(m, q, kind);
+  const allow = kind => {
+    if (!offSet.has(kind)) return false;
+    if (kind === 'lookup' && !lazyOn) return false;
+    if (!supports(kind)) return false;
+    if (kind === 'experts') return !!(m && (m.facts.experts || 0) > 1);
+    if (kind === 'components') return !!(m && (m.kind === 'image' || m.kind === 'video'));
+    return true;
+  };
+  const nvmeGib = q.lookupGib && allow('lookup') ? q.lookupGib : 0;
   const wGib = Math.max(0, q.gib - nvmeGib);
   out.nvmeGib = nvmeGib;
   if (!budget) {
@@ -207,20 +226,21 @@ function placement(m, q, vramRoomOverride) {
     out.tier = nvmeGib > 0 ? 'vram+nvme' : 'vram';
     return out;
   }
+  const useCtx = o.ctx !== undefined ? o.ctx : wantCtx(m);
   const vramRoom = vramRoomOverride !== undefined
-    ? vramRoomOverride : usable() - kvGib(m, wantCtx(m)) - draftGib(m, q);
+    ? vramRoomOverride : usable() - kvGib(m, useCtx) - draftGib(m, q);
   if (wGib <= vramRoom) {
     out.fits = true;
     out.vramGib = wGib;
     out.tier = nvmeGib > 0 ? 'vram+nvme' : 'vram';
     return out;
   }
-  const sramRoom = sram > 0 ? sram : 0;
-  const allowHybrid = fitMode !== 'vram';
+  const sramRoom = sr > 0 ? sr : 0;
+  const allowHybrid = fm !== 'vram';
   if (sramRoom > 0 && allowHybrid && vramRoom > 0) {
     const spill = wGib - vramRoom;
     // 1. sparse MoE routed experts -> system ram (--n-cpu-moe / --cpu-moe)
-    if (canOffload(m, q, 'experts')) {
+    if (allow('experts')) {
       const rf = routedFrac(m);
       const expsGib = wGib * rf;
       const coreGib = wGib - expsGib;
@@ -238,7 +258,7 @@ function placement(m, q, vramRoomOverride) {
       }
     }
     // 2. diffusion text encoder / vae -> system ram (--offload-to-cpu)
-    if (canOffload(m, q, 'components') && spill <= sramRoom) {
+    if (allow('components') && spill <= sramRoom) {
       out.fits = true;
       out.tier = 'hybrid';
       out.vramGib = vramRoom;
@@ -247,7 +267,7 @@ function placement(m, q, vramRoomOverride) {
       return out;
     }
     // 3. general layer split -> system ram (-ngl / --cpu-offload-gb)
-    if ((fitMode === 'any-ram' || fitMode === 'all') && canOffload(m, q, 'layers')
+    if ((fm === 'any-ram' || fm === 'all') && allow('layers')
         && spill <= sramRoom && vramRoom >= 1.0) {
       const frac = spill / wGib;
       const layers = m.facts.layers || 0;
@@ -549,20 +569,54 @@ const rungDrafts = c => c.speculative !== false;
 // over whatever set the caller hands it, which is the whole pool for the fit and
 // one repo's rungs once a reader has narrowed the choice by hand on the operate
 // tab. same test either way, so the two cannot disagree about what fits.
+// fastest first, for `best perf`: highest effective turn throughput, then decode
+// speed, then vram-resident before ram-spilled, then smaller resident size, then
+// quality tiebreak so identical-speed rungs keep the better quant/publisher.
+const PERF_TIE_EPS = 1e-9;
+const byPerf = (list, m) => {
+  const qual = byQuality(list, m);
+  const qIdx = new Map(qual.map((c, i) => [c, i]));
+  const sc = new Map(list.map(c => {
+    const pe = perfEstimate(m, c);
+    const tg = tgAt(m, c, 0);
+    const p = placement(m, c);
+    return [c, {
+      perf: pe ? pe.tps : -1,
+      tg: tg ?? -1,
+      ram: p.ramGib > 0 ? 1 : 0,
+      res: residentGib(c, m) ?? Infinity,
+      qi: qIdx.get(c) ?? 0,
+    }];
+  }));
+  const cmpDesc = (a, b) => Math.abs(b - a) > PERF_TIE_EPS ? b - a : 0;
+  const cmpAsc = (a, b) => Math.abs(a - b) > PERF_TIE_EPS ? a - b : 0;
+  return [...list].sort((a, b) => {
+    const sa = sc.get(a), sb = sc.get(b);
+    return cmpDesc(sa.perf, sb.perf)
+      || cmpDesc(sa.tg, sb.tg)
+      || (sa.ram - sb.ram)
+      || cmpAsc(sa.res, sb.res)
+      || (sa.qi - sb.qi);
+  });
+};
+
+const pickBest = (list, m) => (bestPerf ? byPerf(list, m) : byQuality(list, m))[0] || null;
+
 function bestOf(m, all) {
   if (!all.length) return null;
   if (!all.some(c => c.gib)) return byQuality(all, m)[0];
-  if (!budget) return byQuality(affordable(m, all, Infinity), m)[0] || byQuality(all, m)[0];
+  if (!budget) return pickBest(affordable(m, all, Infinity), m) || byQuality(all, m)[0];
   const room = usable() - kvGib(m, wantCtx(m)) - draftGib(m);
   const fits = affordable(m, all, room);
-  return fits.length ? byQuality(fits, m)[0] : null;
+  return fits.length ? pickBest(fits, m) : null;
 }
 
 let bestRungState = null;
 let bestRungCache = new WeakMap();
 function rungStateKey() {
   return budget + '|' + reserve + '|' + sram + '|' + fitMode + '|' + minCtx + '|' + cap + '|'
-    + floor + '|' + lazy + '|' + [...offload].sort().join(',') + '|'
+    + floor + '|' + lazy + '|' + bestPerf + '|' + bandwidth + '|' + sramBw + '|' + nvmeBw
+    + '|' + flops + '|' + [...offload].sort().join(',') + '|'
     + [...filters.engines].sort().join(',');
 }
 function bestRung(m) {
@@ -794,6 +848,7 @@ let sramBw = 90;
 let nvmeBw = 7;
 let flops = 0;
 let allQuants = false;             // one row per model, or one per rung offered
+let bestPerf = false;              // pick fastest fitting rung instead of highest quality
 
 // standard interactive turn shape for the aggregate `perf` metric: 4k prompt +
 // 512 generated tokens at 16k working context (capped to each model's window).
@@ -826,11 +881,11 @@ function activeRamShare(m, q, p) {
 
 // decode tokens/sec at a given context length across vram, system ram, and nvme
 // tiers. reduces identically to `y * eff / (weights + kv)` when vram-resident.
-function tgAt(m, q, ctx) {
+function tgAt(m, q, ctx, opts) {
   const a = activeB(m);
   const bpw = q && (rungBpw(q) || q.realBpw);
   if (!bandwidth || !q || !bpw || a === undefined) return null;
-  const p = placement(m, q);
+  const p = placement(m, q, undefined, opts);
   const vramEff = bandwidth * 1e9 * BW_EFFICIENCY;
   const totalBytes = a * 1e9 * bpw / 8;
   const ramShare = activeRamShare(m, q, p);
@@ -865,7 +920,7 @@ function tgTps(m) {
 
 // prefill tokens/sec at a given prompt length (0 = linear-only bound; >0 adds
 // quadratic attention flops over full/windowed layers and cpu ram weight stream).
-function ppAt(m, q, promptCtx) {
+function ppAt(m, q, promptCtx, opts) {
   const a = activeB(m);
   if (!flops || a === undefined) return null;
   const computeEff = flops * 1e12 * FLOPS_EFFICIENCY;
@@ -877,7 +932,7 @@ function ppAt(m, q, promptCtx) {
     attnFlops = 2 * m.facts.hidden * (fullAttn + winAttn);
   }
   let t = (2 * a * 1e9 + attnFlops) / computeEff;
-  const p = q ? placement(m, q) : null;
+  const p = q ? placement(m, q, undefined, opts) : null;
   const ramShare = q ? activeRamShare(m, q, p) : 0;
   if (ramShare > 0) {
     const bpw = rungBpw(q) || q.realBpw || 4;
@@ -896,15 +951,15 @@ function ppTps(m) {
 // for a standard interactive turn (4k prompt prefill + 512 reply at 16k working
 // context, capped to the model's window), accounting for attention geometry,
 // kv cache bandwidth, speculative draft yield, and vram/ram/nvme offloading.
-function perfEstimate(m) {
-  const q = activeQuant(m);
+function perfEstimate(m, q = activeQuant(m), opts) {
   const a = activeB(m);
   if (a === undefined || (!bandwidth && !flops)) return null;
   const capCtx = m.facts.context_native || minCtx || PERF_WORK_CTX;
   const promptTok = Math.min(PERF_PROMPT, capCtx);
-  const workCtx = Math.min(PERF_WORK_CTX, wantCtx(m) || capCtx);
-  const tgWork = q && bandwidth ? tgAt(m, q, workCtx) : null;
-  const ppPrompt = flops ? ppAt(m, q, promptTok) : null;
+  const want = opts && opts.ctx !== undefined ? opts.ctx : wantCtx(m);
+  const workCtx = Math.min(PERF_WORK_CTX, want || capCtx);
+  const tgWork = q && bandwidth ? tgAt(m, q, workCtx, opts) : null;
+  const ppPrompt = flops ? ppAt(m, q, promptTok, opts) : null;
   if (tgWork === null && ppPrompt === null) return null;
   let tpsVal, ttft = 0, gen = 0;
   if (tgWork !== null && ppPrompt !== null) {
@@ -919,7 +974,7 @@ function perfEstimate(m) {
     tpsVal = ppPrompt / 16;
   }
   return {tps: tpsVal, ttft, gen, tgWork, ppPrompt,
-          promptTok, workCtx, tier: q ? placement(m, q).tier : 'vram'};
+          promptTok, workCtx, tier: q ? placement(m, q, undefined, opts).tier : 'vram'};
 }
 
 // the curve for ONE RUNG -- the one scored, unless a caller names another: the
@@ -1996,7 +2051,7 @@ function sorted(rows) {
 const rosterState = () => ({
   weights: W,
   budget, reserve, sram, fitMode, offload: [...offload],
-  minCtx, cap, floor, bandwidth, sramBw, nvmeBw, flops, effective, lazy, allQuants,
+  minCtx, cap, floor, bandwidth, sramBw, nvmeBw, flops, effective, lazy, allQuants, bestPerf,
   sort, order, hidden: [...hidden],
   filters: {
     q: filters.q,
@@ -2117,6 +2172,7 @@ function loadRoster(payload) {
   effective = true;
   lazy = offload.has('lookup');
   allQuants = false;
+  bestPerf = false;
   scaledSet = null;
   codeSet = null;
   evidenceOf = null;
@@ -2163,7 +2219,14 @@ function applySettings(o) {
     lazy = !!o.lazy;
     if (lazy) offload.add('lookup'); else offload.delete('lookup');
   }
-  if (o.ladder !== undefined) allQuants = !!o.ladder;
+  if (o.ladder !== undefined) {
+    allQuants = !!o.ladder;
+    if (allQuants) bestPerf = false;
+  }
+  if (o.bestPerf !== undefined) {
+    bestPerf = !!o.bestPerf;
+    if (bestPerf) allQuants = false;
+  }
   // the page opens with filters already on, so naming one REPLACES that
   // default and `all` drops the four of them
   if (o.all) {

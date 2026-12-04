@@ -143,6 +143,7 @@ fn parse_args(argv: &[String]) -> Result<QueryArgs, String> {
             "--lazy" => args.settings.lazy = Some(true),
             "--no-lazy" => args.settings.lazy = Some(false),
             "--ladder" => args.settings.ladder = Some(true),
+            "--best-perf" => args.settings.best_perf = Some(true),
             "--json" => {
                 if args.as_tsv {
                     return Err("--json and --tsv cannot be combined".into());

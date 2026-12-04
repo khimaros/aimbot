@@ -134,6 +134,11 @@ button[aria-pressed="true"] { color: var(--fg); border-color: var(--faint); back
 .pickrow { display: flex; gap: .6rem; align-items: baseline; padding: .18rem 0; }
 .pickrow > .k { color: var(--dim); font-size: 11px; min-width: 5rem; flex: none;
                 text-transform: uppercase; letter-spacing: .04em; }
+.op-num { display: inline-flex; align-items: center; gap: .3rem; padding: .08rem .4rem;
+          border: 1px solid var(--rule); border-radius: 3px; font-size: 11px; color: var(--dim); }
+.op-num input { width: 3.4rem; background: transparent; border: 0; color: var(--fg);
+                font: inherit; font-variant-numeric: tabular-nums; text-align: right; outline: none; }
+.op-fit { font-size: 11px; margin: .25rem 0 .6rem; color: var(--dim); }
 
 /* the weighting sidebar beside the table, not above it: the point of a weight
    is watching the ranking move, and a panel that pushes the table off screen
@@ -364,6 +369,7 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
     <span class="ms" id="offload-ms" data-help="which weight parts may offload from vram to nvme or system ram (grounded in the selected runtimes)"></span>
     <span id="kinds" class="chips"></span>
     <button id="ladder-btn" aria-pressed="true" data-help="on, one row per model at its best fitting quant. off, one row per quant rung">best quant</button>
+    <button id="perf-btn" aria-pressed="false" data-help="on, one row per model at its fastest fitting quant (within the bpw floor and cap). off, best quant or every rung">best perf</button>
     <button class="rst" id="reset-limit" aria-label="reset limit"></button>
   </div>
   <div class="controls">
@@ -549,7 +555,7 @@ function drawTable() {
         // modal opens on what was clicked rather than on what it would have
         // chosen for itself. the repo goes with it: two builds of one model
         // name their files identically, 0.42gib apart
-        const q = activeQuant(m);
+        const q = readQuant(m);
         return `<tr data-repo="${esc(m.repo)}"`
           + (q ? ` data-qrepo="${esc(q.repo)}" data-quant="${esc(q.quant)}"` : '') + '>'
           + shown().map(k => col(k).cell(m)).join('') + '</tr>';
@@ -1329,8 +1335,12 @@ function drawDoc() {
 // the model AND the tab live in the hash, so a link can point at the operate
 // tab of one model rather than at the page and a set of instructions
 function openModel(repo, want, pick) {
-  if (repo !== openRepo) ops = {runtime: null, repo: null, quant: null, profile: null};
-  if (pick && pick.quant) { ops.repo = pick.repo || null; ops.quant = pick.quant; }
+  if (repo !== openRepo) ops = resetOps();
+  if (pick && pick.quant) {
+    ops.repo = pick.repo || null;
+    ops.quant = pick.quant;
+    ops.nCpuMoe = null; ops.cpuMoe = null; ops.ngl = null; ops.cpuOffloadGb = null;
+  }
   openRepo = repo;
   tab = want || tab;
   syncHash(true);
@@ -1393,6 +1403,7 @@ function drawModal(keepScroll) {
       // a repo row carries no quant: switching repo falls back to the quant
       // that repo pins rather than to a tag the other repo happened to have
       ops.quant = b.dataset.pickQuant || null;
+      ops.nCpuMoe = null; ops.cpuMoe = null; ops.ngl = null; ops.cpuOffloadGb = null;
       drawModal(true);
     };
   });
@@ -1401,11 +1412,25 @@ function drawModal(keepScroll) {
       ops.runtime = b.dataset.runtime;
       ops.repo = null;
       ops.quant = null;
+      ops.offload = null;
+      ops.nCpuMoe = null; ops.cpuMoe = null; ops.ngl = null; ops.cpuOffloadGb = null;
       drawModal(true);
     };
   });
   body.querySelectorAll('[data-profile]').forEach(b => {
     b.onclick = () => { ops.profile = b.dataset.profile; drawModal(true); };
+  });
+  body.querySelectorAll('[data-op-offload]').forEach(b => {
+    b.onclick = () => toggleOpOffload(m, b.dataset.opOffload);
+  });
+  body.querySelectorAll('[data-op-cpu-moe]').forEach(b => {
+    b.onclick = () => toggleOpCpuMoe(m);
+  });
+  body.querySelectorAll('[data-op-num]').forEach(inp => {
+    inp.onchange = () => setOpOffloadNum(m, inp.dataset.opNum, inp.value);
+  });
+  body.querySelectorAll('[data-op-reset="offload"]').forEach(b => {
+    b.onclick = () => resetOpOffload();
   });
   body.querySelectorAll('.copy').forEach(b => {
     b.onclick = e => {
@@ -2502,21 +2527,25 @@ function readoutBlock(m, repo) {
 
 function tabOperate(m) {
   const profiles = profileNames(m);
+  const rt = pickedRuntime(m);
   const repo = pickedRepo(m), pick = pickedQuant(m), profile = pickedProfile(m);
+  const st = opState(m, rt, pick);
   // a runtime with nothing to say builds none, and a bare heading over nothing
   // is worse than no heading
   const configs = snippets(m);
   let out = '<h3>how to run it</h3>'
     + '<div class="picks">'
     + pickRow('runtime', runtimesFor(m).map(r =>
-      `<button class="chip${r.k === pickedRuntime(m).k ? ' on' : ''}"`
+      `<button class="chip${r.k === rt.k ? ' on' : ''}"`
       + ` data-runtime="${esc(r.k)}">${esc(r.k)}</button>`).join(''))
-    + repoRow(m, repo, pickedRuntime(m).gguf)
-    + (pickedRuntime(m).gguf ? quantRow(m, repo, pick) : '')
+    + repoRow(m, repo, rt.gguf)
+    + (rt.gguf ? quantRow(m, repo, pick) : '')
     + (profiles.length > 1 ? pickRow('samplers', profiles.map(name =>
       `<button class="chip${name === profile ? ' on' : ''}"`
       + ` data-profile="${esc(name)}">${esc(name)}</button>`).join('')) : '')
+    + offloadRow(m, rt, pick, st)
     + '</div>'
+    + opFitLine(m, rt, pick, st)
     + readoutBlock(m, repo)
     // under a heading like every other section, and only the server command
     // open: it is what a reader came for, where a client config is twenty lines
@@ -2560,7 +2589,226 @@ const VERDICT_PORT = 8477;
 // not a sampling profile in the registry: a decision samples nothing, so this is
 // the samplers row's way of saying the file is being read as the other product
 const DECISION_PROFILE = 'decisions';
-let ops ={runtime: null, repo: null, quant: null, profile: null};
+const resetOps = () => ({
+  runtime: null, repo: null, quant: null, profile: null,
+  offload: null, nCpuMoe: null, cpuMoe: null, ngl: null, cpuOffloadGb: null,
+});
+let ops = resetOps();
+
+// approximate bf16 checkpoint size for non-gguf runtimes (vllm) so offload
+// calculations (--cpu-offload-gb) work even when no gguf rung is selected.
+function vllmSyntheticRung(m) {
+  if (!m) return null;
+  const bf = quantChoices(m).find(c => /^(?:BF16|F16)$/i.test(c.quant) && c.gib);
+  if (bf) return {gib: bf.gib, bpw: 16, quant: bf.quant, repo: m.repo};
+  const tot = m.facts.params_total_b ?? m.params.advertised_total_b;
+  if (!tot) return null;
+  return {gib: tot * 2 * 1e9 / (1024 ** 3), bpw: 16, quant: 'BF16', repo: m.repo};
+}
+
+function opApplicableOffloads(m, rt, pick) {
+  const sup = runtimeOffloads(rt.k);
+  return OFFLOAD_KINDS.filter(it => {
+    if (!sup.includes(it.k)) return false;
+    if (it.k === 'lookup') return !!(pick && pick.lookupGib > 0);
+    if (it.k === 'experts') return (m.facts.experts || 0) > 1;
+    if (it.k === 'layers') return m.kind === 'text';
+    if (it.k === 'components') return m.kind === 'image' || m.kind === 'video';
+    return false;
+  });
+}
+
+// exact operate-tab memory placement and offload flags for (m, rt, pick):
+// inherits the registry list's context, hardware, and offload setup by default,
+// and applies any operate-tab overrides when the user adjusts them.
+function opState(m, rt, pick) {
+  const ctx = m.kind === 'text' && minCtx > 0
+    ? wantCtx(m) : (m.facts.context_native || 0);
+  const pRung = pick || (rt.k === 'vllm' ? vllmSyntheticRung(m) : null);
+  const adjusted = ops.offload != null || ops.nCpuMoe != null || ops.cpuMoe != null
+    || ops.ngl != null || ops.cpuOffloadGb != null;
+  const effOffload = ops.offload != null ? ops.offload : offload;
+  const effLazy = ops.offload != null ? ops.offload.has('lookup') : (lazy && offload.has('lookup'));
+  const wantRamOffload = ops.offload != null
+    && (ops.offload.has('experts') || ops.offload.has('layers') || ops.offload.has('components'));
+  const pOpts = {
+    engine: rt.k,
+    offload: effOffload,
+    lazy: effLazy,
+    fitMode: wantRamOffload ? 'any-ram' : fitMode,
+    sram: wantRamOffload ? (sram > 0 ? sram : Infinity) : sram,
+    ctx,
+  };
+  const p = pRung ? placement(m, pRung, undefined, pOpts) : null;
+  const activeKinds = new Set();
+  let lazyOn = !!(p && p.nvmeGib > 0);
+  if (lazyOn) activeKinds.add('lookup');
+  let cpuMoe = false, nCpuMoe = 0, ngl = null, cpuOffloadGb = 0, offloadToCpu = false;
+  const nMoe = m.facts.moe_layers || m.facts.layers || 0;
+  const layers = m.facts.layers || 0;
+  if (p && p.ramGib > 0) {
+    if (p.cpuMoe) { cpuMoe = true; activeKinds.add('experts'); }
+    else if (p.nCpuMoe > 0) { nCpuMoe = p.nCpuMoe; activeKinds.add('experts'); }
+    else if (p.offloadToCpu) { offloadToCpu = true; activeKinds.add('components'); }
+    else if (rt.k === 'vllm' && p.cpuOffloadGb > 0) {
+      cpuOffloadGb = p.cpuOffloadGb; activeKinds.add('layers');
+    } else if (p.ngl !== null && p.ngl !== undefined) {
+      ngl = p.ngl; activeKinds.add('layers');
+    }
+  } else if (wantRamOffload && pRung) {
+    // user explicitly toggled a ram offload chip ON even though the rung fits vram
+    if (effOffload.has('experts') && runtimeOffloads(rt.k).includes('experts')
+        && (m.facts.experts || 0) > 1) {
+      cpuMoe = true;
+      activeKinds.add('experts');
+    } else if (effOffload.has('components') && runtimeOffloads(rt.k).includes('components')
+        && (m.kind === 'image' || m.kind === 'video')) {
+      offloadToCpu = true;
+      activeKinds.add('components');
+    } else if (effOffload.has('layers') && runtimeOffloads(rt.k).includes('layers')
+        && m.kind === 'text') {
+      if (rt.k === 'vllm') {
+        cpuOffloadGb = Math.max(1, Math.ceil((pRung.gib || 0) / 2));
+      } else {
+        ngl = layers > 0 ? Math.floor(layers / 2) : 0;
+      }
+      activeKinds.add('layers');
+    }
+  }
+  // apply explicit numeric / all-experts overrides from the operate controls
+  if (ops.cpuMoe === true && activeKinds.has('experts')) {
+    cpuMoe = true; nCpuMoe = 0;
+  } else if (ops.cpuMoe === false && activeKinds.has('experts')) {
+    cpuMoe = false;
+    nCpuMoe = ops.nCpuMoe || (p && p.nCpuMoe > 0 ? p.nCpuMoe : Math.max(1, Math.floor(nMoe / 2)));
+  } else if (ops.nCpuMoe != null && activeKinds.has('experts')) {
+    cpuMoe = false; nCpuMoe = ops.nCpuMoe;
+  }
+  if (ops.ngl != null && activeKinds.has('layers') && rt.k !== 'vllm') {
+    ngl = ops.ngl;
+  }
+  if (ops.cpuOffloadGb != null && activeKinds.has('layers') && rt.k === 'vllm') {
+    cpuOffloadGb = ops.cpuOffloadGb;
+  }
+  return {ctx, pRung, p, pOpts, adjusted, activeKinds, lazyOn, cpuMoe, nCpuMoe,
+          ngl, cpuOffloadGb, offloadToCpu};
+}
+
+function offloadRow(m, rt, pick, st) {
+  const kinds = opApplicableOffloads(m, rt, pick);
+  if (!kinds.length) return '';
+  const nMoe = m.facts.moe_layers || m.facts.layers || 0;
+  const layers = m.facts.layers || 0;
+  const chips = kinds.map(it => {
+    const on = st.activeKinds.has(it.k);
+    let badge = '';
+    if (on) {
+      if (it.k === 'lookup') badge = ' --lazy-mode on';
+      else if (it.k === 'experts') badge = st.cpuMoe ? ' --cpu-moe' : ` --n-cpu-moe ${st.nCpuMoe}`;
+      else if (it.k === 'layers') badge = rt.k === 'vllm'
+        ? ` --cpu-offload-gb ${st.cpuOffloadGb}` : ` -ngl ${st.ngl}`;
+      else if (it.k === 'components') badge = ' --offload-to-cpu';
+    }
+    return `<button class="chip${on ? ' on' : ''}" data-op-offload="${esc(it.k)}"`
+      + ` data-help="${esc(it.help)}">${esc(it.k)}`
+      + (badge ? ` <span class="faint">${esc(badge)}</span>` : '') + '</button>';
+  });
+  if (st.activeKinds.has('experts') && servesLlama(rt) && nMoe > 0) {
+    chips.push(`<button class="chip${st.cpuMoe ? ' on' : ''}" data-op-cpu-moe="all"`
+      + ' data-help="offload all routed MoE experts to system ram (--cpu-moe)">all experts</button>');
+    const val = st.cpuMoe ? nMoe : st.nCpuMoe;
+    chips.push(`<label class="op-num" data-help="number of MoE layers whose experts run on cpu (--n-cpu-moe)">`
+      + `--n-cpu-moe <input type="number" min="1" max="${nMoe}" value="${val}" data-op-num="nCpuMoe"></label>`);
+  }
+  if (st.activeKinds.has('layers') && servesLlama(rt) && layers > 0) {
+    chips.push(`<label class="op-num" data-help="transformer layers kept on gpu (-ngl; 0 = all on cpu)">`
+      + `-ngl <input type="number" min="0" max="${layers}" value="${st.ngl ?? 0}" data-op-num="ngl"></label>`);
+  }
+  if (st.activeKinds.has('layers') && rt.k === 'vllm') {
+    chips.push(`<label class="op-num" data-help="gib of weights offloaded to cpu ram (--cpu-offload-gb)">`
+      + `--cpu-offload-gb <input type="number" min="1" value="${st.cpuOffloadGb || 1}" data-op-num="cpuOffloadGb"></label>`);
+  }
+  if (st.adjusted) {
+    chips.push('<button class="chip" data-op-reset="offload"'
+      + ' data-help="restore the registry list offload configuration">match list</button>');
+  }
+  return pickRow('offload', chips.join(''));
+}
+
+function toggleOpOffload(m, k) {
+  const rt = pickedRuntime(m), pick = pickedQuant(m);
+  const cur = opState(m, rt, pick);
+  const next = new Set(ops.offload != null ? ops.offload : cur.activeKinds);
+  if (next.has(k)) {
+    next.delete(k);
+  } else {
+    next.add(k);
+    if (k === 'layers') next.delete('experts');
+    if (k === 'experts') next.delete('layers');
+  }
+  ops.offload = next;
+  ops.nCpuMoe = null; ops.cpuMoe = null; ops.ngl = null; ops.cpuOffloadGb = null;
+  drawModal(true);
+}
+
+function toggleOpCpuMoe(m) {
+  const rt = pickedRuntime(m), pick = pickedQuant(m);
+  const cur = opState(m, rt, pick);
+  if (ops.offload == null) ops.offload = new Set(cur.activeKinds);
+  ops.offload.add('experts');
+  ops.offload.delete('layers');
+  ops.cpuMoe = !cur.cpuMoe;
+  ops.nCpuMoe = null;
+  drawModal(true);
+}
+
+function setOpOffloadNum(m, key, val) {
+  const n = parseInt(val, 10);
+  if (!Number.isFinite(n)) return;
+  const rt = pickedRuntime(m), pick = pickedQuant(m);
+  const cur = opState(m, rt, pick);
+  if (ops.offload == null) ops.offload = new Set(cur.activeKinds);
+  if (key === 'nCpuMoe') {
+    const max = m.facts.moe_layers || m.facts.layers || n;
+    ops.offload.add('experts');
+    ops.offload.delete('layers');
+    ops.cpuMoe = false;
+    ops.nCpuMoe = Math.max(1, Math.min(max, n));
+  } else if (key === 'ngl') {
+    const max = m.facts.layers || n;
+    ops.offload.add('layers');
+    ops.offload.delete('experts');
+    ops.ngl = Math.max(0, Math.min(max, n));
+  } else if (key === 'cpuOffloadGb') {
+    ops.offload.add('layers');
+    ops.cpuOffloadGb = Math.max(1, n);
+  }
+  drawModal(true);
+}
+
+function resetOpOffload() {
+  ops.offload = null;
+  ops.nCpuMoe = null; ops.cpuMoe = null; ops.ngl = null; ops.cpuOffloadGb = null;
+  drawModal(true);
+}
+
+function opFitLine(m, rt, pick, st) {
+  if (!st.pRung || !st.p) return '';
+  const p = st.p;
+  const parts = [];
+  if (p.ramGib > 0) {
+    parts.push(`${gib(p.vramGib)} gib vram + ${gib(p.ramGib)} gib sys ram`);
+  } else {
+    parts.push(`${gib(p.vramGib)} gib vram`);
+  }
+  if (p.nvmeGib > 0) parts.push(`${gib(p.nvmeGib)} gib nvme (lookup)`);
+  if (st.ctx > 0 && m.kind === 'text') parts.push(`ctx ${ctxLabel(st.ctx)}`);
+  const pe = pick ? perfEstimate(m, pick, st.pOpts) : null;
+  if (pe && pe.tps > 0) parts.push(`~${pe.tps >= 100 ? Math.round(pe.tps) : pe.tps.toFixed(1)} t/s`);
+  const cls = p.fits ? 'op-fit' : 'op-fit warn';
+  const prefix = p.fits ? 'placement: ' : 'over vram budget: ';
+  return `<div class="${cls}">${prefix}${parts.join(' &middot; ')}</div>`;
+}
 
 // what you are being shown a command for. the runtime decides which repos are
 // even candidates: llama.cpp and anything speaking to it serve a GGUF, vllm
@@ -2765,21 +3013,22 @@ const withNotes = (notes, argv) => notes.concat([argv.join(' \\\n  ')]).join('\n
 
 // which flag a component of each role travels under, out of the runtime's own
 // entry in registry/dashboard.yaml rather than spelled here, plus active
-// runtime-supported offload flags derived from `placement(m, pick)`.
+// runtime-supported offload and context flags matching the operate tab state.
 const roleFlags = (k, m, pick) => {
-  const base = {...(((D.config.runtimes || []).find(r => r.k === k) || {}).roles || {})};
-  const p = m && pick ? placement(m, pick) : null;
+  const rt = (D.config.runtimes || []).find(r => r.k === k) || {k};
+  const base = {...(rt.roles || {})};
+  if (!m) return base;
+  const st = opState(m, rt, pick);
+  if (st.ctx > 0 && m.kind === 'text') base.ctx = st.ctx;
   if (k === 'llama.cpp' || k === 'unslothai/llama.cpp') {
-    base.lazy = lazy && offload.has('lookup');
-    if (p && p.ramGib > 0) {
-      if (p.cpuMoe) base.cpu_moe = true;
-      else if (p.nCpuMoe > 0) base.n_cpu_moe = p.nCpuMoe;
-      else if (p.ngl !== null && p.ngl !== undefined) base.ngl = p.ngl;
-    }
+    base.lazy = st.lazyOn;
+    if (st.cpuMoe) base.cpu_moe = true;
+    else if (st.nCpuMoe > 0) base.n_cpu_moe = st.nCpuMoe;
+    else if (st.ngl !== null && st.ngl !== undefined) base.ngl = st.ngl;
   } else if (k === 'vllm') {
-    if (p && p.cpuOffloadGb > 0) base.cpu_offload_gb = p.cpuOffloadGb;
+    if (st.cpuOffloadGb > 0) base.cpu_offload_gb = st.cpuOffloadGb;
   } else if (k === 'stable-diffusion.cpp') {
-    if (p && p.offloadToCpu) base.offload_to_cpu = true;
+    if (st.offloadToCpu) base.offload_to_cpu = true;
   }
   return base;
 };
@@ -2941,6 +3190,7 @@ function shareState() {
     st.hidden = [...hidden];
   if (JSON.stringify(order) !== JSON.stringify(DEFAULT_ORDER)) st.order = order;
   if (allQuants) st.ladder = true;
+  if (bestPerf) st.bestPerf = true;
   if (!effective) st.eff = false;
   // an empty section says nothing, so it is not carried
   Object.keys(st).forEach(k => {
@@ -3024,6 +3274,7 @@ function applyState(st) {
     store.set('order', order);
   }
   if (st.ladder !== undefined) store.set('allQuants', !!st.ladder);
+  if (st.bestPerf !== undefined) store.set('bestPerf', !!st.bestPerf);
   if (st.eff !== undefined) store.set('effective', !!st.eff);
 }
 
@@ -3140,7 +3391,8 @@ function boot(payload) {
   if (shared) applyState(shared);
 
   drawChrome();
-  setLadder(store.get('allQuants', false));
+  if (store.get('bestPerf', false)) setBestPerf(true);
+  else setLadder(store.get('allQuants', false));
   setEffective(store.get('effective', true));
   drawFactors();
   drawColumns();
@@ -3167,15 +3419,40 @@ function setEffective(on) {
 effBtn().onclick = () => setEffective(!effective);
 
 const ladderBtn = () => document.querySelector('#ladder-btn');
-// it lives with the filters and behaves like one: pressed is the narrower
-// table, and releasing it lets the rest of each model's ladder through
-function setLadder(on) {
-  allQuants = on;
-  ladderBtn().setAttribute('aria-pressed', on ? 'false' : 'true');
-  store.set('allQuants', on);
-  drawTable();
+const perfBtn = () => document.querySelector('#perf-btn');
+function syncPickButtons() {
+  ladderBtn().setAttribute('aria-pressed', (!allQuants && !bestPerf) ? 'true' : 'false');
+  if (perfBtn()) perfBtn().setAttribute('aria-pressed', (bestPerf && !allQuants) ? 'true' : 'false');
 }
-ladderBtn().onclick = () => setLadder(!allQuants);
+// `best quant` and `best perf` are mutually exclusive one-row-per-model modes;
+// releasing whichever is pressed expands to one row per fitting quant rung.
+function setLadder(on) {
+  allQuants = !!on;
+  bestPerf = false;
+  pctCache = null;
+  clearScores();
+  syncPickButtons();
+  store.set('allQuants', allQuants);
+  store.set('bestPerf', false);
+  drawTable();
+  if (openRepo) drawModal(true);
+}
+function setBestPerf(on) {
+  bestPerf = !!on;
+  allQuants = !on;
+  pctCache = null;
+  clearScores();
+  syncPickButtons();
+  store.set('bestPerf', bestPerf);
+  store.set('allQuants', allQuants);
+  drawTable();
+  if (openRepo) drawModal(true);
+}
+ladderBtn().onclick = () => {
+  if (bestPerf) setLadder(false);
+  else setLadder(!allQuants);
+};
+if (perfBtn()) perfBtn().onclick = () => setBestPerf(!bestPerf);
 
 // one setter for the whole hardware row: each control names the one key it
 // owns, so adding a setting is a line here and a line in the markup rather than
@@ -3422,10 +3699,10 @@ const SECTIONS = {
   },
   limit: {
     label: 'limit',
-    about: 'context, quant bpw range, memory fit mode, offload and `best quant`',
+    about: 'context, quant bpw range, memory fit mode, offload, `best quant` and `best perf`',
     at: () => LIMIT_KEYS.every(k => hwEq(HW_GET[k](), DEFAULT_HARDWARE[k]))
       && filters.flags.has('fits') === DEFAULT_FLAGS.includes('fits')
-      && !allQuants,
+      && !allQuants && !bestPerf,
     back: () => {
       setHardware(Object.fromEntries(
         LIMIT_KEYS.map(k => [k, DEFAULT_HARDWARE[k]])));
@@ -3434,7 +3711,7 @@ const SECTIONS = {
       saveFilters();
       setLadder(false);
     },
-    keys: () => LIMIT_KEYS.concat(['allQuants']),
+    keys: () => LIMIT_KEYS.concat(['allQuants', 'bestPerf']),
   },
   ranking: {
     label: 'ranking',

@@ -4665,7 +4665,7 @@ test('the page loads aimbot-core wasm and builds operate commands through it', (
   eq(drift.length, 0, 'wasm kv_gib agrees with roster.js across the roster');
   const m = model('qwen3.8 flash next');
   const pick = pickedQuant(m);
-  const res = CORE.command(m, {k: 'llama.cpp'}, pick, pickedProfile(m), {});
+  const res = CORE.command(m, {k: 'llama.cpp'}, pick, pickedProfile(m), roleFlags('llama.cpp', m, pick));
   ok(res && res.text && res.text.startsWith('llama-server '),
      'wasm command builds llama-server argv: ' + JSON.stringify(res));
   eq(snippets(m).find(s => s.label.startsWith('llama-server')).text, res.text,
@@ -4840,6 +4840,111 @@ test('aggregate perf metric is visible by default and responds to vram, sram, an
   eq(JSON.stringify(wasmRanked.map(x => x.repo)),
      JSON.stringify(jsRanked.map(x => x.repo)),
      'wasm rankedRows matches js when sorted by perf in hybrid mode');
+  RESET();
+});
+
+test('operate tab defaults offload and context to registry list config and lets user adjust them', () => {
+  RESET();
+  // 24g vram + 128g ram hybrid desktop at 32k ctx
+  setHardware({...DEFAULT_HARDWARE, budget: 24, reserve: 4, sram: 128, minCtx: 32768,
+               bandwidth: 1008, sramBw: 90, nvmeBw: 7, flops: 165,
+               fitMode: 'hybrid', offload: ['lookup', 'experts', 'components']});
+  const glm = model('glm-5.3-flash');
+  const qList = activeQuant(glm);
+  ok(qList, 'glm-5.3-flash fits in hybrid mode');
+  openModel(glm.repo, 'operate', {repo: qList.repo, quant: qList.quant});
+  const op1 = html('#body');
+  ok(op1.includes('data-op-offload="experts"'), 'operate tab shows experts offload chip');
+  ok(op1.includes('data-op-offload="layers"'), 'operate tab shows layers offload chip');
+  ok(op1.includes('data-op-num="nCpuMoe"'), 'operate tab shows --n-cpu-moe tuner when active');
+  const cmd1 = snippets(glm).find(s => s.label.startsWith('llama-server')).text;
+  ok(cmd1.includes('-c 32768'), 'operate command matches list minCtx (-c 32768): ' + cmd1);
+  ok(cmd1.includes('--cpu-moe') || cmd1.includes('--n-cpu-moe'),
+     'operate command defaults to list experts offload flag: ' + cmd1);
+  // tune --n-cpu-moe directly on operate tab
+  setOpOffloadNum(glm, 'nCpuMoe', 12);
+  const cmdTuned = snippets(glm).find(s => s.label.startsWith('llama-server')).text;
+  ok(cmdTuned.includes('--n-cpu-moe 12'), 'tuning --n-cpu-moe updates command: ' + cmdTuned);
+  // toggle experts offload OFF on the operate tab -> flag disappears
+  toggleOpOffload(glm, 'experts');
+  const cmdOff = snippets(glm).find(s => s.label.startsWith('llama-server')).text;
+  ok(!cmdOff.includes('--cpu-moe') && !cmdOff.includes('--n-cpu-moe'),
+     'toggling experts off on operate tab removes moe offload flag: ' + cmdOff);
+  // toggle layers offload ON on the operate tab -> emits -ngl
+  toggleOpOffload(glm, 'layers');
+  const cmdLayers = snippets(glm).find(s => s.label.startsWith('llama-server')).text;
+  ok(cmdLayers.includes('-ngl '),
+     'toggling layers on on operate tab emits -ngl: ' + cmdLayers);
+  ok(html('#body').includes('data-op-reset="offload"'),
+     'adjusted operate offload shows match-list reset chip');
+  // reset offload on operate tab -> restores list configuration
+  resetOpOffload();
+  const cmdReset = snippets(glm).find(s => s.label.startsWith('llama-server')).text;
+  ok(cmdReset.includes('--cpu-moe') || cmdReset.includes('--n-cpu-moe'),
+     'resetting operate offload restores list default: ' + cmdReset);
+
+  // lookup offload (--lazy-mode on) on qwen3.8 flash next is toggleable on operate tab
+  setHardware({...DEFAULT_HARDWARE, budget: 192, reserve: 12, sram: 0, minCtx: 262144,
+               fitMode: 'vram', offload: ['lookup', 'experts', 'components']});
+  const qfn = model('qwen3.8 flash next');
+  openModel(qfn.repo, 'operate', activeQuant(qfn));
+  ok(html('#body').includes('data-op-offload="lookup"'),
+     'operate tab shows lookup offload chip for engram/PLE model');
+  ok(snippets(qfn).find(s => s.label.startsWith('llama-server')).text.includes('--lazy-mode on'),
+     'lookup starts enabled from list config');
+  toggleOpOffload(qfn, 'lookup');
+  ok(!snippets(qfn).find(s => s.label.startsWith('llama-server')).text.includes('--lazy-mode on'),
+     'toggling lookup off removes --lazy-mode on');
+
+  // vllm runtime with layers offload emits --cpu-offload-gb and --max-model-len
+  setHardware({...DEFAULT_HARDWARE, budget: 24, reserve: 4, sram: 128, minCtx: 32768,
+               fitMode: 'any-ram', offload: ['lookup', 'experts', 'layers', 'components']});
+  const q27 = model('qwen3.8 27b');
+  openModel(q27.repo, 'operate');
+  if ((q27.engines || []).includes('vllm')) {
+    ops.runtime = 'vllm'; ops.repo = null; ops.quant = null; ops.offload = null;
+    const vCmd = snippets(q27).find(s => s.label.startsWith('vllm')).text;
+    ok(vCmd.includes('--max-model-len 32768'), 'vllm command matches list minCtx: ' + vCmd);
+    ok(vCmd.includes('--cpu-offload-gb '), 'vllm command emits --cpu-offload-gb when spilling: ' + vCmd);
+  }
+  closeModel();
+  RESET();
+});
+
+test('best perf toggle picks fastest fitting rung and agrees with wasm and hash', () => {
+  RESET();
+  ok(PAGE_HTML.includes('id="perf-btn"'), '#perf-btn is rendered in limit row');
+  eq(bestPerf, false, 'best perf starts off');
+  eq(allQuants, false, 'best quant starts on');
+  // 24g vram + 128g ram hybrid desktop with floor q4: 35b MoE has Q4 in VRAM (~fast) and Q8 in RAM (~slow)
+  setHardware({...DEFAULT_HARDWARE, budget: 24, reserve: 4, sram: 128, minCtx: 32768,
+               bandwidth: 1008, sramBw: 90, nvmeBw: 7, flops: 165,
+               fitMode: 'hybrid', floor: 'q4', cap: 'q8',
+               offload: ['lookup', 'experts', 'components']});
+  const m = model('qwen4 35b a3b');
+  const qQual = activeQuant(m);
+  const pQual = perfEstimate(m).tps;
+  perfBtn().onclick();
+  eq(bestPerf, true, 'best perf turns on');
+  eq(allQuants, false, 'best perf stays one row per model');
+  const qPerf = activeQuant(m);
+  const pPerf = perfEstimate(m).tps;
+  ok(qPerf && pPerf > pQual * 1.5,
+     'best perf picks a much faster rung than best quant: '
+     + (qQual && qQual.quant) + ' (' + pQual.toFixed(1) + ' t/s) -> '
+     + (qPerf && qPerf.quant) + ' (' + pPerf.toFixed(1) + ' t/s)');
+  // wasm parity
+  const wasmRanked = rankedRows();
+  const jsRanked = sorted(expand(visible()));
+  eq(JSON.stringify(wasmRanked.map(x => [x.repo, (activeQuant(x) || {}).quant])),
+     JSON.stringify(jsRanked.map(x => [x.repo, (activeQuant(x) || {}).quant])),
+     'wasm rankedRows matches js under best perf');
+  // hash round-trip
+  ok(shareState().bestPerf === true, 'shareState records bestPerf');
+  // clicking best perf again releases to full ladder
+  perfBtn().onclick();
+  eq(bestPerf, false, 'releasing best perf turns it off');
+  eq(allQuants, true, 'releasing best perf expands to all quants');
   RESET();
 });
 """

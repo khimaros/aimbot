@@ -1014,15 +1014,18 @@ decode speed, which is why build-tables pins the dense models there too -- and
 `min q4` says the other end: below it the answer is "not with this much
 memory" rather than a two-bit version of the model.
 
-`best quant` in the filter row is on by default and behaves like the filter it
-is. releasing it swaps one row per model for one row per rung, using the same
-test the fit uses so the two can never disagree about what fits -- 38 models
-become 753 rows on a 128gb box at q8. clicking any row opens the modal on the
-quant that row was showing, rather than on whatever the modal would have chosen
-for itself. the rungs are ordered best-quality-first, which across publishers
-means by bits per weight rather than by file size: apetersson's 84.2 gib IQ4_XS
-sits above a 94.2 gib Q4_K_XL of the same model, because the bytes that file
-spends on an n-gram table are not weights.
+`best quant` in the limit row is on by default and picks each model's
+highest-quality fitting rung; `best perf` beside it (`--best-perf` on the cli)
+picks each model's fastest fitting rung instead (within the active bpw floor
+and cap, preferring vram-resident rungs over slower ram-spilled ones).
+releasing whichever is pressed swaps one row per model for one row per rung,
+using the same test the fit uses so the two can never disagree about what fits
+-- 38 models become 753 rows on a 128gb box at q8. clicking any row opens the
+modal on the quant that row was showing, rather than on whatever the modal
+would have chosen for itself. the rungs are ordered best-quality-first, which
+across publishers means by bits per weight rather than by file size:
+apetersson's 84.2 gib IQ4_XS sits above a 94.2 gib Q4_K_XL of the same model,
+because the bytes that file spends on an n-gram table are not weights.
 
 what that ladder lists follows `fits vram` rather than outliving it. with the
 filter on it is the rungs that fit, on the same test the row uses. with it off
@@ -1381,16 +1384,17 @@ the same number as a `keeps` column. the curve is a fact about the model, so
 picking a rung on operate redraws none of it; the arithmetic for that one rung
 stays on operate.
 
-the `operate` tab emits a `llama-server` argv, open by default, a pi
-`models.json` provider block, the request body carrying the thinking knob, and a
-vllm line -- built from a quant and a sampling profile you pick, since some repos
-publish twenty quants and a snippet for the best of them is no use to
-somebody who cannot fit it. beside them is what the retention discount does to
-the picked rung and which curve says so, since a measured curve answers only for
-the repo it ran and not always for the model. every flag in them is a pure function of registry facts -- the
-quant repo, the profile's samplers, the native context, the derived knob. what
-context to serve it at, on which host, under which server binary is still
-policy and still absent.
+the `operate` tab emits the exact runnable command for the selected runtime,
+repo, quant, sampling profile, context length, and offload configuration --
+defaulting to what the registry list fitted for that row (`-c` /
+`--max-model-len` matching the budgeted context, plus `--lazy-mode on`,
+`--n-cpu-moe` / `--cpu-moe`, `-ngl`, `--cpu-offload-gb`, or `--offload-to-cpu`
+when offloading is active). an `offload` picker row lets you toggle supported
+offload kinds or tune counts (`--n-cpu-moe`, `-ngl`, `--cpu-offload-gb`) live
+and shows the resulting vram/ram/nvme placement and estimated `~t/s`, with a
+`match list` reset chip back to the table's setup. beside the command are the
+pi `models.json` provider block and what the retention discount does to the
+picked rung.
 
 a decision model gets `how to get an answer` above those, read off the `readout:`
 of the repo you picked, or the model's where the repo has none. one server line

@@ -215,6 +215,13 @@ def json_parity_across_modalities_flags_params_and_columns():
         {"cap": "8.5", "floor": "3.5", "ram": 64},
         "numeric bpw cap and floor",
     )
+    assert_json_parity(
+        ["--ram", "24", "--reserve", "4", "--sram", "128", "--ctx", "32768",
+         "--fit", "hybrid", "--floor", "q4", "--best-perf", "--sort", "perf"],
+        {"ram": 24, "reserve": 4, "sram": 128, "ctx": 32768,
+         "fitMode": "hybrid", "floor": "q4", "bestPerf": True, "sort": "perf"},
+        "hybrid sram with best-perf rung selection",
+    )
 
 
 @test

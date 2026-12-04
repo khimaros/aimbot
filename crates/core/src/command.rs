@@ -172,17 +172,24 @@ fn llama_command(m: &Value, pick: Option<&Value>, profile: &str, role_flags: &Va
             ));
         }
     }
+    let ctx_override = role_flags
+        .get("ctx")
+        .and_then(Value::as_i64)
+        .filter(|c| *c > 0);
     let ctx_native = get(get(m, "facts"), "context_native");
-    if truthy(ctx_native) {
-        cmd.push(format!("-c {}", js_show(ctx_native)));
+    let ctx_str = ctx_override
+        .map(|c| c.to_string())
+        .or_else(|| truthy(ctx_native).then(|| js_show(ctx_native)));
+    if let Some(ref c) = ctx_str {
+        cmd.push(format!("-c {}", c));
     }
     let pick_repo = pick.and_then(|q| get(q, "repo").as_str());
     let ro = pick_repo.map(|r| readout_of(m, r)).unwrap_or(&NULL);
     if get(ro, "kind") == "head" {
         cmd.extend(HEAD_SERVER_FLAGS.iter().map(|s| s.to_string()));
-        if truthy(ctx_native) {
-            cmd.push(format!("-b {}", js_show(ctx_native)));
-            cmd.push(format!("-ub {}", js_show(ctx_native)));
+        if let Some(ref c) = ctx_str {
+            cmd.push(format!("-b {}", c));
+            cmd.push(format!("-ub {}", c));
         }
     }
     for (field, flag) in SAMPLER_FLAG {
@@ -499,8 +506,14 @@ pub fn build(
         "gufo" => gufo_command(m, pick),
         "vllm" => {
             let mut cmd = vec![format!("vllm serve {}", js_show(get(m, "repo")))];
+            let ctx_override = role_flags
+                .get("ctx")
+                .and_then(Value::as_i64)
+                .filter(|c| *c > 0);
             let ctx = get(get(m, "facts"), "context_native");
-            if truthy(ctx) {
+            if let Some(c) = ctx_override {
+                cmd.push(format!("--max-model-len {}", c));
+            } else if truthy(ctx) {
                 cmd.push(format!("--max-model-len {}", js_show(ctx)));
             }
             if let Some(gb) = role_flags.get("cpu_offload_gb").and_then(Value::as_i64)
@@ -564,9 +577,10 @@ mod tests {
             &json!({"k": "llama.cpp"}),
             Some(&pick),
             "tool-use",
-            &json!({"n_cpu_moe": 24}),
+            &json!({"n_cpu_moe": 24, "ctx": 32768}),
         );
         assert!(moe["text"].as_str().unwrap().contains("--n-cpu-moe 24"));
+        assert!(moe["text"].as_str().unwrap().contains("-c 32768"));
         let all_moe = build(
             &m,
             &json!({"k": "llama.cpp"}),
@@ -580,13 +594,19 @@ mod tests {
             &json!({"k": "vllm"}),
             None,
             "",
-            &json!({"cpu_offload_gb": 32}),
+            &json!({"cpu_offload_gb": 32, "ctx": 32768}),
         );
         assert!(
             vllm["text"]
                 .as_str()
                 .unwrap()
                 .contains("--cpu-offload-gb 32")
+        );
+        assert!(
+            vllm["text"]
+                .as_str()
+                .unwrap()
+                .contains("--max-model-len 32768")
         );
         let sd = build(
             &m,

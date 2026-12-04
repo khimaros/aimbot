@@ -571,6 +571,7 @@ pub struct QuerySettings {
     pub raw: Option<bool>,
     pub lazy: Option<bool>,
     pub ladder: Option<bool>,
+    pub best_perf: Option<bool>,
     pub all: bool,
     pub modalities: Vec<String>,
     pub flags: Vec<String>,
@@ -627,6 +628,7 @@ pub struct Roster {
     pub effective: bool,
     pub lazy: bool,
     pub all_quants: bool,
+    pub best_perf: bool,
 
     // filters + view state (insertion-ordered vecs match js Set order)
     pub q: String,
@@ -1481,6 +1483,7 @@ impl Roster {
             effective: true,
             lazy: true,
             all_quants: false,
+            best_perf: false,
             q: String::new(),
             pubs: Vec::new(),
             mods: dedup_vec(str_list(filt_cfg.get("modalities"))),
@@ -1573,6 +1576,15 @@ impl Roster {
         }
         if let Some(ladder) = o.ladder {
             self.all_quants = ladder;
+            if ladder {
+                self.best_perf = false;
+            }
+        }
+        if let Some(bp) = o.best_perf {
+            self.best_perf = bp;
+            if bp {
+                self.all_quants = false;
+            }
         }
         if o.all {
             self.mods.clear();
@@ -1710,17 +1722,37 @@ impl Roster {
             self.floor = v.to_string();
             cohort_dirty = true;
         }
-        if let Some(v) = s.get("bandwidth").and_then(Value::as_f64) {
+        if let Some(v) = s.get("bandwidth").and_then(Value::as_f64)
+            && v != self.bandwidth
+        {
             self.bandwidth = v;
+            if self.best_perf {
+                cohort_dirty = true;
+            }
         }
-        if let Some(v) = s.get("sramBw").and_then(Value::as_f64) {
+        if let Some(v) = s.get("sramBw").and_then(Value::as_f64)
+            && v != self.sram_bw
+        {
             self.sram_bw = v;
+            if self.best_perf {
+                cohort_dirty = true;
+            }
         }
-        if let Some(v) = s.get("nvmeBw").and_then(Value::as_f64) {
+        if let Some(v) = s.get("nvmeBw").and_then(Value::as_f64)
+            && v != self.nvme_bw
+        {
             self.nvme_bw = v;
+            if self.best_perf {
+                cohort_dirty = true;
+            }
         }
-        if let Some(v) = s.get("flops").and_then(Value::as_f64) {
+        if let Some(v) = s.get("flops").and_then(Value::as_f64)
+            && v != self.flops
+        {
             self.flops = v;
+            if self.best_perf {
+                cohort_dirty = true;
+            }
         }
         if let Some(v) = s.get("effective").and_then(Value::as_bool)
             && v != self.effective
@@ -1736,6 +1768,12 @@ impl Roster {
         }
         if let Some(v) = s.get("allQuants").and_then(Value::as_bool) {
             self.all_quants = v;
+        }
+        if let Some(v) = s.get("bestPerf").and_then(Value::as_bool)
+            && v != self.best_perf
+        {
+            self.best_perf = v;
+            cohort_dirty = true;
         }
         if let Some(f) = s.get("filters") {
             self.q = f.get("q").and_then(Value::as_str).unwrap_or("").to_string();
@@ -2330,6 +2368,64 @@ impl Roster {
         out
     }
 
+    fn by_perf<'a>(&self, list: &[&'a Rung], m: &Model) -> Vec<&'a Rung> {
+        const TIE_EPS: f64 = 1e-9;
+        let qual = self.by_quality(list, m);
+        let q_idx: HashMap<(*const Rung,), usize> = qual
+            .iter()
+            .enumerate()
+            .map(|(i, &c)| ((c as *const Rung,), i))
+            .collect();
+        let sc: HashMap<(*const Rung,), (f64, f64, u8, f64, usize)> = list
+            .iter()
+            .map(|&c| {
+                let perf = self
+                    .perf_estimate(m, Some(c))
+                    .map(|p| p.tps)
+                    .unwrap_or(-1.0);
+                let tg = self.tg_at(m, c, 0.0).unwrap_or(-1.0);
+                let p = self.placement(m, c, None);
+                let ram = if p.ram_gib > 0.0 { 1 } else { 0 };
+                let res = self.resident_gib_for(m, c).unwrap_or(f64::INFINITY);
+                let qi = *q_idx.get(&(c as *const Rung,)).unwrap_or(&0);
+                ((c as *const Rung,), (perf, tg, ram, res, qi))
+            })
+            .collect();
+        let cmp_desc = |a: f64, b: f64| {
+            if (b - a).abs() > TIE_EPS {
+                b.total_cmp(&a)
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        };
+        let cmp_asc = |a: f64, b: f64| {
+            if (a - b).abs() > TIE_EPS {
+                a.total_cmp(&b)
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        };
+        let mut out = list.to_vec();
+        out.sort_by(|&a, &b| {
+            let sa = sc[&(a as *const Rung,)];
+            let sb = sc[&(b as *const Rung,)];
+            cmp_desc(sa.0, sb.0)
+                .then_with(|| cmp_desc(sa.1, sb.1))
+                .then_with(|| sa.2.cmp(&sb.2))
+                .then_with(|| cmp_asc(sa.3, sb.3))
+                .then_with(|| sa.4.cmp(&sb.4))
+        });
+        out
+    }
+
+    fn pick_best<'a>(&self, list: &[&'a Rung], m: &Model) -> Option<&'a Rung> {
+        if self.best_perf {
+            self.by_perf(list, m).into_iter().next()
+        } else {
+            self.by_quality(list, m).into_iter().next()
+        }
+    }
+
     fn best_of<'a>(&self, m: &Model, all: &[&'a Rung]) -> Option<&'a Rung> {
         if all.is_empty() {
             return None;
@@ -2340,16 +2436,14 @@ impl Roster {
         if self.budget.is_none_or(|b| b == 0.0) {
             let aff = self.affordable(m, all, f64::INFINITY);
             return self
-                .by_quality(&aff, m)
-                .into_iter()
-                .next()
+                .pick_best(&aff, m)
                 .or_else(|| self.by_quality(all, m).into_iter().next());
         }
         let room = self.usable().unwrap_or(0.0)
             - self.kv_gib(m, self.want_ctx(m))
             - self.draft_gib(m, None);
         let fits = self.affordable(m, all, room);
-        self.by_quality(&fits, m).into_iter().next()
+        self.pick_best(&fits, m)
     }
 
     pub fn best_rung<'a>(&self, m: &'a Model) -> Option<&'a Rung> {
