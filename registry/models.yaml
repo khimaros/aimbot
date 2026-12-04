@@ -565,9 +565,11 @@ models:
       seal: ''
     speculative:
       type: draft-mtp
-      n_max: 6
-      note: the draft length the -MTP- card runs {card@unsloth/Qwen3.5-122B-A10B-MTP-GGUF},
-        which also says parallel slots and a vision projector are not yet supported with it
+      n_max: 2
+      note: unsloth's MTP guide {url@https://unsloth.ai/docs/models/mtp} and the qwen card {card}
+        recommend draft depth 2 (early -MTP- cards ran 6, which hurt decode speed on consumer hardware);
+        the -MTP- card {card@unsloth/Qwen3.5-122B-A10B-MTP-GGUF} also notes parallel slots and a
+        vision projector are not yet supported with it
     sampling:
       tool-use:
         source: quant-card
@@ -798,9 +800,11 @@ models:
       merged: '2026-02-10'
     speculative:
       type: draft-mtp
-      n_max: 6
-      note: the draft length unsloth's -MTP- cards run {card@unsloth/Qwen3.5-35B-A3B-MTP-GGUF},
-        which also say parallel slots and a vision projector are not yet supported with it
+      n_max: 2
+      note: unsloth's MTP guide {url@https://unsloth.ai/docs/models/mtp} and the qwen card {card}
+        recommend draft depth 2 (early -MTP- cards ran 6, which hurt decode speed on consumer hardware);
+        unsloth's -MTP- card {card@unsloth/Qwen3.5-35B-A3B-MTP-GGUF} also notes parallel slots and a
+        vision projector are not yet supported with it
     sampling:
       tool-use:
         source: quant-card
@@ -2647,7 +2651,9 @@ models:
         - reason
     speculative:
       type: draft-mtp
-      n_max: 6
+      n_max: 2
+      note: unsloth's qwen3.6 guide {url@https://unsloth.ai/docs/models/qwen3.6} and -MTP- card
+        {card@unsloth/Qwen3.6-27B-MTP-GGUF} recommend depth 2 (acceptance drops past 2 tokens)
     modalities:
       input:
       - text
@@ -2734,7 +2740,9 @@ models:
         - reason
     speculative:
       type: draft-mtp
-      n_max: 6
+      n_max: 2
+      note: unsloth's qwen3.6 guide {url@https://unsloth.ai/docs/models/qwen3.6} and -MTP- card
+        {card@unsloth/Qwen3.6-35B-A3B-MTP-GGUF} recommend depth 2 (acceptance drops past 2 tokens)
     modalities:
       input:
       - text
@@ -4210,9 +4218,9 @@ models:
       open-asr: ''
     speculative:
       type: draft-mtp
-      n_max: 7
-      note: ggml-org ships standalone Q4_0 and Q8_0 MTP sidecars plus BF16 and Q8_0
-        DFlash sidecars {card@ggml-org/MiMo-V2.6-Pro-RL-GGUF}
+      n_max: 3
+      note: ggml-org ships standalone Q4_0 and Q8_0 MTP sidecars (3 MTP layers, matching draft depth 3)
+        plus BF16 and Q8_0 7-token DFlash sidecars {card@ggml-org/MiMo-V2.6-Pro-RL-GGUF}
     sampling:
       thinking:
         source: vendor-card
@@ -4764,12 +4772,12 @@ models:
       seal: ''
     speculative:
       type: draft-mtp
-      n_max: 7
+      n_max: 3
       note: 'a sidecar and not a head folded into the weights: the conversion carries
-        q8_0 and mxfp4 copies of the draft beside the rungs for `--mtp`
-        {card@ggml-org/MiMo-V2.6-Flash-RL-GGUF}. the weights card {card} describes a "5-layer
-        SWA MTP drafter (DFlash-style)" that "Predicts 7 subsequent tokens per forward pass",
-        which is where n_max comes from'
+        q4_0 and q8_0 MTP sidecars beside the rungs for `--mtp`
+        {card@ggml-org/MiMo-V2.6-Flash-RL-GGUF}. the model config carries 3 nextn MTP layers
+        (depth 3); the separate "5-layer SWA MTP drafter (DFlash-style)" {card} predicts 7 tokens
+        per block once stock llama.cpp adds MiMo DFlash support'
     sampling:
       thinking:
         source: vendor-card
@@ -6084,7 +6092,9 @@ models:
       merged: '2026-04-02'
     speculative:
       type: draft-mtp
-      n_max: 6
+      n_max: 2
+      note: unsloth's MTP guide {url@https://unsloth.ai/docs/models/mtp} and google's gemma 4 MTP
+        docs recommend draft depth 2 as the default starting point
     sampling:
       thinking:
         source: quant-card
@@ -6168,7 +6178,9 @@ models:
         - tools
     speculative:
       type: draft-mtp
-      n_max: 6
+      n_max: 2
+      note: unsloth's gemma 4 and MTP guides {url@https://unsloth.ai/docs/models/mtp} recommend
+        draft depth 2 for gemma 4 MoE
     ids:
       aa: gemma-4-26b-a4b
       gbench: google/gemma-4-26b-a4b-it
@@ -6224,7 +6236,9 @@ models:
         - tools
     speculative:
       type: draft-mtp
-      n_max: 6
+      n_max: 4
+      note: unsloth's MTP guide {url@https://unsloth.ai/docs/models/mtp} runs dense gemma 4 31b at
+        draft depth 4 (general starting point is 2; sweep 2 to 4 on local hardware)
     notes: enable_thinking defaults to FALSE in this template {card}, unlike the qwen
       and laguna families where it defaults true.
     ids:
@@ -6333,7 +6347,9 @@ models:
       merged: '2026-04-02'
     speculative:
       type: draft-mtp
-      n_max: 6
+      n_max: 2
+      note: unsloth's MTP guide {url@https://unsloth.ai/docs/models/mtp} and google's gemma 4 MTP
+        docs recommend draft depth 2 as the default starting point
     sampling:
       thinking:
         source: quant-card
@@ -6408,7 +6424,9 @@ models:
       merged: '2026-04-02'
     speculative:
       type: draft-mtp
-      n_max: 6
+      n_max: 2
+      note: unsloth's MTP guide {url@https://unsloth.ai/docs/models/mtp} and google's gemma 4 MTP
+        docs recommend draft depth 2 as the default starting point
     sampling:
       thinking:
         source: quant-card
@@ -7878,7 +7896,11 @@ models:
       seal: ''
     speculative:
       type: draft-dspark
-      n_max: 3
+      n_max: 15
+      note: openbmb's DSpark GGUF card
+        {url@https://huggingface.co/openbmb/MiniCPM-V-4.7-35B-A3B-DSpark-gguf} runs
+        `--spec-draft-n-max 15` (matching its vllm config; mean acceptance length is 5.1 tokens on
+        MMMU)
     sampling:
       thinking:
         source: generation-config
@@ -7933,11 +7955,12 @@ models:
       type: draft-dspark
       repo: openbmb/MiniCPM5-2B-DSpark-GGUF
       quant: F16
-      n_max: 3
+      n_max: 7
       note: openbmb ships the drafter as a repo of its own rather than beside the weights
-        {card}, which is why this entry names it. one file, and the name says 2.6b where the
-        model says 2b -- the counted total is the larger figure and the repo title is the
-        round one
+        {card} and recommends `--spec-draft-n-max 7`
+        {url@https://huggingface.co/openbmb/MiniCPM5-2B-DSpark-GGUF} (block size 7). one file, and
+        the name says 2.6b where the model says 2b -- the counted total is the larger figure and
+        the repo title is the round one
     sampling:
       thinking:
         source: quant-card
@@ -8100,9 +8123,10 @@ models:
       type: draft-dspark
       repo: LiquidAI/LFM2.5-2.6B-DSpark-GGUF
       quant: Q4_K_M
-      n_max: 3
-      note: liquid publishes the drafter as its own repo {card}, three rungs of it, so the
-        registry names which one rather than looking for a sidecar that is not there
+      n_max: 9
+      note: liquid publishes the drafter as its own repo {card}, three rungs of it, with block
+        size 9 {url@https://huggingface.co/LiquidAI/LFM2.5-2.6B-DSpark-GGUF} (the card passes 10
+        which llama.cpp clamps to block size 9; mean acceptance 4.5-5.4 tokens)
     sampling:
       instruct:
         source: quant-card
@@ -9930,11 +9954,13 @@ models:
         files with `loop.*` keys through its own PR from b12631-mix-acc0843 on
     speculative:
       type: draft-dspark
-      n_max: 3
+      n_max: 2
       note: unsloth ships a 3-layer DSpark drafter converted from the vendor's own block drafter
-        {card@unsloth/Inkling-2-Mini-GGUF}. it taps the looped layers, and inkling 2's drafter is
-        ggml-org PR 32218, open. unsloth's prebuilt carries that PR in its own, which also reads
-        the older layout the published drafter is in
+        {card@unsloth/Inkling-2-Mini-GGUF}. unsloth's guide
+        {url@https://unsloth.ai/docs/models/inkling-2-mini} benchmarks depth 2 fastest on its
+        default padded-vocab drafter (depth 3 on the mainline drafter). it taps the looped layers,
+        and inkling 2's drafter is ggml-org PR 32218, open; unsloth's prebuilt carries that PR in
+        its own, which also reads the older layout the published drafter is in
       alternatives:
       - type: draft-dflash
         repo: maternion/Inkling-2-Mini-DFlash2-GGUF
@@ -10065,9 +10091,11 @@ models:
       merged: '2026-02-10'
     speculative:
       type: draft-mtp
-      n_max: 6
-      note: the draft length unsloth's -MTP- cards run {card@unsloth/Qwen3.5-397B-A17B-MTP-GGUF},
-        which also say parallel slots and a vision projector are not yet supported with it
+      n_max: 2
+      note: unsloth's MTP guide {url@https://unsloth.ai/docs/models/mtp} and the qwen card {card}
+        recommend draft depth 2 (early -MTP- cards ran 6, which hurt decode speed on consumer hardware);
+        unsloth's -MTP- card {card@unsloth/Qwen3.5-397B-A17B-MTP-GGUF} also notes parallel slots and
+        a vision projector are not yet supported with it
     sampling:
       # the vendor's generation_config.json
       thinking:
@@ -12154,7 +12182,10 @@ models:
       merged: '2026-04-02'
     speculative:
       type: draft-mtp
-      n_max: 6
+      n_max: 4
+      note: both the base card {card} and GGUF card
+        {card@yuxinlu1/gemma-4-12B-agentic-fable5-composer2.5-v2-3.5x-tau2-GGUF} test and recommend
+        `--spec-draft-n-max 4`
     ids:
       aa: ''
       gbench: ''
