@@ -829,9 +829,11 @@ def retention_curve():
     # perplexity or kl sweep says the quant moved the weights, not how much of
     # the score survived, and no published mapping turns one into the other --
     # so those ship for a reader to see and are never multiplied by anything.
+    # unmeasured rungs use the size-dependent parametric fitted curve rather
+    # than a single size-blind median over a few measured models (most of which
+    # carry large PLE lookup tables that skew whole-file bpw).
     measured = of_kind(all_curves, "score")
     proxies = of_kind(all_curves, "proxy")
-    median = median_curve(measured)
     return {
         # what a model with no measurement of its own gets, in order
         "fitted": {"points": [list(p) for p in mod.curve_for(mod.DEFAULT_SIZE)],
@@ -841,9 +843,7 @@ def retention_curve():
                              "decay, calibrated to pooled 8b/32b/400b sweeps)",
                    "file": "research/build-tables"},
         "params": mod.CURVE_PARAMS,
-        "median": {"points": median, "of": len(measured),
-                   "source": "the median of %d measured curves" % len(measured),
-                   "file": "research/quant-curves.json"} if median else None,
+        "median": None,
         "measured": measured,
         "proxies": proxies,
         # an allowlist, not a blocklist: what the curve applies to, with

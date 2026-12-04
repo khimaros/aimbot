@@ -3778,23 +3778,33 @@
    "assessed_on": "2026-10-21"
   },
   "Qwen/Qwen4-35B-A3B": {
-   "one_liner": "first open qwen4-series moe (35b/3b active plus a 20.5b lazy-loaded n-gram table) with native 1m context, image and video inputs, and built-in mtp; too new for external benchmarks.",
+   "one_liner": "compact qwen4 moe (35b/3b active plus a lazy-loaded 20.5b n-gram table) that outperforms qwen3.8-27b on artificial analysis v5 with strong abstention, native 1m context and bundled mtp.",
    "use_for": [
-    "coding",
     "agentic / tool use",
+    "coding",
     "long context",
-    "vision / multimodal"
+    "vision / multimodal",
+    "low-hallucination tasks"
    ],
    "avoid_for": [
+    "factual recall",
     "older llama.cpp builds (pre-b12969)"
    ],
-   "notes": "released 2026-12-03 and not yet scored by any leaderboard in this registry, so quality rests on the vendor card rather than independent runs. it scales the qwen4exp hybrid gated deltanet and sparse attention design down from qwen3.8-flash-next to 35b weights (3b active per token), paired with a 20.5b per-layer n-gram table that llama.cpp lazy-loads from disk under --lazy-mode auto and a 1-layer mtp head bundled in unsloth and bartowski quants (separate mtp- sidecars in ggml-org). native context is 1m tokens with image and video inputs via mmproj, and thinking effort is graded across low, high (default) and xhigh plus off. requires llama.cpp b12969 or newer for the qwen4 pre-tokenizer and compact think and tool delimiters.",
-   "confidence": "low",
+   "notes": "artificial analysis v5 scores it ahead of qwen3.8-27b across nearly every shared axis: intelligence {aa5.intelligence:value} against {aa5.intelligence@Qwen/Qwen3.8-27B:value}, briefcase {aa5.briefcase:value} against {aa5.briefcase@Qwen/Qwen3.8-27B:value}, frontiercode {aa5.frontiercode:value} against {aa5.frontiercode@Qwen/Qwen3.8-27B:value} and terminalbench-science {aa5.terminalbench_science:value} against {aa5.terminalbench_science@Qwen/Qwen3.8-27B:value}. on {aa5.automationbench} it also edges past the much larger qwen3.8-flash-next ({aa5.automationbench@Qwen/Qwen3.8-Flash-Next}), and its {aa5.non_hallucination} lifts {aa5.omniscience_index} into positive territory despite modest raw recall ({aa5.omniscience}). vision matches qwen3.8-27b on {aa4.mmmu_pro}. unsloth benchmarked all 21 dynamic v3.1 rungs against bf16 on gsm8k, math-500, cruxeval-o and mmlu-pro (plus bfcl v3 tool use, ruler up to 128k and chartqa/docvqa/textvqa vision), showing near-lossless recovery down to UD-IQ4_XS and solid retention into UD-IQ2_S, while depth-2 bundled mtp adds about 1.3-1.4x decode speed. the 20.5b per-layer n-gram table stays on disk under llama.cpp --lazy-mode auto; requires llama.cpp b12969 or newer for the qwen4 pre-tokenizer and compact think and tool delimiters.",
+   "confidence": "medium",
    "evidence": [
-    "released 2026-12-03; no aa, gbench, lmarena, swe-rebench, epoch or livebench score yet",
-    "card: 35B with 3B active plus 20B n-gram embedding and 2B MTP, 1M native context, Apache 2.0",
-    "gguf headers: qwen4exp, 56.38B params (36.3% per_layer_token_embd), 912 tensors in unsloth/bartowski vs 882 in ggml-org (--no-mtp)",
-    "mainline llama.cpp PR 33626 (b12969) for qwen4 pre-tokenizer and chat template parser"
+    "{aa5.intelligence:value}",
+    "{aa5.automationbench}",
+    "{aa5.briefcase}",
+    "{aa5.non_hallucination}",
+    "{aa5.omniscience_index}",
+    "{aa5.omniscience}",
+    "{aa5.terminalbench_science}",
+    "{aa5.frontiercode}",
+    "{aa5.gdp_pdf}",
+    "{aa4.mmmu_pro}",
+    "unsloth 21-rung dynamic v3.1 benchmark recovery and kl-divergence sweep; bartowski 24-rung kl sweep",
+    "no gbench, lmarena, swe-rebench, epoch or livebench entry yet"
    ],
    "assessed_on": "2026-12-04"
   },

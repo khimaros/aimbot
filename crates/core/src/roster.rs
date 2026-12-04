@@ -557,7 +557,6 @@ pub struct Roster {
     scale_map: HashMap<String, String>,
     ret_params: Option<RetParams>,
     fitted_points: Vec<(f64, f64)>,
-    median_points: Option<Vec<(f64, f64)>>,
     measured: HashMap<String, Vec<MeasuredCurve>>,
     kind_facets: HashMap<String, HashSet<String>>,
 
@@ -1303,11 +1302,6 @@ impl Roster {
             })
         });
         let fitted_points = points_list(ret.get("fitted").and_then(|f| f.get("points")));
-        let median_points = ret
-            .get("median")
-            .and_then(|m| m.get("points"))
-            .map(|p| points_list(Some(p)))
-            .filter(|v| !v.is_empty());
 
         let mut measured: HashMap<String, Vec<MeasuredCurve>> = HashMap::new();
         for (repo, list) in ret
@@ -1375,7 +1369,6 @@ impl Roster {
             scale_map,
             ret_params,
             fitted_points,
-            median_points,
             measured,
             kind_facets,
             budget: hw.get("budget").and_then(Value::as_f64),
@@ -1915,8 +1908,6 @@ impl Roster {
     fn curve_kind(&self, m: &Model, q: Option<&Rung>) -> &'static str {
         if self.measured_for(m, q).is_some() {
             "measured"
-        } else if self.median_points.is_some() {
-            "median"
         } else {
             "fitted"
         }
@@ -1939,9 +1930,6 @@ impl Roster {
                     .min(mine.points[0].1);
             }
             return interpolate(&mine.points, bpw);
-        }
-        if let Some(med) = &self.median_points {
-            return interpolate(med, bpw);
         }
         self.read_fit(self.fit_of(m), n_eff, bpw)
     }

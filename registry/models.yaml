@@ -3629,9 +3629,13 @@ models:
       36.3% of the parameters and uses 128-wide rows that block-256 K/IQ types cannot
       quantize, so every ladder holds it in a block-32 type (IQ4_NL, Q5_0, Q5_1 or Q8_0)
       and llama.cpp lazy-loads it from disk under `--lazy-mode auto` rather than keeping
-      it resident in RAM. unsloth also publishes swappable `engram/` table files for
-      `--ple` {card@unsloth/Qwen4-35B-A3B-GGUF}, and bartowski publishes per-tensor
-      layouts with perplexity and kl-divergence tables {card@bartowski/Qwen4-35B-A3B-GGUF}.
+      it resident in RAM. unsloth ships swappable `engram/` table files for `--ple`
+      {card@unsloth/Qwen4-35B-A3B-GGUF} and documents on its guide
+      {url@https://unsloth.ai/docs/models/qwen4} that a Q8_0 engram cuts UD-Q4_K_XL
+      kl divergence by about 6% (matching BF16) while smaller quants benefit from
+      `min_p=0.01` and `presence_penalty=1.5` to prevent looping; bartowski publishes
+      per-tensor layouts with perplexity and kl-divergence tables
+      {card@bartowski/Qwen4-35B-A3B-GGUF}.
     repos:
     - unsloth/Qwen4-35B-A3B-GGUF
     - ggml-org/Qwen4-35B-A3B-GGUF
@@ -3646,7 +3650,7 @@ models:
         delimiter landed in b12969 {url@https://github.com/ggml-org/llama.cpp/pull/33626}, so older
         builds do not load or parse it cleanly
     ids:
-      aa: ''
+      aa: qwen4-35b-a3b
       gbench: ''
       lmarena: ''
       swerebench: ''
@@ -3654,12 +3658,16 @@ models:
       livebench: ''
     speculative:
       type: draft-mtp
+      n_max: 2
       since: b12969
       note: unsloth and bartowski bundle the single MTP layer into every quant file
         (912 tensors against ggml-org's 882), while ggml-org converts with `--no-mtp`
         and ships standalone `mtp-` sidecars at Q4_0, Q8_0 and BF16
-        {card@ggml-org/Qwen4-35B-A3B-GGUF}. unsloth also keeps a standalone Q8_0 head
-        under `MTP/`
+        {card@ggml-org/Qwen4-35B-A3B-GGUF}. unsloth's guide
+        {url@https://unsloth.ai/docs/models/qwen4#mtp-speculative-decoding} recommends
+        depth 2 (acceptance 0.68 at depth 2 vs 0.89 at 1 and 0.48-0.51 at 3; 1.40x
+        code decode on M5 Max, with depths 3 and 4 slower than 2) and scales the
+        bundled head from Q4_K up to BF16 across its ladder
     sampling:
       thinking:
         source: quant-card
@@ -9243,7 +9251,7 @@ models:
       gbench: ''
       lmarena: ''
       swerebench: ''
-      epoch: ''
+      epoch: inkling-2-mini
       livebench: ''
     runtime:
       arch: inkling2_loop
@@ -10569,7 +10577,7 @@ models:
             a comparison made against a reference from the same fp8 source'
     - AtomicChat/Hy4-flash-GGUF
     ids:
-      aa: ''
+      aa: tencent-hy4-flash
       gbench: ''
       lmarena: ''
       swerebench: ''
