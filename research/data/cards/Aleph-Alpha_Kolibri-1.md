@@ -2,27 +2,27 @@
 license: "apache-2.0"
 pipeline_tag: text-generation
 library_name: transformers
-base_model: Aleph-Alpha/Kolibri-1-BF16
+base_model: Aleph-Alpha/Bienenelfe-1-BF16
 tags:
   - reasoning
   - moe
 language:
   - de
   - en
-new_version: Aleph-Alpha/Kolibri-1.1
+new_version: Aleph-Alpha/Bienenelfe-1.1
 ---
 
-# Kolibri
+# Bienenelfe
 
-[Tech report](https://aleph-alpha.com/downloads/tech-report.pdf) | [Tech blog](https://aleph-alpha.com/en/blog/kolibri-has-landed-a-sovereign-open-weight-model/)
+[Tech report](https://arxiv.org/pdf/2610.31945) | [Tech blog](https://aleph-alpha.com/en/blog/bienenelfe-has-landed-a-sovereign-open-weight-model/)
 
-Kolibri is Aleph Alpha's mixture-of-experts (MoE) reasoning model, with a
+Bienenelfe is Aleph Alpha's mixture-of-experts (MoE) reasoning model, with a
 focus on German and English. The model supports an explicit reasoning mode
 and tool calling. It is optimized for long-context and inference efficiency.
 
 ## Model overview
 
-| Model | Kolibri 1 |
+| Model | Bienenelfe 1 |
 | --- | --- |
 | Model Provider | Aleph Alpha GmbH |
 | Model Developer | Aleph Alpha Research GmbH |
@@ -44,17 +44,17 @@ and tool calling. It is optimized for long-context and inference efficiency.
 | Training Data | Pre-training: Trained on 20T tokens of a filtered, bilingual corpus (~62.5% English, ~23.9% German, ~13.6% code) combining curated web data, synthetic rephrasings and translations, and high-quality sources. Additionally trained on 3.44T in mid-training and 201B for long-context extension.<br>Post-training: The SFT mix contained filtered, bilingual data that combines open-source datasets and synthetically generated data. For RL we used a broad mix of environments that cover reasoning, agentic, and instruction following use-cases. |
 | Training method | We trained a transformer 50-layer MoE model with 4:1 SWA:GQA attention, using Muon and Exact Quantile Balancing on 384 experts per layer, with 1 shared and 6 routed. |
 | Computing Resources | *Pre-training* (based on actual measurements), *excluding mid-training and long-context*: Hardware: 768 NVIDIA B200 (96 HGX 8xB200 nodes); Parallelism: EP8 FSDP16 DP6; Time: 21 days (511h, 392k GPUh)<br>*Mid-training*: 5 days, 90k GPUh (same setup as above)<br>*Long-Context*: 13h, 10k GPUh (same setup as above except parallelism: FSDP128 DP6)<br>FLOPS: **6.4e23** |
-| Tech Report | <https://aleph-alpha.com/downloads/tech-report.pdf> |
+| Tech Report | <https://arxiv.org/pdf/2610.31945> |
 
 ## Intended use
 
-Kolibri is intended to process text input and output in German and English
+Bienenelfe is intended to process text input and output in German and English
 and to perform a wide range of tasks beyond natural-language generation, for
 example multi-step reasoning, coding, structured extraction,
 retrieval-augmented generation, long-document processing and agentic tool
 calling.
 
-Kolibri was pre-trained on sequences of 16,384 tokens, mid-trained on 65,536
+Bienenelfe was pre-trained on sequences of 16,384 tokens, mid-trained on 65,536
 and trained on 262,144 tokens in a final long-context phase, which is its
 native context length. Because positional encoding is applied only in the
 sliding-window layers, the context can be extended beyond that length
@@ -62,15 +62,15 @@ without any position scaling, in principle to arbitrary lengths. We have
 validated quality and serving efficiency up to 1,048,576 tokens. For
 latency- or throughput-sensitive deployments and for complex tasks, we
 recommend contexts of at most 262,144 tokens. See the
-[technical report](https://aleph-alpha.com/downloads/tech-report.pdf) for details.
+[technical report](https://arxiv.org/pdf/2610.31945) for details.
 
-For the kinds of systems Kolibri is meant to be integrated into, see AI
+For the kinds of systems Bienenelfe is meant to be integrated into, see AI
 system types below; for uses that we encourage users to refrain from, see
 Responsible Use.
 
 ## Design goals
 
-Kolibri is designed to deliver strong German and English performance at low
+Bienenelfe is designed to deliver strong German and English performance at low
 serving cost. Its mixture-of-experts architecture activates only a small
 fraction of its parameters for each token, keeping compute per token low
 while retaining the capacity of a much larger model. The trade-off is
@@ -83,7 +83,7 @@ two languages rather than many is a deliberate choice of depth over breadth.
 
 ## AI system types
 
-Kolibri is intended for integration into conversational assistants and
+Bienenelfe is intended for integration into conversational assistants and
 agentic workflows in German and English, in which a person reviews the
 model's output before it is acted on rather than autonomous systems that act
 unreviewed. It suits document-processing and drafting systems,
@@ -115,7 +115,7 @@ with the number of nodes and the runtime to obtain a total energy estimate.
 
 ### Transformers
 
-Kolibri runs with Transformers, which supports it natively from version
+Bienenelfe runs with Transformers, which supports it natively from version
 5.20:
 
 ```bash
@@ -127,7 +127,7 @@ pip install "transformers[kernels,torch]>=5.20"
 ```python
 from transformers import pipeline
 
-pipe = pipeline("text-generation", model="Aleph-Alpha/Kolibri-1", device_map="auto")
+pipe = pipeline("text-generation", model="Aleph-Alpha/Bienenelfe-1", device_map="auto")
 messages = [{"role": "user", "content": "Erkläre kurz, was ein Mixture-of-Experts-Modell ist."}]
 out = pipe(messages, max_new_tokens=1024)
 print(out[0]["generated_text"][-1]["content"])
@@ -138,7 +138,7 @@ print(out[0]["generated_text"][-1]["content"])
 ```python
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-model_id = "Aleph-Alpha/Kolibri-1"
+model_id = "Aleph-Alpha/Bienenelfe-1"
 tokenizer = AutoTokenizer.from_pretrained(model_id)
 model = AutoModelForCausalLM.from_pretrained(model_id, device_map="auto")
 
@@ -162,7 +162,7 @@ Drop `enable_thinking=False` to let the model reason first, and raise
 
 ### vLLM
 
-vLLM supports Kolibri natively from version 0.33.0 through its Transformers
+vLLM supports Bienenelfe natively from version 0.33.0 through its Transformers
 modeling backend
 ([vllm-project/vllm#60827](https://github.com/vllm-project/vllm/pull/60827)):
 
@@ -173,27 +173,14 @@ pip install "vllm>=0.33.0"
 Serve the model with reasoning and tool-calling enabled:
 
 ```bash
-vllm serve Aleph-Alpha/Kolibri-1 --kv-cache-dtype fp8 \
+vllm serve Aleph-Alpha/Bienenelfe-1 --kv-cache-dtype fp8 \
   --reasoning-parser hf \
   --tool-call-parser hf \
   --enable-auto-tool-choice
 ```
 
-The `hf` parsers read Kolibri's output format from the checkpoint's response
+The `hf` parsers read Bienenelfe's output format from the checkpoint's response
 template.
-
-For `vllm<0.33.0`, use the **aleph-alpha-inference** package that provides the
-Kolibri vLLM plugin instead. Either use the container image
-`ghcr.io/aleph-alpha/aleph-alpha-inference`, or install the package from
-[Aleph-Alpha/aleph-alpha-inference](https://github.com/Aleph-Alpha/aleph-alpha-inference),
-which also installs the vLLM version it supports:
-
-```bash
-pip install 'aleph-alpha-inference>=1'
-```
-
-With the plugin, serve with `--reasoning-parser kolibri1 --tool-call-parser
-kolibri1` instead.
 
 To serve contexts beyond 262,144 tokens, add `--max-model-len 1048576
 --hf-overrides '{"max_position_embeddings": 1048576}'`.
@@ -209,7 +196,7 @@ from openai import OpenAI
 client = OpenAI(base_url="http://localhost:8000/v1", api_key="EMPTY")
 
 response = client.chat.completions.create(
-    model="Aleph-Alpha/Kolibri-1",
+    model="Aleph-Alpha/Bienenelfe-1",
     messages=[
         {
             "role": "user",
@@ -228,7 +215,7 @@ print(response.choices[0].message.content)
 
 ### Reasoning mode
 
-Kolibri supports explicit thinking effort levels that need to be configured
+Bienenelfe supports explicit thinking effort levels that need to be configured
 through the chat template. You can pass `reasoning_effort` values `low`,
 `medium` and `high` to configure the amount of effort our model puts into
 finding the answer. You can disable thinking altogether by setting
@@ -251,7 +238,7 @@ import json
 from openai import OpenAI
 
 client = OpenAI(base_url="http://localhost:8000/v1", api_key="EMPTY")
-MODEL = "Aleph-Alpha/Kolibri-1"
+MODEL = "Aleph-Alpha/Bienenelfe-1"
 
 tools = [
     {
@@ -313,7 +300,7 @@ so they are greyed out and unmarked.
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Type</th><th colspan="12" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4)">MoE</th><th colspan="2" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8)">Dense</th></tr>
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Active parameters</th><th colspan="7" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">3B</th><th colspan="3" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">4-6B</th><th colspan="2" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">12B</th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">27B</th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">70B</th></tr>
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left"></th><th colspan="2" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Ours</th><th colspan="5" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Baseline models</th><th colspan="3" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25)"></th><th colspan="2" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25)"></th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8)"></th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"></th></tr>
-<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri Origin</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GLM-4.7 Flash 30B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Nano 30B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.5 35B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.6 35B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3-Next 80B-A3B Thinking</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B IT</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GPT-OSS 120B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Mistral Small 4 119B-A6B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GLM-4.5 Air 106B-A12B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Super 120B-A12B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.8 27B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Apertus 70B Instruct</div></th></tr>
+<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe Origin</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GLM-4.7 Flash 30B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Nano 30B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.5 35B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.6 35B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3-Next 80B-A3B Thinking</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B IT</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GPT-OSS 120B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Mistral Small 4 119B-A6B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GLM-4.5 Air 106B-A12B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Super 120B-A12B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.8 27B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Apertus 70B Instruct</div></th></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px">Overall (EN)</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4)"><b><ins>75.5</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right">54.1</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4)">64.7</td><td style="border: 0; padding: 2px 4px; text-align: right">65.6</td><td style="border: 0; padding: 2px 4px; text-align: right">74.7</td><td style="border: 0; padding: 2px 4px; text-align: right">71.4</td><td style="border: 0; padding: 2px 4px; text-align: right">62.4</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25)">71.9</td><td style="border: 0; padding: 2px 4px; text-align: right"><ins>72.3</ins></td><td style="border: 0; padding: 2px 4px; text-align: right">63.1</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25)">64.4</td><td style="border: 0; padding: 2px 4px; text-align: right"><ins>73.0</ins></td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8)">80.2</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">–</td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px">Overall (DE)</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4)"><b><ins>70.8</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right">46.4</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4)">50.4</td><td style="border: 0; padding: 2px 4px; text-align: right">59.3</td><td style="border: 0; padding: 2px 4px; text-align: right">69.8</td><td style="border: 0; padding: 2px 4px; text-align: right">67.3</td><td style="border: 0; padding: 2px 4px; text-align: right">58.0</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25)">66.3</td><td style="border: 0; padding: 2px 4px; text-align: right"><ins>70.2</ins></td><td style="border: 0; padding: 2px 4px; text-align: right">61.4</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25)">64.8</td><td style="border: 0; padding: 2px 4px; text-align: right"><ins>67.9</ins></td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8)">79.9</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">–</td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; font-weight: bold; border-top: 1px solid rgba(128, 128, 128, 0.4)">Knowledge</td><td style="border: 0; padding: 2px 4px; border-left: 1px solid rgba(128, 128, 128, 0.4); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 1px solid rgba(128, 128, 128, 0.4); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 3px solid rgba(128, 128, 128, 0.25); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 3px solid rgba(128, 128, 128, 0.25); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 3px solid rgba(128, 128, 128, 0.25); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 1px solid rgba(128, 128, 128, 0.4); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td></tr>
@@ -394,7 +381,7 @@ so they are greyed out and unmarked.
 > [eval-framework](https://github.com/Aleph-Alpha-Research/eval-framework/)
 > for most benchmarks and [Harbor](https://github.com/harbor-framework/harbor)
 > for TerminalBench and SWE-Bench. Each model uses its documented context
-> window and sampling parameters, with Kolibri at reasoning effort `high`. A
+> window and sampling parameters, with Bienenelfe at reasoning effort `high`. A
 > model reports no score (–) when it cannot call tools or when a prompt or
 > agent trajectory exceeds its window; long-context benchmarks instead score
 > an overlength prompt as 0.
@@ -406,14 +393,14 @@ so they are greyed out and unmarked.
 
 ### Pre-training
 
-All models in the table below are pre-trained base models. Kolibri Base is
-the checkpoint Kolibri's post-training starts from.
+All models in the table below are pre-trained base models. Bienenelfe Base is
+the checkpoint Bienenelfe's post-training starts from.
 
 <table style="border: 0; border-collapse: collapse; border-top: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); font-size: 0.8em">
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Type</th><th colspan="7" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4)">MoE</th><th colspan="3" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8)">Dense</th></tr>
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Active parameters</th><th colspan="5" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">3-4B</th><th colspan="2" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">12B</th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">7B</th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">32B</th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">70B</th></tr>
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left"></th><th colspan="2" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Ours</th><th colspan="3" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Baseline models</th><th colspan="2" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25)"></th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8)"></th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"></th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"></th></tr>
-<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri Origin Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Nano 30B-A3B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.5 35B-A3B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GLM-4.5 Air 106B-A12B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Super 120B-A12B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">OLMo 3 7B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">OLMo 3 32B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Apertus 70B Base</div></th></tr>
+<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe Origin Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Nano 30B-A3B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.5 35B-A3B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GLM-4.5 Air 106B-A12B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Super 120B-A12B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">OLMo 3 7B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">OLMo 3 32B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Apertus 70B Base</div></th></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px">Overall (EN)</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4)"><ins>81.1</ins></td><td style="border: 0; padding: 2px 4px; text-align: right">58.4</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4)">58.1</td><td style="border: 0; padding: 2px 4px; text-align: right">77.5</td><td style="border: 0; padding: 2px 4px; text-align: right">73.8</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25)">77.1</td><td style="border: 0; padding: 2px 4px; text-align: right"><b><ins>83.1</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8)">57.6</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">67.9</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">48.6</td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px">Overall (DE)</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4)"><ins>81.5</ins></td><td style="border: 0; padding: 2px 4px; text-align: right">61.1</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4)">61.1</td><td style="border: 0; padding: 2px 4px; text-align: right">76.0</td><td style="border: 0; padding: 2px 4px; text-align: right">76.6</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25)">79.4</td><td style="border: 0; padding: 2px 4px; text-align: right"><b><ins>85.0</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8)">48.0</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">65.2</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">50.5</td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; font-weight: bold; border-top: 1px solid rgba(128, 128, 128, 0.4)">General Knowledge</td><td style="border: 0; padding: 2px 4px; border-left: 1px solid rgba(128, 128, 128, 0.4); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 1px solid rgba(128, 128, 128, 0.4); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 3px solid rgba(128, 128, 128, 0.25); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 3px solid rgba(128, 128, 128, 0.25); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 1px solid rgba(128, 128, 128, 0.4); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 1px solid rgba(128, 128, 128, 0.4); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td></tr>
@@ -475,7 +462,7 @@ the checkpoint Kolibri's post-training starts from.
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Type</th><th colspan="5" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4)">MoE</th><th colspan="3" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8)">Dense</th></tr>
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Active parameters</th><th colspan="5" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">3-4B</th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">7B</th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">32B</th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">70B</th></tr>
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left"></th><th colspan="2" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Ours</th><th colspan="3" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Baseline models</th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8)"></th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"></th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"></th></tr>
-<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri Origin Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Nano 30B-A3B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.5 35B-A3B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">OLMo 3 7B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">OLMo 3 32B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Apertus 70B Base</div></th></tr>
+<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe Origin Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Nano 30B-A3B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.5 35B-A3B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">OLMo 3 7B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">OLMo 3 32B Base</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Apertus 70B Base</div></th></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; font-weight: bold; border-top: 1px solid rgba(128, 128, 128, 0.4)">RULER</td><td style="border: 0; padding: 2px 4px; border-left: 1px solid rgba(128, 128, 128, 0.4); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 1px solid rgba(128, 128, 128, 0.4); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 3px solid rgba(128, 128, 128, 0.25); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 1px solid rgba(128, 128, 128, 0.4); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td><td style="border: 0; padding: 2px 4px; border-left: 1px solid rgba(128, 128, 128, 0.4); border-top: 1px solid rgba(128, 128, 128, 0.4)"></td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; font-style: italic">4k</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); font-style: italic">86.9</td><td style="border: 0; padding: 2px 4px; text-align: right; font-style: italic">91.8</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); font-style: italic">84.7</td><td style="border: 0; padding: 2px 4px; text-align: right; font-style: italic">94.6</td><td style="border: 0; padding: 2px 4px; text-align: right; font-style: italic"><b><ins>96.3</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); font-style: italic; color: rgba(128, 128, 128, 0.8)">92.0</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); font-style: italic; color: rgba(128, 128, 128, 0.8)">94.8</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); font-style: italic; color: rgba(128, 128, 128, 0.8)">89.5</td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; font-style: italic">8k</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); font-style: italic">83.7</td><td style="border: 0; padding: 2px 4px; text-align: right; font-style: italic">88.8</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); font-style: italic">85.0</td><td style="border: 0; padding: 2px 4px; text-align: right; font-style: italic">93.4</td><td style="border: 0; padding: 2px 4px; text-align: right; font-style: italic"><b><ins>95.3</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); font-style: italic; color: rgba(128, 128, 128, 0.8)">80.8</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); font-style: italic; color: rgba(128, 128, 128, 0.8)">92.6</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 1px solid rgba(128, 128, 128, 0.4); font-style: italic; color: rgba(128, 128, 128, 0.8)">77.7</td></tr>
@@ -500,13 +487,13 @@ the checkpoint Kolibri's post-training starts from.
 > report none at 64k either: its prompts slightly exceed that under some
 > tokenizers. Gemma 4 26B-A4B Base reports none at 256k: with the answer
 > budget, its prompts exceed its 262,144-token window. At 512k and 1M,
-> Kolibri Base and Qwen3.5 35B-A3B Base are served beyond their
+> Bienenelfe Base and Qwen3.5 35B-A3B Base are served beyond their
 > 262,144-token trained window, Qwen3.5 with static YaRN (factor 4) at every
 > length; Nemotron 3 Nano 30B-A3B Base supports up to 1M.
 >
 > The HELMET rows are the mean of four HELMET tasks at that length: JSON KV
 > and RAG QA scored by substring exact match, RULER MK3 by recall, and
-> InfBench multiple choice by exact match. Apertus 70B Base and Kolibri
+> InfBench multiple choice by exact match. Apertus 70B Base and Bienenelfe
 > Origin Base report none at 64k: some RAG QA prompts exceed their
 > 65,536-token window.
 
@@ -593,7 +580,7 @@ reductions, and a maximum gradient norm of 1.0.
 
 #### Pre-training data sources
 
-Kolibri was trained on a filtered, bilingual (German/English) corpus
+Bienenelfe was trained on a filtered, bilingual (German/English) corpus
 combining curated web data, synthetic rephrasings and translations, and
 high-quality curated sources. We trained on 20T tokens, followed by 3.44T
 tokens in a mid-training stage and 201B tokens in a long-context adaptation
@@ -730,7 +717,7 @@ Post-training was split into two phases: A supervised fine-tuning stage that
 instilled reasoning and instruction following capabilities and a
 reinforcement learning stage that fine-tuned the long-context behavior
 across a broad set of environments. Across both stages we put particular
-focus on the key capabilities that shape the strengths of Kolibri.
+focus on the key capabilities that shape the strengths of Bienenelfe.
 
 #### Capabilities
 
@@ -742,7 +729,7 @@ continued this training in RL, where we used German environments and
 included a language consistency reward for both the reasoning trace and the
 answer.
 
-**Reasoning Effort.** Kolibri can answer directly (reasoning effort `none`)
+**Reasoning Effort.** Bienenelfe can answer directly (reasoning effort `none`)
 or reason at `low`, `medium` or `high` reasoning effort, which the chat
 template requests through a fixed sentence in the system prompt. In SFT, we
 assigned reasoning effort labels based on observed dataset-specific
@@ -750,10 +737,10 @@ reasoning length statistics and judged difficulty, while on RL side we
 trained each task across all reasoning levels with different length
 penalties.
 
-**Safety.** Kolibri was trained in SFT to decline harmful and illegal
+**Safety.** Bienenelfe was trained in SFT to decline harmful and illegal
 requests while still providing partial answers where appropriate. The
 safeguards trained into the model do not replace safeguards at the solution
-level. When integrating Kolibri into an application, these should be
+level. When integrating Bienenelfe into an application, these should be
 supplemented with additional appropriate measures, such as content filtering
 and output validation.
 
@@ -762,14 +749,14 @@ during pre-training, we incorporated safety data in our SFT mix that provide
 refusals to PII extraction attacks. Refusals on such behavior were measured
 as part of our safety evaluations.
 
-**Long Context.** We trained Kolibri on context windows up to 256k tokens,
+**Long Context.** We trained Bienenelfe on context windows up to 256k tokens,
 which enables reasoning over large documents. Since most datasets usually
 focus on short-context, we curated datasets that contained long-context
 documents based on publicly available data (e.g., from German legislative
 documents) with corresponding question/answering prompts. We similarly
 trained on long-context question-answer during RL.
 
-**Agentic Use and Tool Calling.** We trained Kolibri to perform well in
+**Agentic Use and Tool Calling.** We trained Bienenelfe to perform well in
 agentic settings involving tool calls and terminal interactions. For
 permissively available agentic SFT datasets, we regenerated the reasoning
 traces.
@@ -854,9 +841,9 @@ to hint the model towards the correct solutions.
 ## Responsible Use
 
 Acknowledging the permissive nature of the license under which the weights of
-Kolibri are released, we do not implement an acceptable use policy. We
+Bienenelfe are released, we do not implement an acceptable use policy. We
 nevertheless raise awareness and encourage users to refrain from engaging in
-unlawful activity. Kolibri should not be used for illegal or unlawful actions
+unlawful activity. Bienenelfe should not be used for illegal or unlawful actions
 of any kind and with any illegal or unlawful content. This includes, in
 particular, prohibited practices according to Article 5 of Regulation (EU)
 2024/1689 (EU AI Act) and other illegal activities such as engaging in
@@ -866,9 +853,9 @@ promoting malicious code, any other criminal activities or activities risking
 death or harm, including those related to military or nuclear applications, and
 activities not in compliance with sanction regimes, technology export
 regulations, and other restrictions that may apply by law. Additionally, we ask
-users not to engage in any use of Kolibri which could constitute an
+users not to engage in any use of Bienenelfe which could constitute an
 infringement of any intellectual property rights, especially copyright.
-Kolibri should be used following ethical standards.
+Bienenelfe should be used following ethical standards.
 
 ## Risks and limitations
 
@@ -989,7 +976,7 @@ research topic in the AI science community.
 
 **Public summary**
 
-| Summary about the content used for training (according to the European Commission's template) | [aleph-alpha.com/downloads/data-summary.pdf](https://aleph-alpha.com/downloads/data-summary.pdf) |
+| Summary about the content used for training (according to the European Commission's template) | [aleph-alpha.com/downloads/bienenelfe_1_-_data_summary.pdf](https://aleph-alpha.com/downloads/bienenelfe_1_-_data_summary.pdf) |
 | --- | --- |
 
 ## License and terms

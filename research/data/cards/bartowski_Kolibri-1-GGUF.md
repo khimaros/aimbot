@@ -1,22 +1,25 @@
 ---
 quantized_by: bartowski
 pipeline_tag: text-generation
-base_model: Aleph-Alpha/Kolibri-1-BF16
-language:
-- de
-- en
-base_model_relation: quantized
-license: apache-2.0
 tags:
 - reasoning
 - moe
+license: apache-2.0
+new_version: Aleph-Alpha/Kolibri-1.1
+language:
+- de
+- en
+base_model: Aleph-Alpha/Kolibri-1
+base_model_relation: quantized
 ---
 
 ## Llamacpp imatrix Quantizations of Kolibri-1 by Aleph-Alpha
 
-Using <a href="https://github.com/ggml-org/llama.cpp/">llama.cpp</a> release <a href="https://github.com/ggml-org/llama.cpp/releases/tag/b11716">b11716</a> for quantization.
+Using <a href="https://github.com/ggml-org/llama.cpp/">llama.cpp</a> release <a href="https://github.com/ggml-org/llama.cpp/releases/tag/b12843">b12843</a> for quantization.
 
-Original model: https://huggingface.co/Aleph-Alpha/Kolibri-1-BF16
+Original model: https://huggingface.co/Aleph-Alpha/Kolibri-1
+
+<p>Kolibri-1 is a text-only mixture-of-experts chat model from Aleph Alpha, built for German and English with an explicit reasoning mode and tool calling. It is meant for multi-step reasoning, retrieval-augmented generation, coding and agentic assistant work. <em>(AI generated)</em></p>
 
 **Model details:**
 - Parameter count: 78B (source checkpoint)
@@ -148,7 +151,7 @@ llama-server -hf bartowski/Kolibri-1-GGUF:Q4_K_M
 
 llama-server includes a built-in chat web UI, served at http://localhost:8080 by default.
 
-These quants were made with llama.cpp release b11716 - if this model's architecture is newly supported, you'll need that release or newer to run them.
+These quants were made with llama.cpp release b12843 - if this model's architecture is newly supported, you'll need that release or newer to run them.
 
 They also work in: [LM Studio](https://lmstudio.ai/) · [koboldcpp](https://github.com/LostRuins/koboldcpp) · [ramalama](https://github.com/containers/ramalama) · [Jan AI](https://www.jan.ai/) · [Text Generation Web UI](https://github.com/oobabooga/text-generation-webui) · [LoLLMs](https://github.com/ParisNeo/lollms) · [Atomic Chat](https://atomic.chat/)
 
@@ -156,9 +159,9 @@ They also work in: [LM Studio](https://lmstudio.ai/) · [koboldcpp](https://gith
 
 Some of these files were built with a layout computed for this model instead of llama.cpp's standard one-size-fits-all rules. A Q4_K_M is still mostly Q4_K; the extra precision goes to the weights this particular model is most sensitive to. The S, M or L in a name says how much of the model stays at the base precision: about 90 % for S, 70 % for M and 50 % for L. An `_L` name is simply the large size of its family. Q4_K_L is to Q4_K_M what Q4_K_M is to Q4_K_S; Q6_K_S, Q6_K and Q6_K_L are the small, medium and large sizes of Q6_K, with Q6_K_L about halfway to Q8_0. In earlier releases an `_L` name meant the embedding and output weights were kept at Q8_0; in these files it means the larger size of the base type. There is no size target, so each file's bits per weight is reported rather than promised.
 
-The layout each of these files was built with is published in the [`layouts/`](https://huggingface.co/bartowski/Kolibri-1-GGUF/tree/main/layouts) folder: `<file>.tensor-types.txt` is the exact `--tensor-type-file` given to `llama-quantize`, and `<file>.layout.json` records how it was computed, including the generator version, the llama.cpp release and the commit, so any of them can be rebuilt. The code that computed them is public at [`quantization-config`](https://github.com/bartowski1182/quantization-config); its tag `key-3bf8b43e20a68f0b` is the exact snapshot these files record. The method is described in [this write-up](https://huggingface.co/blog/bartowski/per-tensor-layout-maps-for-gguf-quantization).
+The layout each of these files was built with is published in the [`layouts/`](https://huggingface.co/bartowski/Kolibri-1-GGUF/tree/main/layouts) folder: `<file>.tensor-types.txt` is the exact `--tensor-type-file` given to `llama-quantize`, and `<file>.layout.json` records how it was computed, including the generator version, the llama.cpp release and the commit, so any of them can be rebuilt. The code that computed them is public at [`quantization-config`](https://github.com/bartowski1182/quantization-config); its tag `key-e91381584eebe40f` is the exact snapshot these files record. The method is described in [this write-up](https://huggingface.co/blog/bartowski/per-tensor-layout-maps-for-gguf-quantization).
 
-Checked on this model before any of these files were released: Q4_K_M reached 0.67×, Q3_K_M 0.60× and IQ1_S 0.86× the KL divergence of the standard layout at the same file size.
+Checked on [bartowski/Kolibri-1-GGUF](https://huggingface.co/bartowski/Kolibri-1-GGUF) (same architecture and tensor shapes) before any of these files were released: Q4_K_M reached 0.67×, Q3_K_M 0.60× and IQ1_S 0.86× the KL divergence of the standard layout at the same file size.
 
 <details>
 <summary>Layout details</summary>
@@ -191,7 +194,7 @@ Files built from a computed layout:
 | IQ1_M | 19.77GB | 1.95 | 2.03 | 70 % |
 | IQ1_S | 17.61GB | 1.73 | 1.80 | 70 % |
 
-Checked on this model: the computed layout against the standard one, measured by KL divergence against the unquantized model. The ratio compares each computed file with the standard ladder read at that file's own size, so it can differ from the two KLD columns when the two files differ in size.
+Checked on [bartowski/Kolibri-1-GGUF](https://huggingface.co/bartowski/Kolibri-1-GGUF), which shares this model's architecture and tensor shapes: the computed layout against the standard one, measured by KL divergence against the unquantized model. The ratio compares each computed file with the standard ladder read at that file's own size, so it can differ from the two KLD columns when the two files differ in size.
 
 | Quant | Computed layout KLD | Standard layout KLD | Ratio at equal size | Size vs standard file |
 | ----- | ------------------- | ------------------- | ------------------- | --------------------- |
@@ -215,8 +218,8 @@ All quants made using imatrix option, with a calibration corpus rendered through
   "recipe": "calibration-v6",
   "encoder": "chat_template",
   "library_versions": {
-    "transformers": "5.9.0",
-    "tokenizers": "0.22.2",
+    "transformers": "5.20.2",
+    "tokenizers": "0.23.3",
     "tiktoken": "0.14.0",
     "blobfile": "3.3.0",
     "huggingface_hub": "1.31.0"

@@ -84,6 +84,10 @@ HIGHLIGHT_CHARS = 240
 BENCH = {
     "terminalbench": "terminalbench", "terminalbench21": "terminalbench",
     "terminalbench20": "terminalbench", "terminusterminalbench": "terminalbench",
+    "terminalbench40": "terminalbench_v40", "terminalbench41": "terminalbench_v41",
+    "terminalbenchscience": "terminalbench_science",
+    "terminalbenchhard": "terminalbench_hard",
+    "frontiercode": "frontiercode", "frontierswe": "frontierswe",
     "gpqa": "gpqa", "gpqadiamond": "gpqa",
     "hle": "hle", "humanityslastexam": "hle",
     "swebenchverified": "swebench_verified", "swebench": "swebench_verified",
@@ -229,7 +233,12 @@ def parse_tables(tables, repo, names):
             if not key:
                 unmatched.append({"label": row[0], "value": float(val)})
                 continue
-            claimed[key] = float(val)
+            num = float(val)
+            # GDPval-AA 2.x switched from 0-100 shares to ~1400 Elo ratings;
+            # keep Elo claims out of the percentage-scale `gdpval` key.
+            if key == "gdpval" and num > 100:
+                key = "gdpval_elo"
+            claimed[key] = num
             peers = {}
             for i, cell in enumerate(header):
                 if i in (0, col) or len(row) <= i:

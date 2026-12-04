@@ -43,7 +43,7 @@ version: 1
 # analyze-correlations --redundancy. swe-rebench gave 0.05: its newest task
 # window closed 2026-07-24 and it has run none of the models released since.
 weights:
-  aa5.terminalbench_v40: 0.15
+  aa5.terminalbench_v41: 0.15
   aa5.frontiercode: 0.15
   aa4.scicode: 0.10
   aa4.terminalbench: 0.10
@@ -51,14 +51,22 @@ weights:
   aa5.non_hallucination: 0.10
   gbench.agentic: 0.10
   lmarena.rating: 0.10
-  swerebench.resolved: 0.05
-  # livebench is the sixth text board over the coding, math and reasoning axes the
-  # four above already weight, its rows are hosted endpoints rather than one
-  # harness run over a checkpoint, and no redundancy analysis of it against the
-  # boards it overlaps has been done. so all eight of its facets ride at zero, the
-  # way image editing and `jev.sealed` do: on the model, rankable by a reader who
-  # moves the slider, and weighted once somebody has said what they add.
+  seal.swe_atlas: 0.05
+  # swe-rebench's newest task window closed 2026-07-24 and has scored none of
+  # the Sep-Dec 2026 releases; scale seal's swe atlas (active Dec 2026, 16% new
+  # information over AA v5) takes its 0.05 slot in default while swe-rebench
+  # remains rankable at 0.0 and at 0.05 in coding.
+  swerebench.resolved: 0.0
+  # livebench v1/v2 and the remaining seal / lmarena boards stay at 0.0 in the
+  # default composite so they are visible and rankable by slider without double
+  # counting the axes already weighted above.
   livebench.*: 0.0
+  livebench2.*: 0.0
+  seal.swe_bench_pro_v2: 0.0
+  seal.multichallenge: 0.0
+  seal.mcp_atlas: 0.0
+  lmarena.webdev: 0.0
+  lmarena.agent: 0.0
   community.*: 0.05
   card.*: 0.00
   # the open asr leaderboard carries the transcription half at more depth than
@@ -136,6 +144,7 @@ weights:
 # with the other at that slot and the two rank the bridging models at 0.84
 successors:
 - [aa4.terminalbench, aa5.terminalbench_v40]
+- [aa5.terminalbench_v40, aa5.terminalbench_v41]
 - [aa4.scicode, aa5.frontiercode]
 - [aa4.omniscience_index, aa5.omniscience_index]
 - [aa4.omniscience, aa5.omniscience]
@@ -145,6 +154,12 @@ successors:
 - [aa4.critpt, aa5.critpt_hard]
 - [aa4.gdpval, aa5.briefcase]
 - [aa4.tau2, aa5.automationbench]
+- [aa4.lcr, aa5.mlcr]
+- [livebench.score, livebench2.score]
+- [livebench.coding, livebench2.coding]
+- [livebench.agentic, livebench2.long_agentic]
+- [livebench.reasoning, livebench2.reasoning]
+- [livebench.data, livebench2.data]
 - [epoch.weirdml, epoch.weirdml_v3]
 
 # the named weightings the page offers, each a whole answer to "what is
@@ -176,25 +191,28 @@ presets:
     aa4.scicode: 0.15
     gbench.oneshot: 0.20
     gbench.agentic: 0.15
-    swerebench.resolved: 0.15
+    seal.swe_atlas: 0.10
+    swerebench.resolved: 0.05
     card.*: 0.05
     community.*: 0.05
 - k: agentic
   title: agentic and tool use
   weights:
-    aa5.terminalbench_v40: 0.25
+    aa5.terminalbench_v41: 0.25
     aa4.terminalbench: 0.10
-    aa5.automationbench: 0.20
-    aa4.tau2: 0.10
-    gbench.agentic: 0.25
-    aa4.lcr: 0.05
+    aa5.automationbench: 0.15
+    aa4.tau2: 0.05
+    gbench.agentic: 0.20
+    lmarena.agent: 0.10
+    seal.mcp_atlas: 0.05
+    aa5.mlcr: 0.05
     community.*: 0.05
 - k: ml
   title: ml development and kernels
   weights:
     aa5.frontiercode: 0.15
     aa4.scicode: 0.15
-    aa5.terminalbench_v40: 0.15
+    aa5.terminalbench_v41: 0.15
     aa5.terminalbench_science: 0.15
     epoch.weirdml: 0.10
     epoch.ale_bench: 0.10
@@ -211,15 +229,16 @@ presets:
     aa5.omniscience_index: 0.15
     aa5.non_hallucination: 0.10
     aa5.hle_diamond: 0.15
-    aa4.lcr: 0.10
+    aa5.mlcr: 0.05
+    aa4.lcr: 0.05
 - k: chat
   title: chat and general assistant
   weights:
-    lmarena.rating: 0.30
-    aa4.ifbench: 0.15
+    lmarena.rating: 0.35
+    seal.multichallenge: 0.15
     aa5.non_hallucination: 0.20
-    aa5.omniscience: 0.15
-    aa4.gpqa: 0.10
+    aa5.omniscience: 0.10
+    aa5.hle_diamond: 0.10
     community.*: 0.10
 - k: factual
   title: factual and careful
@@ -240,9 +259,10 @@ presets:
     aa5.terminalbench_science: 0.15
     epoch.frontiermath_tiers_1_3_v2: 0.15
 - k: longctx
-  title: long documents (retired board)
+  title: long documents
   weights:
-    aa4.lcr: 1.0
+    aa5.mlcr: 0.65
+    aa4.lcr: 0.35
 - k: measured
   title: third-party measurement only
   base: true

@@ -7,6 +7,9 @@ tags: [laya, system-one, calibrated-decisions, rlcd, classification, routing, sc
 
 # Laya
 
+<p align="center">From <a href="https://embedding.in">Embedding Space</a>, an AI lab for the world: pushing AI toward accelerated learning, with calibrated decision engines and alignment.</p>
+
+
 > **Cite this work.** M, N.; M, A. From Laya to Vega: Open Non-Autoregressive Decision Models with Calibrated Probabilities. *Preprints* **2026**, 2026110781. [https://doi.org/10.20944/preprints202611.0781.v1](https://doi.org/10.20944/preprints202611.0781.v1)
 
 <details>
@@ -30,16 +33,15 @@ tags: [laya, system-one, calibrated-decisions, rlcd, classification, routing, sc
 
 <p align="center"><img src="https://raw.githubusercontent.com/NandhaKishorM/vegaml/main/assets/vega-valleys.svg" width="900" alt="How it decides: a frozen LLM reads the message once, every answer is a valley, and a particle rolls and settles in one. Where it settles is the answer, with its probability, conformal set, abstain and unbound flags." /></p>
 
-**New in 0.5: laya reads images, audio and video, takes 73k tokens, says when it should not decide, and keeps learning.** laya is open source under Apache 2.0 (`pip install -U laya`); continuous learning comes from `pip install vegaml-learn`, free for noncommercial use only.
+**New in 0.5: laya reads images, audio and video, takes 73k tokens, and says when it should not decide.** laya is open source under Apache 2.0 (`pip install -U laya`).
 
 - **Text, images, audio and video.** `agent.predict(...)` with `image=`, `audio=` or `video=` gives the same typed answers as for text.
 - **73,728 tokens of context.** Whole contracts, threads and logs in one read.
 - **Abstain and unbound**, explained below.
 - **Physics, not text generation.** Each candidate answer is a valley; the input is a particle that rolls and settles in one. Deterministic, constant cost, nothing generated.
 - **Any LLM as the reader.** One small decision engine on top of a frozen reader, from 0.8B to 27B.
-- **Continuous learning** (`pip install vegaml-learn`, noncommercial licence, see the note below). `from laya import Learner`: it answers from day one and learns from every answer your team confirms, on your own machine, in seconds on a CPU with no fine-tuning.
 
-> **Licence.** These weights and the `laya` package are Apache 2.0, free for any use. Continuous learning (`laya.Learner`, `laya.Escalator`, `laya.vllm_teacher`) needs the separate package `vegaml-learn`, which is **free for noncommercial use only** (PolyForm Noncommercial 1.0.0). Using it in a company, a product or a paid service needs a commercial licence: [embedding.in/licence](https://embedding.in/licence), or write to nandakishor@embedding.in.
+> **Licence.** These weights and the `laya` package are Apache 2.0, free for any use. Continuous learning is not part of this package.
 
 ### How abstain and unbound work
 
@@ -52,11 +54,11 @@ The input is placed as a particle in a small decision space where every candidat
 
 ### Benchmarks at a glance
 
-**Continuous learning.** 14 decision templates (31 questions), each starting from about 600 generated examples, then learning from confirmed answers; scored on 60 held-out rows per template.
+**Continuous learning (not in this package).** 14 decision templates (31 questions), each starting from about 600 generated examples, then learning from confirmed answers; scored on 60 held-out rows per template.
 
 | | day one | after 40 confirmed answers | after 120 |
 |---|---|---|---|
-| laya, `laya.Learner` | 84.7% | 91.6% | **96.0%** |
+| laya with continuous learning | 84.7% | 91.6% | **96.0%** |
 | Jev 1.14, confirmed answers written into its criteria | **89.5%** | 91.5% | 92.6% |
 
 Jev leads on day one (23 of 31 questions); they are level at 40; laya leads at 120 (12 wins, 7 losses, 12 ties). Jev cannot be taught, only prompted, and is a hosted API (364 ms a request from India).
@@ -75,8 +77,6 @@ Jev leads on day one (23 of 31 questions); they are level at 40; laya leads at 1
 **Where it loses.** Zero-shot on generic public suites a large hosted model leads. As a prompt-injection gate on real traffic (ToxicChat, 1.8% attacks), Jev untaught catches 79.1% at 0.3% refused against 73.0% at 0.7% for a fitted head. The benchmarks further down are for the classic encoder checkpoints.
 
 <sub>Under the hood the new engine comes from [vegaml](https://github.com/NandhaKishorM/vegaml), installed with laya. For the classic encoder, name it (`laya.Agent("convaiinnovations/laya")`) or pass `vegaml=False`.</sub>
-
-> **Train your own decision engine at [studio.embedding.in](https://studio.embedding.in).** Studio, from Embedding Space, trains a System 1 decision engine from a description of your company: it writes the questions and the examples, fits and calibrates a vega model, and gives you a signed policy file that runs on your own machine with `vegaml` (also reachable as `laya.Agent(vegaml=True)`). No labelled data is needed to start, and a new workspace gets $10 of free credit.
 
 ## Installation
 

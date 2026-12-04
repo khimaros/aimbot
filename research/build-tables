@@ -275,8 +275,13 @@ def lmarena_score(ids):
     if not mid:
         return None
     board = (optional("data/lmarena.json").get("boards") or {}).get(LMARENA_BOARD) or {}
-    for e in board.get("entries") or []:
+    entries = board.get("entries") or []
+    for e in entries:
         if e.get("modelDisplayName") == mid:
+            return e.get("rating")
+    want = re.sub(r"[^a-z0-9]", "", mid.lower())
+    for e in entries:
+        if re.sub(r"[^a-z0-9]", "", (e.get("modelDisplayName") or "").lower()) == want:
             return e.get("rating")
     return None
 

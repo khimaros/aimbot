@@ -18,12 +18,19 @@ tags:
 
 H2O-Lightning-4B is a 4B-parameter decision model from H2O.ai, built on
 [Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B). It answers typed decision questions about a record (a
-document, a ticket, a policy, a conversation) and about images that come with the record (photos,
-screenshots, scanned documents, charts). It returns a probability for every option:
+document, a ticket, a policy, a conversation) and about images that come with the record (photos, screenshots, scanned
+documents, charts). It returns a probability for every option:
 
-- **choice**: picks one of a set of named options;
+- **choice**: picks one of a set of named options (up to 255 options per question);
 - **yes/no** (`noul`): gives the probability that a statement is true;
 - **score**: gives an ordinal level on a stated scale, with its probability distribution.
+
+Each decision reads one output token (the model's first answer token, read as log-probabilities over the option
+labels) in one forward pass, and the model generates no text, with two exceptions: in the `aa` and `decision_index`
+modes an unsure text answer (top probability under 0.90, prompts up to 2,000 tokens) is read a second time, and in
+every mode an unsure image answer (under 0.80) is read again at a larger image budget (`passes_per_decision` and
+`processed_input_tokens` count these); a box question generates its box (up to 32 tokens).
+
 
 ## Leading on Benchmarks
 
@@ -63,28 +70,18 @@ screenshots, scanned documents, charts). It returns a probability for every opti
   Liquid d1-3B (Liquid AI, 66.22) and
   Clef-Flash (Cloudflare, 55.29) ([details](#imagejevbench))
 
-**How to run it** (recommended setup first):
-
-- **Recommended: our vLLM build, two-way reading.** Our per-request attention build of vLLM 0.30.0, with the
-  standard-library shim (`h2o_lightning_shim.py`) in front, reads each request two-way. Start it with
-  `bash h2o-lightning-4b/serve.sh` (the default). It scores 206 of JevBench's 231 public items this way; see
-  [Measured](#measured) and [Two-way reading](#two-way-reading-recommended).
-- **For benchmark maintainers:** one command each for
-  [JevBench](#for-benchmark-maintainers-jevbench), [the Decision Index](#for-benchmark-maintainers-decision-index) and
-  [ImageJevBench's Box track](#for-benchmark-maintainers-imagejevbench-box-track).
-- Fallback: stock vLLM 0.30.0, one-way reading, when you cannot install the build:
-  `TWO_WAY=0 bash h2o-lightning-4b/serve.sh`. It uses the prefix cache and serves more requests per second under
-  load; it scores 202 of the 231 items. See [Run it](#run-it).
-- Cost: each decision is one forward pass and one output token, so the cost is input tokens only.
-- Options: choosing the reading per request, and serving many requests, are under
-  [One engine, both modes](#one-engine-both-modes) and [Serving at scale](#serving-at-scale).
+**How to run it:** install our vLLM build with per-request attention, download the model and run
+`bash h2o-lightning-4b/serve.sh` on one GPU (measured on a 96 GB RTX PRO 6000; a GPU with less memory needs a smaller
+`MAX_LEN`). For the Decision Index run `bash h2o-lightning-4b/run_decision_index.sh`, for JevBench
+`bash h2o-lightning-4b/run_default.sh`. See [Modes](#modes), [How to run](#how-to-run) and
+[Recommended vs Optional](#recommended-vs-optional).
 
 **Try it in your browser:** [live demo on Hugging Face Spaces](https://huggingface.co/spaces/h2oai/h2o-lightning-4b) (text and images; built by the Hugging Face team and running on ZeroGPU).
 
-**Other formats:** GGUF for llama.cpp: [h2oai/h2o-lightning-4b-gguf](https://huggingface.co/h2oai/h2o-lightning-4b-gguf). MLX for Apple silicon, built by NetProjects:
+**Other formats:** GGUF for llama.cpp, built from an earlier release: [h2oai/h2o-lightning-4b-gguf](https://huggingface.co/h2oai/h2o-lightning-4b-gguf). MLX for Apple silicon, built by NetProjects:
 [netprojects/h2o-lightning-4b-mlx-q8](https://huggingface.co/netprojects/h2o-lightning-4b-mlx-q8) (8-bit; two-way and
 one-way) and [netprojects/h2o-lightning-4b-mlx-q4](https://huggingface.co/netprojects/h2o-lightning-4b-mlx-q4) (4-bit;
-one-way only). They carry this release's weights and serving files; NetProjects reports 205 / 231 on JevBench's public items two-way and 201
+one-way only). Both are built from an earlier release of this model, not from this release; NetProjects reports 205 / 231 on JevBench's public items two-way and 201
 one-way for the 8-bit build. A variant on a different base:
 [h2oai/h2o-lightning-4b-nemotron-nano](https://huggingface.co/h2oai/h2o-lightning-4b-nemotron-nano), built on NVIDIA
 Nemotron 3 Nano 4B; text only; NVIDIA Nemotron Open Model License.
@@ -95,7 +92,7 @@ draw is not yet equated to the board's reference scale. This release is not yet 
 ### ImageJevBench
 
 On the board's [ImageJevBench page](https://benchmarkheaven.com/image-jev-bench) (edition v0.3.0, read 2026-10-31), the board's run
-of v1.4.1 @d7f1b05a (the same weights), measured on 2026-10-28 with images at temperature 1.0 and v1.4.1's image cap, scores:
+of v1.4.1 @d7f1b05a (an earlier release), measured on 2026-10-28 with images at temperature 1.0 and v1.4.1's image cap, scores:
 
 | Intelligence | Calibration | Speed | Cost | Capability | Composite |
 |---|---|---|---|---|---|
@@ -104,561 +101,7 @@ of v1.4.1 @d7f1b05a (the same weights), measured on 2026-10-28 with images at te
 On Composite it is the first of 46 open-weight Jev-class models and second of 55 Jev-class models, open or API; the one ahead
 of it is an API system (75.38). On Capability it is the second of 46 open-weight Jev-class models, behind H2O-Lightning-31B,
 and sixth of 55 Jev-class models, open or API. It is ahead of Drex Max (Nace AI, 44.65) and
-Jev 1.13.0 + images (TypeSafe, 26.43). Image temperature: see [Image calibration](#image-calibration).
-
-## Run it
-
-The weights (`model.safetensors`) are 9.3 GB; measured on one NVIDIA L40S (48 GB). Install vLLM
-0.30.0 with pip in a fresh virtual environment, and download the model (on a fresh Ubuntu, `python3 -m venv` first needs
-`sudo apt install python3-venv`):
-
-```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install "vllm==0.30.0" "torchcodec==0.17.0" "transformers==5.20.2" "tokenizers==0.23.3"
-hf download h2oai/h2o-lightning-4b --local-dir h2o-lightning-4b
-```
-
-(The default build needs a CUDA 13 driver, R580 or later; on an older driver, install the CUDA 12.9 build instead: `pip install "vllm==0.30.0+cu129"
-"torchcodec==0.16.0+cu129" "transformers==5.20.2" "tokenizers==0.23.3" --extra-index-url https://wheels.vllm.ai/0.30.0/cu129 --extra-index-url
-https://download.pytorch.org/whl/cu129`.) `transformers==5.20.2` and `tokenizers==0.23.3` are the tested versions; without the pins pip
-takes the newest. That is stock vLLM: enough for one-way reading. **Two-way reading
-(recommended) needs our vLLM build** with per-request attention, [h2oai/vllm](https://github.com/h2oai/vllm) at commit
-`b05cc29ab813895947954c268c4ec41ca0da1306`: vLLM 0.30.0 plus 30 changed Python files under `vllm/` (no compiled
-code). Copy them over the vLLM installed above; `engine/vllm_per_request_attention.SHA256SUMS` lists each file with
-its sha256:
-
-```bash
-SUMS="$PWD/h2o-lightning-4b/engine/vllm_per_request_attention.SHA256SUMS"
-SRC="$(mktemp -d)"; git -C "$SRC" init -q && git -C "$SRC" fetch -q --depth 1 https://github.com/h2oai/vllm b05cc29ab813895947954c268c4ec41ca0da1306 && git -C "$SRC" checkout -q FETCH_HEAD
-SITE="$(python -c 'import os, vllm; print(os.path.dirname(os.path.dirname(vllm.__file__)))')"
-while read -r sha path; do mkdir -p "$SITE/$(dirname "$path")" && cp "$SRC/$path" "$SITE/$path"; done < "$SUMS"
-(cd "$SITE" && sha256sum -c --quiet "$SUMS") && echo "per-request attention build installed"
-```
-
-Use pip as above: a uv virtual environment hard-links installed files to a shared cache, and copying over them would
-change every environment linked to it. `serve.sh` checks the build before it starts vLLM, on every start: it stops
-with a message on a stock vLLM, or when a listed file does not match its sha256 (one-way, `TWO_WAY=0`, needs no
-build). The shim needs Python 3.8 or later and nothing else.
-
-That is `main`: the weights, both reading modes, the Box question and image references.
-
-**Checking this card against the files.** `test_card.py` (with `card_common.py`, shipped here) runs what the card
-says and compares it with what the card says: `CARD_REV=<commit> python3 -m pytest test_card.py -m static` checks
-files, pins, tags, layout, links and the registered claims in seconds; `CARD_LIVE=1` adds the launch commands and
-example requests above on a GPU (the two-way launches need
-`CARD_ONE_ENGINE_VLLM`, a `vllm` command of the build above); `-m slow` with `CARD_BENCH231_DIR` recomputes
-the benchmark numbers in [Measured](#measured). Every release is gated on it.
-
-**Recommended: two-way reading, one command** (one GPU; the vLLM build above):
-
-```bash
-bash h2o-lightning-4b/serve.sh
-```
-
-That starts one generate-mode vLLM on the weights (`--attention-backend TRITON_ATTN`) and the shim in front of it,
-warms up every path the card uses (both modes; a yes/no question, a three-question request, a long record and an image),
-and only then prints `ready` with `http://127.0.0.1:8741/v1/systemone`. Until then the shim's `/health` answers HTTP 503
-with `"warming": true` (`/health?live=1` answers 200 as soon as the shim is up), so a load balancer polling `/health`
-sends no traffic to a cold server. Requests are read two-way unless they ask for
-`"attention_mode": "causal"`; the same engine answers one-way requests and Box questions. The fallback for a stock
-vLLM is one-way:
-
-```bash
-TWO_WAY=0 bash h2o-lightning-4b/serve.sh
-```
-
-(or `ATTENTION=one-way`): one stock generate-mode vLLM. What each mode is and when to use
-which: [Two-way reading](#two-way-reading-recommended). The two steps behind the command, for a manual start:
-
-**1. Serve the model.** Keep `config.json` as shipped: its `"head_dtype": "float32"` makes vLLM compute the logits in
-fp32. `--tokenizer ./h2o-lightning-4b/tokenizer` serves the base model's own tokenizer split (see [Tokenizer](#tokenizer);
-without it, some transformers versions load a tokenizer class that splits Thai, Indic and Arabic text differently, and
-the shim refuses to start). Inputs longer than the context are shortened to fit (see [Long inputs](#long-inputs)); they never get an error. The `--limit-mm-per-prompt` / `--mm-processor-kwargs` options set
-the image limits (up to 4 images per request, each scaled to at most 1,638,400 pixels inside vLLM, the cap the shim
-sends with every request); `--mm-processor-cache-gb 0`, `--allowed-media-domains` and the one-way server's
-`--max-cudagraph-capture-size 2048` are explained under [Serving at scale](#serving-at-scale).
-
-Two-way (the vLLM build; the Triton attention backend, and a batch budget of the whole context so a two-way prompt
-is prefilled in one step):
-
-```bash
-vllm serve ./h2o-lightning-4b --served-model-name h2oai/h2o-lightning-4b --host 127.0.0.1 --port 8000 \
-  --tokenizer ./h2o-lightning-4b/tokenizer \
-  --max-model-len 40960 --gpu-memory-utilization 0.90 \
-  --attention-backend TRITON_ATTN --max-num-batched-tokens 40960 \
-  --limit-mm-per-prompt '{"image": 4, "video": 0}' --mm-processor-kwargs '{"max_pixels": 1638400}' \
-  --mm-processor-cache-gb 0 --allowed-media-domains media.invalid
-```
-
-One-way (a stock generate-mode server):
-
-```bash
-vllm serve ./h2o-lightning-4b --served-model-name h2oai/h2o-lightning-4b --host 127.0.0.1 --port 8000 \
-  --tokenizer ./h2o-lightning-4b/tokenizer \
-  --max-model-len 40960 --gpu-memory-utilization 0.90 \
-  --limit-mm-per-prompt '{"image": 4, "video": 0}' --mm-processor-kwargs '{"max_pixels": 1638400}' \
-  --mm-processor-cache-gb 0 --allowed-media-domains media.invalid --max-cudagraph-capture-size 2048
-```
-
-If vLLM stops at startup because FlashInfer cannot compile its sampling kernels (an older system CUDA toolkit), start it
-with `VLLM_USE_FLASHINFER_SAMPLER=0` in the environment: the decisions do not use the sampler.
-
-**2. Start the shim** on the same machine, telling it which kind of server it talks to:
-
-```bash
-# two-way (the vLLM build above): the shim flags each two-way read
-SHIM_TWO_WAY_FLAG=1 python3 h2o-lightning-4b/h2o_lightning_shim.py --config h2o-lightning-4b/serve_config.json --vllm http://127.0.0.1:8000 --port 8741
-# one-way (the stock generate-mode server)
-python3 h2o-lightning-4b/h2o_lightning_shim.py --config h2o-lightning-4b/serve_config.json --vllm http://127.0.0.1:8000 --port 8741
-```
-
-Run the shim as shipped for evaluations and benchmarks (including JevBench): `serve_config.json` is the evaluated
-configuration. Yes/no answers carry their calibrated probability; see [Yes/no floor](#yesno-floor).
-
-Before answering, the shim checks that vLLM serves `h2oai/h2o-lightning-4b` and that every label is one token at the
-answer slot; a two-way deployment also checks the engine's flagged answers to three fixed probes against the
-release's recorded answers and against its own unflagged answers; if any check fails it answers 503, so a
-misconfigured server stops a run instead of scoring it. Before the first image request it also checks that vLLM's
-chat template renders the same prompt as the text path.
-
-**3. Warm up** until this returns HTTP 200:
-
-```bash
-curl -s http://127.0.0.1:8741/v1/systemone -H 'Content-Type: application/json' -d '{"state": "warm-up",
-  "questions": {"decision": {"type": "noul", "instructions": "Is this a warm-up?",
-  "criteria": {"true": "yes", "false": "no"}}}}'
-```
-
-**Example requests.** Against the server above (`bash h2o-lightning-4b/serve.sh`, or steps 1 and 2). It serves the
-model as `h2oai/h2o-lightning-4b` (`GET /v1/models`); the OpenAI route also accepts `h2o-lightning-4b`.
-The `/v1/systemone` API, one yes/no (`noul`), one choice and one score question about one record:
-
-```bash
-curl -s http://127.0.0.1:8741/v1/systemone -H 'Content-Type: application/json' -d '{
-  "state": {"ticket": "Checkout returns HTTP 500 for every customer since 09:12.", "plan": "enterprise"},
-  "questions": {
-    "outage":   {"type": "noul", "instructions": "Is this a full outage?",
-                 "criteria": {"true": "yes", "false": "no"}},
-    "team":     {"type": "choice", "instructions": "Which team should take it?",
-                 "criteria": {"payments": "Payments", "web": "Web frontend", "support": "Customer support"}},
-    "urgency":  {"type": "score", "instructions": "How urgent is it?", "criteria": ["Low", "Medium", "High"]}}}'
-```
-
-The same from Python (`pip install requests`):
-
-```python
-import requests
-
-r = requests.post("http://127.0.0.1:8741/v1/systemone", json={
-    "state": {"ticket": "Checkout returns HTTP 500 for every customer since 09:12.", "plan": "enterprise"},
-    "questions": {
-        "outage": {"type": "noul", "instructions": "Is this a full outage?",
-                   "criteria": {"true": "yes", "false": "no"}},
-        "team": {"type": "choice", "instructions": "Which team should take it?",
-                 "criteria": {"payments": "Payments", "web": "Web frontend", "support": "Customer support"}},
-        "urgency": {"type": "score", "instructions": "How urgent is it?", "criteria": ["Low", "Medium", "High"]}}})
-answers = r.json()["answers"]
-print(answers["outage"]["noul"], answers["team"]["choice"], answers["urgency"]["score"])
-# 0.690... payments 1.90...  (team: payments 0.918, web 0.043, support 0.038; urgency: High 0.911)
-```
-
-OpenAI's Decisions API (`POST /v1/decisions`) with OpenAI's Python client (`pip install "openai>=3.26"`), pointed at
-the local server: a predicate, a choice and a score question.
-
-```python
-from openai import OpenAI
-
-client = OpenAI(base_url="http://127.0.0.1:8741/v1", api_key="unused")  # the local shim ignores the key
-decision = client.decisions.create(
-    model="h2o-lightning-4b",
-    input="Ticket: checkout returns HTTP 500 for every customer since 09:12. Plan: enterprise.",
-    questions=[
-        {"type": "predicate", "name": "outage", "instructions": "Is this a full outage?"},
-        {"type": "choice", "name": "team", "instructions": "Which team should take it?",
-         "choices": [{"value": "payments", "description": "Payments"}, {"value": "web", "description": "Web frontend"},
-                     {"value": "support", "description": "Customer support"}]},
-        {"type": "score", "name": "urgency", "instructions": "How urgent is it?",
-         "levels": [{"label": "Low"}, {"label": "Medium"}, {"label": "High"}]},
-    ],
-)
-print(decision.model_dump_json(indent=1))
-```
-
-Each answer comes back in OpenAI's shape (rounded): `{"type": "predicate", "name": "outage", "probability": 0.659}`,
-`{"type": "choice", "name": "team", "choice": "payments", "confidence": 0.861, "probabilities": [{"value": "payments",
-"probability": 0.907}, ...]}`, `{"type": "score", "name": "urgency", "score": 1.893, "confidence": 0.904,
-"probabilities": [{"label": "Low", "value": 0, "probability": 0.011}, ...]}`. The OpenAI route asks the model through the same
-decision as `/v1/systemone`, in the same option format: a choice's value is the option and its description the
-option's text, a score level is its label, and a predicate is a yes/no question with the default wording ("the
-statement holds" / "it does not"). Its numbers differ from the call above because the input is a sentence rather than
-the same record and the predicate has no yes/no descriptions.
-Yes/no answers are reported as read (see [Yes/no floor](#yesno-floor)). A choice's `confidence` is the normalized maximum (0 for
-a uniform answer, 1 for a certain one); a score's is the probability of its most likely level. An image goes in an
-`input` message as `{"type": "input_image", "image_url": "data:image/png;base64,..."}` next to
-`{"type": "input_text", "text": ...}`.
-
-**4. Benchmarks.** To run JevBench, the Decision Index or ImageJevBench's Box track the way our numbers were measured,
-follow [For benchmark maintainers: JevBench](#for-benchmark-maintainers-jevbench),
-[For benchmark maintainers: Decision Index](#for-benchmark-maintainers-decision-index) or
-[For benchmark maintainers: ImageJevBench Box track](#for-benchmark-maintainers-imagejevbench-box-track) below, literally.
-
-**The API.** Send requests to `POST /v1/systemone`. One request can carry several questions about the same state:
-
-```json
-{"state": "Ticket 4471: since 09:10 the checkout page returns HTTP 500 for every customer; no orders have gone through in 40 minutes. Severity guide: P1 = a revenue path fully down; P2 = degraded but working; P3 = cosmetic.",
- "questions": {
-   "priority":  {"type": "choice", "instructions": "Which priority does the severity guide assign?",
-                 "criteria": {"p1": "Revenue path fully down", "p2": "Degraded but working", "p3": "Cosmetic"}},
-   "all_users": {"type": "noul", "instructions": "The problem affects every customer.",
-                 "criteria": {"true": "Affects everyone", "false": "Affects only some"}},
-   "urgency":   {"type": "score", "instructions": "How urgent is this ticket?", "criteria": ["Low", "Medium", "High"]}}}
-```
-
-The response (rounded here):
-
-```json
-{"model": "h2oai/h2o-lightning-4b",
- "answers": {
-   "all_users": {"type": "noul", "noul": 0.932},
-   "priority": {"type": "choice", "choice": "p1", "confidence": 0.921, "probabilities": {"p1": 0.948, "p2": 0.029, "p3": 0.023}},
-   "urgency": {"type": "score", "legend": {"0": "Low", "1": "Medium", "2": "High"}, "score": 1.919, "confidence": 0.931, "probabilities": {"0": 0.012, "1": 0.057, "2": 0.931}}},
- "probability_source": "native", "effort_used": {"passes_per_decision": 1, "tier": "fast"},
- "usage": {"input_tokens": 231, "latency_ms": 87.8, "output_tokens": 3, "processed_input_tokens": 437},
- "attention_mode": "bidirectional"}
-```
-
-`usage.input_tokens` counts the prompt head that the questions share once; `usage.output_tokens` is one label
-token read per answered question. A record shortened to fit the context (see [Long inputs](#long-inputs)) is still counted whole in
-`usage.input_tokens`; `usage.processed_input_tokens` is what vLLM read.
-
-**Images.** Put each image in the request as a `data:image/...;base64,...` URI. It can go anywhere inside `state` (as a
-string, an object value or a list item), or in a top-level `images` list next to `state` and `questions`. The `images`
-list also takes bare base64 strings and `https` image links (the shim fetches a link itself, from public addresses
-only and with size and time limits, and does not store it; the server needs network access for those, and a link it
-cannot fetch gets HTTP 422). Chat-style parts (`{"type": "image_url", "image_url": {"url": ...}}`) and multipart/form-data (the JSON in a
-`request` field, each image as a file part) work too.
-- Each image taken out of `state` leaves `[image N]` in its place, so the record can refer to it. Images in the
-  top-level list are numbered first.
-- Up to 4 images per request and 20 MB per image.
-- Image links: `https` on port 443 (plain `http` needs `LIGHTNING_IMAGE_URL_ALLOW_HTTP=true`), an `image/*` answer with HTTP 200 after at most 3 redirects, 5 s and 20 MB per link (`LIGHTNING_IMAGE_FETCH_SECONDS`, `LIGHTNING_IMAGE_FETCH_MAX_BYTES`); `LIGHTNING_IMAGE_URLS=off` refuses links.
-- Each image is scaled to at most 1,638,400 pixels, and image answers use their own temperature, 1.0 (`serve_config.json`,
-  `"image"`; see [Image calibration](#image-calibration)); text answers use per-type temperatures (`serve_config.json`).
-- A request without an image takes exactly the text path above.
-
-This example uses `example_receipt.png` from this repository:
-
-```python
-import base64, json, urllib.request
-img = base64.b64encode(open("h2o-lightning-4b/example_receipt.png", "rb").read()).decode()
-req = {"state": {"receipt": "data:image/png;base64," + img,
-                 "claim": {"employee": "J. Ortiz", "category": "office supplies", "amount": "444.26"}},
-       "questions": {
-         "matches":  {"type": "noul", "instructions": "The receipt total equals claim.amount.",
-                      "criteria": {"true": "Same amount", "false": "Different amount"}},
-         "items":    {"type": "choice", "instructions": "How many item lines are on the receipt?",
-                      "criteria": {"three": "3", "four": "4", "five": "5", "six": "6"}},
-         "legible":  {"type": "score", "instructions": "How legible is the receipt?",
-                      "criteria": ["Unreadable", "Partly readable", "Fully readable"]}}}
-r = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8741/v1/systemone", json.dumps(req).encode(),
-                                                  {"Content-Type": "application/json"}))
-print(json.dumps(json.load(r), indent=1))
-```
-
-The response (rounded here):
-
-```json
-{"model": "h2oai/h2o-lightning-4b",
- "answers": {
-   "items": {"type": "choice", "choice": "six", "confidence": 0.730, "probabilities": {"five": 0.130, "four": 0.043, "six": 0.798, "three": 0.029}},
-   "legible": {"type": "score", "legend": {"0": "Unreadable", "1": "Partly readable", "2": "Fully readable"}, "score": 1.818, "confidence": 0.866, "probabilities": {"0": 0.048, "1": 0.086, "2": 0.866}},
-   "matches": {"type": "noul", "noul": 0.894}},
- "probability_source": "native", "effort_used": {"passes_per_decision": 1, "tier": "fast"},
- "usage": {"images": 1, "input_tokens": 585, "latency_ms": 141.0, "output_tokens": 3, "processed_input_tokens": 1489},
- "attention_mode": "bidirectional"}
-```
-
-`usage.input_tokens` includes the image tokens; `usage.images` counts the images read.
-
-**Status codes.** An input the shim cannot take gets HTTP 422, which the runner scores as one wrong answer. That covers:
-- more than 255 options;
-- an unknown question type or a malformed question;
-- more than 4 images, or an image that is not valid base64 image data.
-
-An empty request gets 400. vLLM's 401, 403 and 429 pass through. Any other vLLM failure is a 502, which counts toward the
-runner's three-consecutive-failures stop.
-
-**Tests** (no GPU): `python3 h2o-lightning-4b/test_shim.py` and `python3 h2o-lightning-4b/test_security.py`.
-
-### Long inputs
-
-A request whose prompt fits the server's context (`MAX_LEN`, 40,960 tokens by default) is read whole.
-When a question's prompt would not fit, the shim shortens the record for that question only. It uses BM25 to keep the
-parts of the record most relevant to the question and its options, with their headings, until the prompt fits. If no
-part of the record matches, it keeps the record's head and tail around a `...` line. The question and its options are
-never shortened in this step. Each question in a request is fitted separately, and image tokens are counted. In the
-rare case where a question does not fit even without its record, the shim answers it without the record and shortens
-its instructions, then the option descriptions, until it fits. The option names, their order and the answer keys stay
-as sent. A long input never gets an error. `effort_used.state_selection` reports what was shortened, and
-`usage.input_tokens` still counts the full input. To keep more of a long record, start the server with a larger
-`MAX_LEN`. `SHIM_SELECTOR=headtail` uses a head-and-tail cut at 32,000 record tokens instead, for comparison
-only. Under it, a question whose prompt would not fit with that cut gets the record cut further, to the room its own
-prompt leaves, so it also never gets an error.
-
-**Measured (our padded test, not a benchmark).** We padded 331 Decision Index and JevBench public items to 60,000
-tokens each, with the original record placed at the start, the middle or the end (993 requests), and read them on one
-GPU at the default 40,960-token context. Read unpadded, the same items score 61.3 % correct.
-
-| over-long record handling | correct | start | middle | end |
-|---|---|---|---|---|
-| BM25 selection (default) | **46.0 %** | 45.9 % | 38.7 % | 53.5 % |
-| head and tail, 32,000 tokens (`SHIM_SELECTOR=headtail`) | 41.9 % | 46.8 % | 27.5 % | 51.4 % |
-| head and tail at the context (39,000 tokens) | 40.9 % | 46.5 % | 26.4 % | 49.8 % |
-
-The last row was read without the per-question fit: 6 of its 993 requests were refused for length, and its
-percentages are over the 987 that were answered.
-
-BM25 selection is ahead mostly where the relevant text sits in the middle of the record. On the same requests it is
-right where the 32,000-token head-and-tail cut is wrong 60 times, and wrong where that cut is right 19 times (paired
-exact test, p = 4 × 10⁻⁶). It reads more of the record than the 32,000-token cut: a median of 38,495 tokens processed
-per request against 32,133.
-
-### Tokenizer
-
-The model is served with its base model's own tokenizer split. `tokenizer/` holds Qwen3.5-4B's `tokenizer.json` and
-chat template with `tokenizer_class` TokenizersBackend and no `config.json`, so every transformers version reads the
-file as written (checked from 5.12.1 to 5.20.2: the same token ids as the `tokenizers` library on 19,270 texts).
-`serve.sh` passes it to vLLM with `--tokenizer`, and at start-up the shim checks that vLLM reproduces all 24 probes of
-`tokenizer_contract.json` (otherwise every request is a 503 that names `--tokenizer`, and `serve.sh` stops with that
-reason).
-
-Training used an older split for some scripts (`Qwen2Tokenizer`'s pattern, in which a combining mark, as in Thai,
-Devanagari, Bengali, Tamil or Telugu, starts a new piece); it tokenizes text differently (8 of the 24 probes in `tokenizer_contract.json`).
-Read both ways on 1,200 Belebele reading questions in six non-Latin scripts (200 each), the shipped split answered
-80.9 % correctly against 64.6 % with the training split (Tamil 75.5 % against 45.0 %, Telugu 72.5 % against 48.5 %,
-Bengali 83.0 % against 63.0 %, Thai 88.0 % against 74.5 %, Hindi 74.0 % against 63.5 %, Arabic 92.5 % against
-93.0 %), and its calibration error was 0.054 against 0.129. On 600 Belebele questions in Chinese, English, Japanese
-and Korean, 599 answers were the same (one Korean answer moved from right to wrong).
-
-The numbers in [Measured](#measured) were read with the training split, so every text row behind them was tokenized
-both ways. JevBench's 231 public items, the held-out set and the Decision Index vision rows have no text that
-tokenizes differently, nor do 4,571 of the new-domain set's 4,572 requests (the one that does gives the same answer).
-196 of the 140,620 Decision Index 0.3 public text rows do, most of them Arabic sarcasm questions; they were read again
-through this package and scored with the rest. Two-way, the text index and its calibration error are unchanged
-(63.21 and 0.0701; under the Decision Index profile 63.64 and 0.0686, its default column 63.19 and 0.0706). One-way,
-the text index is 60.85 (60.86 with the training split) and the calibration error 0.0801. The one-way row in Measured
-gives the shipped split's value.
-
-### For benchmark maintainers: JevBench
-
-**For benchmark maintainers: run it this way for our measured score.** This is the configuration behind the 206 / 231 in [Measured](#measured): two-way reading on one
-engine, one read per question, the shipped calibration, with images and Box questions on as in normal serving (there
-is no setting to turn them off). Use it as written; there is nothing to choose.
-
-**GPU.** The 206 / 231 was read with this harness on one NVIDIA L40S (48 GB).
-
-**1. Install** vLLM 0.30.0 and our per-request attention build, and download the model, exactly as in
-[Run it](#run-it) (the pip block, then the 30-file block checked against
-`engine/vllm_per_request_attention.SHA256SUMS`).
-
-**2. Serve** with the one shipped command, and wait for its ready line:
-
-```bash
-bash h2o-lightning-4b/serve.sh
-```
-
-It starts one engine (`ONE_ENGINE=1`, `--attention-backend TRITON_ATTN`, `MAX_LEN` 40960), reads every question
-two-way, and warms up every path before it prints `H2O-Lightning-4B ready on http://127.0.0.1:8741/v1/systemone`.
-Until then `/health` answers HTTP 503 with `"warming": true`, so a runner that waits for `/health` 200 (or for the ready
-line) never times a cold server.
-
-**3. Run JevBench's harness** against it:
-
-```bash
-cd <JEVBENCH> && python3 -m jevbench.cli run \
-  --tasks datasets/public/easy.jsonl,datasets/public/original.jsonl,datasets/public/hard.jsonl \
-  --adapter typesafe --endpoint http://127.0.0.1:8741 --key-env '' --model h2oai/h2o-lightning-4b \
-  --cost-basis self_hosted_gpu --reserve-usd 0 --results <OUT>/results.jsonl --raw-dir <OUT>/raw \
-  --ledger <OUT>/ledger.jsonl --manifest <OUT>/manifest.json --run-label h2o-lightning-4b --delay-s 0
-```
-
-**Expected result:** 206 / 231 correct (easy 48/48, standard 72/72, hard 86/111), all 231 answered and valid. A
-setup that gives clearly less is not the configuration above.
-
-**Timing and cost.** One decision per request, sent one at a time. Each decision is one forward pass with one output token (no second read); `usage.input_tokens` is the
-decision's prompt, counted once; `usage.output_tokens` is one per answered question.
-
-**Do not change:** the engine (no `TWO_WAY=0`, which reads one-way and scores lower: 202 / 231; no two-engine layout); the
-temperatures and yes/no floor in `serve_config.json` (as shipped); `VLLM_PATCHES` (for stock vLLM only; `serve.sh`
-refuses it here); the batch budget (`serve.sh` keeps `--max-num-batched-tokens` at `MAX_LEN`, because a two-way prompt
-is prefilled whole); any request option that reads a question more than once.
-
-### For benchmark maintainers: Decision Index
-
-**For benchmark maintainers: run it this way for our measured score.** This is the configuration behind our Decision Index 0.3 results in [Measured](#measured) (text 63.21, vision 69.87): two-way reading
-on one engine, one read per question, every record read whole, with images and Box questions on as in normal serving
-(there is no setting to turn them off). Use it as written.
-
-**GPU.** Measured on NVIDIA L40S (48 GB) GPUs. The text settings (`MAX_LEN` 131072 at `GPU_UTIL` 0.70) assume a
-48 GB GPU; a smaller one may need a higher `GPU_UTIL` (or a lower `MAX_LEN`, which then cuts long records).
-
-**1. Install** exactly as in [Run it](#run-it) (vLLM 0.30.0 with the 30-file per-request attention build).
-
-**2. Serve** with `serve.sh`'s default one engine (two-way; `TWO_WAY=1`, `ONE_ENGINE=1`) and
-these settings, restarting the server between the two halves; wait for the ready line each time:
-
-| setting | text | vision |
-|---|---|---|
-| `MAX_LEN` | 131072 | 40960 (the default) |
-| `serve_config.json` `prompt.max_state_tokens` | 1000000 (shipped: 32000), so no record is trimmed | 32000 as shipped (vision rows carry no record) |
-| `GPU_UTIL` | 0.70 | 0.70 |
-| images and Box questions | on (as shipped; no setting) | on (as shipped; no setting) |
-
-```bash
-# text: raise the state limit (keep a copy of the shipped file and put it back afterwards), then serve
-cp h2o-lightning-4b/serve_config.json h2o-lightning-4b/serve_config.json.shipped
-python3 -c "import json; p='h2o-lightning-4b/serve_config.json'; c=json.load(open(p)); c['prompt']['max_state_tokens']=1000000; json.dump(c, open(p, 'w'), indent=1)"
-MAX_LEN=131072 GPU_UTIL=0.70 bash h2o-lightning-4b/serve.sh
-# vision: stop the text server, put the shipped serve_config.json back, then serve
-mv h2o-lightning-4b/serve_config.json.shipped h2o-lightning-4b/serve_config.json
-GPU_UTIL=0.70 bash h2o-lightning-4b/serve.sh
-```
-
-The `max_state_tokens` edit is optional: a record that fits `MAX_LEN` is never cut.
-
-**3. Run the kit** (edition 0.3, the official scorer; Python 3.11 or later), in its own environment, against the server:
-
-```bash
-python3 -m venv kit && kit/bin/pip install "decision-index[vision] @ git+https://github.com/apolinario/decision-index@f8552a13b643d39f61185f5951bb5fed16bedf51" pillow==13.0.0 numpy
-kit/bin/decision-index suite download --edition 0.3 --dir suite-0.3
-kit/bin/decision-index run --edition 0.3 --suite-dir suite-0.3 --engine http --option base_url=http://127.0.0.1:8741 --option model=h2oai/h2o-lightning-4b --out runs/text
-kit/bin/decision-index score --edition 0.3 --suite-dir suite-0.3 --results runs/text/results.jsonl --engine http --out runs/text/score
-kit/bin/decision-index vision run --dir WORK/vision --engine decide --option base_url=http://127.0.0.1:8741 --option path=/v1/systemone --option protocol=decisions --option model=h2oai/h2o-lightning-4b --option max_pixels=1638400 --workers 16 --out runs/vision
-kit/bin/decision-index vision score --dir WORK/vision --results runs/vision/results.jsonl --out runs/vision/score
-```
-
-- The text index is `runs/text/score/index.json` (`"index"`), the vision index `runs/vision/score/vision-scores.json`
-  (`"public_vision_index"`).
-- One text run in a single process is slow on one GPU. The measured text run was split as a speed-up only: the
-  kit's row list (rows unchanged) into 16 files round-robin (row i to file i mod 16), each read by its own
-  `decision-index run --rows` against the same server, the untouched results concatenated and scored by
-  `decision-index score`:
-
-  ```bash
-  kit/bin/python -c "
-  import gzip, json, pathlib
-  from decision_index.suite.io import Suite
-  s = Suite(pathlib.Path('suite-0.3'), '0.3'); s.verify(strict=True); out = pathlib.Path('shards'); out.mkdir(exist_ok=True)
-  rows = [l if l.endswith('\\n') else l + '\\n' for p in (s.row_paths if isinstance(s.row_paths, (list, tuple)) else [s.row_paths])
-          for l in (gzip.open if str(p).endswith('.gz') else open)(p, 'rt', encoding='utf-8') if s.in_edition(json.loads(l)['_evaluation'])]
-  fs = [open(out / f'shard{i:02d}.jsonl', 'w', encoding='utf-8') for i in range(16)]
-  [fs[i % 16].write(r) for i, r in enumerate(rows)]"
-  for i in $(seq -f %02g 0 15); do
-    kit/bin/decision-index run --edition 0.3 --suite-dir suite-0.3 --engine http --option base_url=http://127.0.0.1:8741 \
-      --option model=h2oai/h2o-lightning-4b --rows shards/shard$i.jsonl --out runs/text/shard$i > runs/text.shard$i.log 2>&1 &
-  done; wait
-  cat runs/text/shard*/results.jsonl > runs/text/results.jsonl    # then the score command above
-  ```
-
-- Build the vision suite (`WORK/vision`) with the kit's own builder and Microsoft's core-fonts Arial Bold: the kit
-  draws Mind2Web's box labels in Arial Bold, and only that font reproduces the pinned images (see the vision note
-  under Measured). The file is `arialbd.ttf` from `arial32.exe` (https://downloads.sourceforge.net/corefonts/arial32.exe;
-  sha256 of `arial32.exe` `85297a4d146e9c87ac6f74822734bdee5f4b2a722d7eaa584b7f2cbf76f478f6`, of `arialbd.ttf`
-  `4044aa6b5bebbc36980206b45b0aaaaa5681552a48bcadb41746d5d1d71fd7b4`):
-
-  ```bash
-  curl -L -o arial32.exe https://downloads.sourceforge.net/corefonts/arial32.exe   # check its sha256 against the one above
-  cabextract -L -F '*.ttf' arial32.exe        # gives arialbd.ttf; check its sha256 against the one above
-  kit/bin/decision-index suite rebuild --vision --work WORK --font "$PWD/arialbd.ttf"
-  kit/bin/decision-index vision verify --dir WORK/vision
-  ```
-
-  `vision verify` must pass on all 11 benchmarks; never run vision with `--no-verify`. For the measured suite only
-  Mind2Web was rebuilt with this font by the kit's own builder (the other ten sets come from an earlier build of the
-  same kit), and the suite passed `vision verify` on all 11.
-
-**Expected result:** text index 63.21 (140,178 scored rows) and public vision index 69.87 (12,210 rows); run-to-run
-differences of up to about 0.3 are normal.
-
-**Do not change:** the engine (no `TWO_WAY=0`); the temperatures and yes/no floor in `serve_config.json` (as shipped);
-`VLLM_PATCHES`; the batch budget; `--no-verify` for vision; the font for the vision suite (Arial Bold, as above).
-
-### For benchmark maintainers: ImageJevBench Box track
-
-Ask a Box question through the package, not a chat prompt. On a stock vLLM chat endpoint the weights answer a box but
-usually without a stated confidence: in this model the box's confidence is not a number it writes, it is computed by
-the shim from the box generation's own token probabilities and calibrated (the `confidence` field below). A chat
-harness that reads a self-stated `"confidence"` key will find it missing on most answers.
-
-Run it like this, one request at a time on one GPU:
-
-```bash
-hf download h2oai/h2o-lightning-4b --revision v1.4.4 --local-dir h2o-lightning-4b
-bash h2o-lightning-4b/serve.sh          # no flags; serves http://127.0.0.1:8741
-```
-
-One request per item, the image in the record and one `box` question that names it:
-
-```bash
-curl -s http://127.0.0.1:8741/v1/systemone -H 'Content-Type: application/json' -d '{
-  "state": {"photo": "data:image/jpeg;base64,<the image, unchanged>"},
-  "questions": {"where": {"type": "box", "instructions": "the leftmost dog in `photo`"}}}'
-```
-
-Read `answers.where.box` (`left`, `top`, `right`, `bottom`, fractions of the image from the top-left corner) and
-`answers.where.confidence` (the calibrated probability that the box overlaps the target with IoU >= 0.5). If
-`answers.where.found` is false, the box is the whole image and the confidence is 0. `present` is the probability that the named
-object is visible, a probability from 0 to 1; it is not the box's score. This is the same request our hosted service answers.
-
-Measured on our own out-of-distribution box set (RefCOCOg val, 600 referring expressions, no board images), through
-exactly this request on this package: mean IoU 79.8, Acc@0.5 85.7 %, confidence ECE 0.0695 against IoU >= 0.5
-(100 x (1 - ECE/0.5) = 86.1).
-
-### Decision Index profile (`PROFILE=di`)
-
-`PROFILE=di bash h2o-lightning-4b/serve.sh` serves the same weights with one extra step, for the Decision Index. It is
-off unless you set it; the default serving, JevBench and the examples on this card do not use it.
-
-**What it does.** A choice or score question whose top answer probability is under 0.8 is read a second time, in the
-same reading mode, with the request written twice in the prompt (the second copy follows the line "Read the same input
-again before answering:"). Its answer is 2/3 of the first reading's probabilities plus 1/3 of the second's. Yes/no
-questions are read once (their served probability is never under 0.8). Image requests are read once. A second reading
-that would not fit the context window (for example a record that was already shortened to fit) is skipped, and the
-first answer stands; a request never fails because of the profile. With the profile on, each response carries
-`effort_used.reread`, an object with `below` (0.8), `first_weight` (0.6667) and `questions` (how many of the request's
-questions were read again).
-
-**Measured** on one NVIDIA RTX PRO 6000 (96 GB) per arm, the same build and weights, the profile against the default
-serving at the profile's yes/no floor (0.801; the shipped default has it off):
-
-| | `PROFILE=di` | default |
-|---|---|---|
-| Decision Index 0.3 public text index (the kit's own scorer; the whole text run, 140,620 rows) | **63.64** | 63.19 |
-| calibration error, all 140,620 text rows (274,729 questions with a gold answer; lower is better) | **0.0686** | 0.0706 |
-| input tokens per request, mean, all 140,620 text rows | 1,819 | **956** |
-| questions read a second time, all 140,620 text rows | 21.9 % (70,814 of 323,259) | — |
-| latency, one request at a time, a 500-row sample of the text rows: median / mean / 80th / 95th percentile (nearest rank), ms | 44 / 121 / 142 / 453 | **25 / 80 / 122 / 349** |
-| input tokens per request, mean, the same 500-row sample (333 of its 2,270 questions read a second time) | 2,360 | **1,296** |
-
-The default column reproduces the L40S text run at the same floor (63.16 and 0.0705) within 0.03 and 0.0001. Paired over the same rows, the text index gain is +0.45 [+0.29, +0.63] (the kit's scorer; bootstrap over
-request groups within each benchmark, 200 draws, 95 % interval), and every area's point estimate is up (arts +0.32
-[−0.10, +0.78]). Benchmark by benchmark, the profile is lower on MuSR (−1.2 points; within run-to-run noise, paired
-exact test p = 0.11), ACOS (−1.1) and, outside the index, schema-guided dialogue (SGD, −2.1), the last two beyond
-noise (p < 10⁻⁶); every other benchmark is within 0.2 points of the default or higher, the largest gains on CRUXEval
-(+1.8), GPQA Diamond (+1.5), NLI4CT (+1.2) and HoVer (+1.0). Latency stays far under the Decision Index's 1,000 ms
-single-request rule; the cost is 1.9× the input tokens over the whole text run (1.8× on the 500-row sample, which is
-every 249th row of the suite's selected rows, both arms reading the same rows on one engine).
-
-**Held-out new-domain proxy (ours, not the Decision Index).** On a second held-out new-domain set of ours (7,107
-questions in 12 task families: ten LegalBench tasks, medical abstracts and TREC-COVID retrieval; not the
-3,724-question, 13-family set in Measured), re-reading below 0.8 with this 2:1 weighting scored +1.18 [+0.55, +1.82]
-on the skill composite (paired bootstrap, 95 % interval), and +1.31 [+0.53, +2.14] with the plain mean of the two
-readings. The gain is concentrated in the LegalBench tasks: medical abstracts +0.4 [−0.5, +1.2] and TREC-COVID −0.4
-[−1.3, +0.6], neither significant. The 2:1 weighting was selected on held-out Decision Index slices after the
-plain-mean rule passed. The Decision Index numbers in [Measured](#measured) are the package as shipped.
-
-**How to run it for the Decision Index text half:** exactly the recipe above, with `PROFILE=di` added to the text
-server's command: `MAX_LEN=131072 GPU_UTIL=0.70 PROFILE=di bash h2o-lightning-4b/serve.sh`. The vision half is
-unchanged (images are read once), so serve it without the profile.
+Jev 1.13.0 + images (TypeSafe, 26.43). This release's image temperatures: see [Calibration](#calibration).
 
 ## See it in action
 
@@ -672,180 +115,540 @@ fictional.
 
 ## Measured
 
-**This card describes v1.4.4** (`main`; pin `--revision v1.4.4`). Each image is scaled to at most 1,638,400 pixels (see
-[Image calibration](#image-calibration)); the Decision Index profile is opt-in (see
-[Decision Index profile](#decision-index-profile-profiledi)); under the non-default `SHIM_SELECTOR=headtail` the record
-is fitted to the context per question (see [Long inputs](#long-inputs)); and a request's `kwargs.attention_mode` sets its
-attention mode (see [One engine, both modes](#one-engine-both-modes)). How each number was read is under Results.
+Every number below is read through this package's served code and engine (`serve.sh` or a run script, the served code and config
+checked against `SHA256SUMS`), two-way, on one NVIDIA RTX PRO 6000 (96 GB), BF16 weights, the
+[h2oai/vllm](https://github.com/h2oai/vllm) per-request-attention build the release ships (commit
+`a36449a18b4465b4f70fa078f5403032de414de8`), in the mode named in each row, with the calibration head on (the default in every
+mode). The two Decision Index reads were taken before the yes/no commit floor and the "I don't know" rule were added: the
+floor (0.801) is applied to their recorded answers, which is exactly what the server returns, since it acts last and on each
+yes/no answer alone. The two JevBench rows were read on the final package as published, with the floor and, in the `aa` row,
+the "I don't know" rule on (that rule's own numbers are under [The "I don't know" rule](#the-i-dont-know-rule)).
 
-The weights are a fine-tune of Qwen3.5-4B (see
-[What it was trained on](#what-it-was-trained-on)), for both attention patterns (see
-[Two-way reading](#two-way-reading-recommended)), served two-way on one engine of our vLLM build, with Box questions
-always on. Text answers use the per-type temperatures in `serve_config.json`; image answers use their own temperature,
-1.0 (see [Image calibration](#image-calibration)). The vLLM build includes a fix for a crash in the Gated DeltaNet
-prefill graphs with 16 or fewer sequences in flight, and `serve.sh` stops with the shim's reason when vLLM's tokenizer is
-not the shipped one (see [Tokenizer](#tokenizer)). Over-long records are BM25-selected to fit and a
-request never fails for length; inputs that fit are read whole (0 Decision Index 0.3 public text rows and 0 JevBench
-public items exceed the limit; see [Long inputs](#long-inputs)). Older versions: see the repo's tags.
+| Benchmark | Mode (how it is run) | Result | Held-out or in-sample |
+|---|---|---|---|
+| Decision Index 0.3, public text index | `decision_index` (`run_decision_index.sh`) | **63.91** | in-sample: the calibration was fitted on reads that include these rows, and test-suite label shares informed some training label shares (see [What it was trained on](#what-it-was-trained-on)) |
+| Decision Index, vision index (`public_vision_index`) | `decision_index` (`run_decision_index.sh`) | **69.98** | in-sample for calibration: the calibration head's fit pool includes 7 of its 12 benchmarks |
+| JevBench, public items correct | `jevbench` (`run_default.sh`) | **207 / 231** | held-out: no JevBench data was used for training or calibration |
+| JevBench, public items correct | `aa` (`serve.sh` with no settings, the default) | **206 / 231** | held-out: no JevBench data was used for training or calibration |
 
-**Results**, against the previous release (v1.4.0), with vLLM 0.30.0 on NVIDIA L40S (48 GB) GPUs, each release through
-its own `serve.sh` with no flags (two-way, one engine of the vLLM build) unless a row says otherwise, every question
-answered. The v1.4.4 column is v1.4.2's reads with the 196 Decision Index text rows whose tokens differ read again on
-v1.4.4 (see [Tokenizer](#tokenizer)). v1.4.2's default was read on 2026-10-26 on v1.4.1's serving (the same answers for text), the Decision Index text
-rows on 2026-10-28 with the yes/no floor off as shipped, the vision index on 2026-10-28 at v1.4.2's image cap; v1.4.0 on
-2026-10-24.
 
-| | **v1.4.4 default** | v1.4.0 |
+## Modes
+
+Each request is answered in one of three modes. A request names its mode in `"mode"` (or `kwargs.mode`); a request
+without one gets the server's default: `decision_index` under `run_decision_index.sh` (the `decision-index` profile),
+`jevbench` under `run_default.sh` (the `two-way` profile), and `aa` for `serve.sh` with no profile. Every
+`/v1/systemone` response says its mode in `effort_used.mode`; `/health` lists the modes and their settings.
+
+| mode | `"mode"` | what it does |
 |---|---|---|
-| JevBench's 231 public items, JevBench's own CLI: correct | **206 / 231 (89.2 %)** · 48/48 · 72/72 · 86/111 | 206 / 231 |
-| held-out decisions on the Decision Index's skills (2,351 questions, 15 task families): skill (difference not significant) | 81.54 | 81.45 |
-| the new-domain set (3,724 questions, 13 task families): skill (difference not significant) | 59.86 | 59.44 |
-| six task families that the added training data covers (2,891 questions): skill | **67.99** | 50.08 |
-| Decision Index 0.3 public suite, the kit's own scorer: text index (140,178 rows) / vision index (12,210 rows) | **63.21 / 69.87** | 62.38 / 69.03 |
-| calibration error on the Decision Index text rows (274,729 questions; lower is better) | 0.0701 | **0.0640** |
-| one-way reading (`TWO_WAY=0`): JevBench 231 correct · Decision Index text / vision index · calibration error | 202 / 231 · 60.85 / 67.56 · 0.0801 | not measured |
-| mean input tokens per decision on JevBench's 231 items | 654 | 654 |
+| JevBench | `"jevbench"` | under `run_default.sh` (the `two-way` profile): one read per question, a state over 126,976 tokens cut down by BM25, an image question under 0.80 read again at 3,276,800 pixels; under a plain `serve.sh`: `serve_config.json` as shipped (one read, a state over 16,000 tokens cut to its head and tail, the same image re-read) |
+| Decision Index | `"decision_index"` | the `decision-index` profile's reading: records read whole up to the context (126,976 tokens of state), the conditional text re-read under 0.90, the image re-read under 0.80 at twice the image budget |
+| AA (`"auto"` is the same) | `"aa"` or `"auto"` | Decision Index, plus the "I don't know" rule (a choice question with an explicit "I don't know" option answers it when its top real answer is under the cutoff, 0.80 for this model; see [The "I don't know" rule](#the-i-dont-know-rule)) |
 
-The held-out set on the Decision Index's skills is dev slices of the public training data behind the Decision Index's
-tasks, plus our own authored dev set. These tasks' training splits are in our mix, so every question was removed that
-is an exact twin of a training row, shares a word 9-gram with one, or shares at least 80 % of its word 13-grams with
-one (at least 50 % against the rows added in this release): of 4,789 questions, 1,233 were removed against the earlier
-training data and 1,205 more against the added rows, leaving 2,351 in 15 task families. A stricter cut (at least 50 %
-of 13-grams shared throughout) leaves 2,067 questions; there v1.4.1 is +0.02 [−0.68, +0.69] against v1.4.0. Most of the
-9-grams behind the second removal are instruction and option wording that the added rows share with whole dev tasks;
-counting only matches of each question itself (9-grams that occur in five or more dev questions set aside) keeps 3,130
-questions, where v1.4.1 is −0.78 [−1.74, +0.26] against v1.4.0, and lower on schema-guided dialogue (−12.3
-[−19.9, −6.1] on that task), a task whose dev questions the main cut removes.
+## Default configuration (AA mode)
 
-The new-domain set is 13 task families whose datasets do not occur in the training data, checked against every
-training row by word 13-gram overlap. The six families in the row below it (argument quality, choosing a function to
-call, table fact checks with one and with several claims, multi-intent detection, vulnerability severity) come from
-datasets the earlier training data did not include; this release's added training data covers them, so they are
-reported on their own. Skill: per
-task family, accuracy rescaled so that chance is 0 and every answer right is 100; averaged within each area, then
-combined with fixed area weights (knowledge 0.258, language 0.258, retrieval 0.200, tools 0.183, arts 0.100,
-renormalised over the areas a set has: the new-domain set has no arts tasks).
+`bash h2o-lightning-4b/serve.sh` with no settings starts the AA setup: one engine of our vLLM build reading every
+prompt two-way (on a stock vLLM it serves the one-way fallback instead, with a WARNING: see [Fallback: stock vLLM, one-way only](#fallback-stock-vllm-one-way-only)), max model length 131,072 tokens, and the shim answering a request that names no mode in `aa` mode
+(the `decision_index` mode's reading). A request may ask for `jevbench` or `decision_index` instead. This model has
+no adaptive reasoning, so `aa` answers as `decision_index` apart from the "I don't know" rule (cutoff 0.80; see
+[Adaptive reasoning](#adaptive-reasoning) and [The "I don't know" rule](#the-i-dont-know-rule)).
 
-v1.4.1 against v1.4.0 (paired bootstrap over requests within each task family, 2,000 draws, 95 % intervals):
-+0.09 [−0.50, +0.68] on the held-out set and +0.42 [−0.70, +1.49] on the new-domain set, both within noise; +17.90
-[+14.74, +21.01] on the six covered families; on JevBench's public items the same count, one item gained and one lost.
-v1.4.1 is stronger on retrieval in both sets (product-search relevance in the held-out set +2.0 [+0.5, +3.9]; lobbying
-relevance +6.9 [+2.1, +12.4] and legal definitions +4.8 [+1.6, +8.9] in the new-domain set) and weaker on language in
-the held-out set as a whole (−1.49 [−3.08, −0.14]); no task in either set is significantly worse. One-way reading of the
-same weights scores lower than two-way: −2.17 [−3.72, −0.70] on the held-out set against v1.4.0 two-way, +0.45
-[−1.74, +2.62] on the new-domain set.
+## Two-way start-up check
 
-The Decision Index rows are our own runs of the public 0.3 kit (not a leaderboard result), read on the files
-published here as [the maintainers' section above](#for-benchmark-maintainers-decision-index) describes. Text: the shipped
-`serve_config.json` (yes/no floor off) with `max_state_tokens` raised to 1,000,000 (so no record was cut) and `MAX_LEN`
-131072, the kit's rows read in 16 round-robin shards, one L40S per reading mode; the kit scores 140,178 of the 140,620
-answered rows. Vision: the shipped package (`serve.sh`, no flags; image cap 1,638,400
-pixels) at `MAX_LEN` 40960, on one NVIDIA RTX PRO 6000. The score is the kit's index (0-100), not percent correct. The calibration error is over every question of the
-text rows with a gold answer, the top option's probability in 15 equal-width bins; v1.4.0's value was read with the
-yes/no floor of 0.801. A screening against the training rows other than those this release adds (word 9-grams) found
-1,444 of the 140,178 text rows sharing text with them; on the text run at the floor of 0.801 (text index 63.16) the index
-without them was 63.09 (−0.07).
+The model reads its prompt two-way (its full-attention layers see the whole prompt), as it was trained. Before its first
+answer the shim reads a probe question with and without the per-request two-way flag; an engine whose answers do not
+move (a stock vLLM ignores the flag) is refused with 503 and named in `/health`. A request may ask for one-way reading
+(`"attention_mode": "causal"` or `kwargs.attention_mode`); the response's `attention_mode` says which reading was
+served. One-way reading was measured once (JevBench only; see the fallback below). A whole server reads one-way with `READING=one-way` (the stock-vLLM
+fallback; see [Fallback: stock vLLM, one-way only](#fallback-stock-vllm-one-way-only)): it sends no two-way flag, so this check does not run, and a request asking for the two-way
+reading there is refused with 400.
 
-Per-row results and the Decision Index toolkit's score files are public for v1.4.1's text run (63.16, yes/no floor 0.801)
-and vision run at v1.4.1's image cap (69.42), and for v1.4.2's text run with the Decision Index profile (63.64) and
-vision run at the 1,638,400-pixel cap (69.87):
-[h2oai/h2o-lightning-4b-decision-index](https://huggingface.co/datasets/h2oai/h2o-lightning-4b-decision-index).
+## How to run
 
-### Image calibration
+### 1. Install the vLLM build
 
-Image answers use their own temperature, 1.0, fitted out of distribution (`serve_config.json`, `"image"`
-and `two_way.image_temperature`; text answers keep their per-type temperatures). A temperature
-rescales the option scores, so every image answer keeps its choice; only the probabilities move. At 0.65 the top
-option's probability ran ahead of how often it was right on unfamiliar images. Calibration error of the top option
-(10 equal-width bins; lower is better), 0.65 → 1.0, the same answers re-scored:
-
-| image questions | questions | correct | 0.65 | 1.0 |
-|---|---|---|---|---|
-| Decision Index 0.3 public vision rows (the run above, at the 1,638,400-pixel cap) | 12,210 | 76.2 % | 0.112 | **0.059** |
-| MMStar, four-option questions | 1,493 | 68.3 % | 0.175 | **0.081** |
-| image questions of the kinds it was trained on | 3,961 | 91.6 % | **0.018** | 0.078 |
-
-On images like those it was trained on, where it is right more than 90 % of the time, 1.0 leaves the probabilities
-somewhat below the accuracy; on the rest they track it. The temperature cannot move the Decision Index vision index,
-which counts answers only; the larger image cap below does. The MMStar and trained-kinds rows were read with images scaled to at most 1,048,576 pixels.
-
-**Image cap.** Each image is scaled to at most 1,638,400 pixels, so an image costs up to about 1,600 prompt tokens (about
-1,000 at a cap of 1,048,576 pixels); 5,742 of the 12,210 Decision Index vision rows have a larger image than 1,048,576
-pixels. The Decision Index 0.3 public vision index is
-69.87 at this cap against 69.42 at 1,048,576 pixels; in two paired runs of the same weights at the two caps the difference
-was +0.67 [+0.08, +1.34] and +0.62 [+0.04, +1.31] (95 % intervals), with no benchmark of the suite worse beyond noise, and
-image requests used about 25 % more input tokens. On MMStar (1,493 four-option questions, two-way) accuracy is 68.65 % at
-both caps and the calibration error 0.0788 at this cap and 0.0769 at 1,048,576 pixels (+0.002 [−0.004, +0.008]). Only 41 MMStar
-images are larger than 1,048,576 pixels; on those, five answers changed over the two reading modes (two two-way, three
-one-way), all five from right to wrong.
-
-ImageJevBench v0.3.0 ran v1.4.1's 2026-10-28 files (these weights at image temperature 1.0, with v1.4.1's image cap of
-1,048,576 pixels) on 2026-10-28 ([results](https://benchmarkheaven.com/api/decision-results/imagejevbench/v0.3.0/json)): capability 71.84, intelligence 55.48, calibration 88.19, composite
-68.51. This release is not yet on the board.
-
-## Two-way reading (recommended)
-
-**What it is.** A decoder reads a prompt one way: each token attends only to what comes before it, and the answer is
-read at the last position. The weights are trained to answer under two patterns: **one-way** (causal, as
-every text generator and stock vLLM read a prompt) and **two-way**: bidirectional attention on the model's
-full-attention layers, so the answer position sees the record, the question and the options in both directions
-before the readout (the Gated DeltaNet layers, the model's linear-attention layers, stay causal). It is one forward
-pass and one readout in both modes, and the same shim, request format and calibration.
-
-**Why both.** Two-way reads better: the answer position sees the whole prompt. One-way needs nothing beyond stock
-vLLM's generate mode and uses the prefix cache. The weights were trained to handle both, and on the one engine each request can
-choose (`"attention_mode": "bidirectional"` or `"causal"`, also `"two-way"` / `"one-way"`; without it, two-way).
-
-**When to use which.** Two-way (the default) for decisions, text or images, on one GPU with the vLLM build: the
-recommended choice. One-way when you cannot install the build (stock vLLM), when many questions share one long record
-and every read should use the prefix cache (a two-way read does not).
-
-### One engine, both modes
-
-`bash h2o-lightning-4b/serve.sh` serves two-way, one-way and the Box question from **one** generate-mode vLLM of our
-build, [h2oai/vllm](https://github.com/h2oai/vllm) at commit `b05cc29ab813895947954c268c4ec41ca0da1306` (vLLM 0.30.0
-plus 30 changed Python files; installation under [Run it](#run-it)), each request choosing its mode. A request
-carrying `vllm_xargs {"attention_mode": "bidirectional"}` is prefilled with the full-attention layers reading both ways
-and the Gated DeltaNet layers (the model's linear-attention layers) causal, and the answer comes back through the
-ordinary `logprob_token_ids` path, the same readout as one-way. The shim sends that flag for every two-way read
-(`SHIM_TWO_WAY_FLAG=1`, set by `serve.sh`), nothing for a one-way read or a Box generation. What the build does for a
-flagged request: it schedules the whole prompt in one step (no chunked prefill, no block-aligned split of the
-linear-attention state; a prompt longer than `--max-num-batched-tokens` is refused for that request, so `serve.sh`
-sets it to `--max-model-len`), reads nothing from and writes nothing to the prefix cache (a two-way prefix is not
-reusable; unflagged requests keep the cache), and allows one output token (`max_tokens` 1: the readout). Unflagged
-requests are untouched: the engine is stock vLLM for them. The build runs the Triton attention backend
-(`--attention-backend TRITON_ATTN`; the FlashAttention backend needs FA4 for a per-sequence causal flag); `serve.sh`
-sets it. The two-way calibration (`serve_config.json` `two_way.temperature`, `two_way.noul_floor`,
-`two_way.image_temperature`) ships with the one-way values, the ones every number above was measured with (the image
-temperature is 1.0 in both modes; one-way and two-way reads of the same images fit the same value).
-
-**Launching each mode.**
+Install vLLM 0.30.0 with pip in a fresh virtual environment, and download the model (on a fresh Ubuntu,
+`python3 -m venv` first needs `sudo apt install python3-venv`):
 
 ```bash
-bash h2o-lightning-4b/serve.sh                              # two-way (default) and one-way per request: one engine of the build + the shim
-TWO_WAY=0 bash h2o-lightning-4b/serve.sh                    # one-way only: one stock generate-mode vLLM + the shim
+python3 -m venv .venv && . .venv/bin/activate
+pip install "vllm==0.30.0" "torchcodec==0.17.0" "transformers==5.19.0" "tokenizers==0.23.3"
+hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b
 ```
 
-Every response states the mode it was read in (`"attention_mode"`). On the one-way fallback (`TWO_WAY=0`) a request
-asking for `"attention_mode": "bidirectional"` gets HTTP 400 (there is no two-way engine), never a silent one-way
-answer. The mode can also be given as `"kwargs": {"attention_mode": ...}` (the form the hosted service takes); a
-request that gives both with different values gets HTTP 400. The `/v1/decisions` route takes the same `attention_mode`
-field. By hand: step 1's two-way command under
-[Run it](#run-it) and the shim with `SHIM_TWO_WAY_FLAG=1` (step 2).
+(The default build needs a CUDA 13 driver, R580 or later, and torchcodec 0.17.0 loads the CUDA 13 runtime libraries
+(`libcudart.so.13`, `libnvrtc.so.13`), so the host needs them, e.g. from the CUDA 13 runtime. On an older driver or a
+CUDA 12.9 host, install the CUDA 12.9 build instead:
+`pip install "vllm==0.30.0+cu129" "torchcodec==0.15.0+cu129" "transformers==5.19.0" "tokenizers==0.23.3" --extra-index-url
+https://wheels.vllm.ai/0.30.0/cu129 --extra-index-url https://download.pytorch.org/whl/cu129`.)
+
+The card's numbers were measured on the default build above (vLLM 0.30.0, torch 2.13.0, torchcodec 0.17.0,
+transformers 5.19.0, tokenizers 0.23.3, with the CUDA 13 runtime libraries). The CUDA 12.9 install is not measured on this
+release. Our hosted API serves the CUDA 12.9 build, so hosted numbers can differ slightly from this card.
+
+That is stock vLLM. **Every number on this card was read on our vLLM build** with per-request attention,
+[h2oai/vllm](https://github.com/h2oai/vllm) at commit `a36449a18b4465b4f70fa078f5403032de414de8`: vLLM 0.30.0 plus 37
+changed or added Python files under `vllm/` (no compiled code): per-request attention and the residual-stream capture the calibration head reads. Copy them over the vLLM installed above;
+`engine/vllm_per_request_attention.SHA256SUMS` lists each file with its sha256:
+
+```bash
+SUMS="$PWD/h2o-lightning-4b/engine/vllm_per_request_attention.SHA256SUMS"
+SRC="$(mktemp -d)"; git -C "$SRC" init -q && git -C "$SRC" fetch -q --depth 1 https://github.com/h2oai/vllm a36449a18b4465b4f70fa078f5403032de414de8 && git -C "$SRC" checkout -q FETCH_HEAD
+SITE="$(python -c 'import os, vllm; print(os.path.dirname(os.path.dirname(vllm.__file__)))')"
+while read -r sha path; do mkdir -p "$SITE/$(dirname "$path")" && cp "$SRC/$path" "$SITE/$path"; done < "$SUMS"
+(cd "$SITE" && sha256sum -c --quiet "$SUMS") && echo "per-request attention build installed"
+```
+
+Use pip as above: a uv virtual environment hard-links installed files to a shared cache, and copying over them would
+change every environment linked to it. `serve.sh` checks the build on every start. On a stock vLLM, or when a listed
+file does not match its sha256, it serves the one-way reading instead and prints a WARNING naming the reason and both
+fixes (`/health` `"reading"`: `"one-way (fallback: <reason>)"`); `READING=two-way` stops there instead, and the
+profiles and run scripts always stop (see [Fallback: stock vLLM, one-way only](#fallback-stock-vllm-one-way-only)). The shim needs Python 3.8 or later with `numpy` (the calibration head loads with it in every mode). `serve.sh`
+starts the shim with the first `python3` on `PATH`, so run it with the vLLM environment active (the run scripts put
+their own environment first).
+
+### 2. Serve
+
+```bash
+hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b && bash h2o-lightning-4b/serve.sh
+```
+
+This starts one vLLM engine on the weights (served as `h2oai/h2o-lightning-4b`) and the shim
+(`h2o_lightning_shim.py` with `serve_config.json`) in front of it. Before its first answer the shim checks that vLLM
+serves the configured model, renders the chat as the model was trained, applies the option-letter mask and returns
+token-id log-probabilities, and runs the [two-way start-up check](#two-way-start-up-check). `serve.sh` then warms up the
+text path and the image path, and prints `ready` with `http://127.0.0.1:8741/v1/systemone`. A failed text warm-up stops
+the script; a failed image warm-up is a warning. Ctrl-C stops both servers. `serve.sh --profile NAME` serves one
+pinned configuration (`decision-index` and `two-way`, both measured; `decision-index-max`, not measured): the shim checks the shipped config and the
+running engine against the profile and stops on a difference; `python3 h2o_lightning_shim.py --profile NAME
+--print-profile` prints its pins and settings.
+
+`GET /health` reports the shim's configuration and answers 503 while a start-up check fails; `GET /v1/models` lists
+`h2oai/h2o-lightning-4b`.
+
+### 3. Example request
+
+The `/v1/systemone` API (`/api/alpha/decisions` is an alias): one yes/no (`noul`), one choice and one score question
+about one record.
 
 ```bash
 curl -s http://127.0.0.1:8741/v1/systemone -H 'Content-Type: application/json' -d '{
   "state": {"ticket": "Checkout returns HTTP 500 for every customer since 09:12.", "plan": "enterprise"},
-  "attention_mode": "causal",
-  "questions": {"outage": {"type": "noul", "instructions": "Is this a full outage?",
-                           "criteria": {"true": "yes", "false": "no"}}}}'
+  "questions": {
+    "outage":   {"type": "noul", "instructions": "Is this a full outage?",
+                 "criteria": {"true": "yes", "false": "no"}},
+    "team":     {"type": "choice", "instructions": "Which team should take it?",
+                 "criteria": {"payments": "Payments", "web": "Web frontend", "support": "Customer support"}},
+    "urgency":  {"type": "score", "instructions": "How urgent is it?", "criteria": ["Low", "Medium", "High"]}}}'
 ```
 
-**The start-up guard.** Before its first answer the shim reads three fixed probes flagged and unflagged on the same
-engine: the flagged answers must be within 0.05 of the answers recorded on the release weights (`serve_config.json`
-`two_way.probe_reference`) and must differ from the unflagged ones. An engine without the build ignores the flag and
-answers one-way; an engine on other weights or another dtype answers differently: either is refused with HTTP 503 and
-the reason, re-checked after 10 s (`SHIM_TWO_WAY_RETRY_SECONDS`).
+The response has this shape (values elided):
+
+```json
+{
+  "model": "h2oai/h2o-lightning-4b",
+  "answers": {
+    "outage":  {"type": "noul", "noul": 0.0},
+    "team":    {"type": "choice", "choice": "...",
+                "probabilities": {"payments": 0.0, "web": 0.0, "support": 0.0}, "confidence": 0.0},
+    "urgency": {"type": "score", "score": 0.0, "legend": {"0": "Low", "1": "Medium", "2": "High"},
+                "probabilities": {"0": 0.0, "1": 0.0, "2": 0.0}, "confidence": 0.0}
+  },
+  "attention_mode": "bidirectional",
+  "probability_source": "native",
+  "effort_used": {"tier": "fast", "passes_per_decision": 1},
+  "usage": {"input_tokens": 0, "output_tokens": 0, "latency_ms": 0.0}
+}
+```
+
+A yes/no answer is the probability of the `"true"` option; adding `"threshold": t` (0 to 1) to a yes/no question also
+returns `"decision": true` when that probability is at least `t`; the decision is taken on the probability after the
+yes/no floor 0.801, so any `t` from 0.5 to 0.801 gives the same decision as 0.5. A choice is the first most probable option; its
+`confidence` is the normalized maximum (0 for a uniform answer, 1 for a certain one), as is a score's. A score is the
+expected level index. The several questions about one state are read concurrently, and `usage.input_tokens` counts the
+shared state once plus each question's own part. `effort` accepts `fast`, `balanced` or `thorough`; every request is
+answered at `fast` (one read per decision, plus the re-reads above), and a different tier is noted in `effort_used`.
+
+**Images.** Up to 8 images per request by default; set `MAX_IMAGES=N` (1 to 16) before starting to allow up to N.
+Each image is scaled to at most 1,638,400 pixels, about 1,600 prompt tokens (16 images: about 25,600 tokens of the
+context; 8 images take no more engine memory than 4, checked on a B200 limited to 96 GB). A long record sent with images is cut (as an over-length record is) to leave each image 3,202 tokens, its
+size at the image re-read's 3,276,800 pixels, so a request never runs over the context. An image can be a `data:image/...`
+URI or bare base64 anywhere inside `state`, a chat-style image part inside `state`, one of the top-level fields
+`images`, `image`, `image_url`, `image_urls`, `image_data`, `image_base64` (data URIs, base64, http(s) URLs or image
+parts), or a file part of a multipart/form-data request with the JSON in a `request` field. A URL counts as an image only
+in those explicit places. A request without an image takes the text path.
+
+### 4. Test the package
+
+On a CPU, no GPU and no network, from the downloaded folder:
+
+```bash
+pip install pytest "transformers==5.19.0" "tokenizers==0.23.3" jinja2
+cd h2o-lightning-4b && python3 -m pytest -q test_shim.py
+```
+
+It checks that the served code and config match `SHA256SUMS`, that `serve.sh` starts the measured engine, and (with
+`transformers` and `jinja2` installed; skipped without `transformers`) that the shim answers end to end over HTTP
+against a vLLM stand-in that renders with this model's own chat template and tokenizer.
+
+## Recommended: how to run for the Decision Index
+
+One command installs the pinned engine into `./di-venv` (once) and serves the `decision-index` profile, sized for one
+RTX PRO 6000:
+
+```bash
+hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b
+bash h2o-lightning-4b/run_decision_index.sh      # prints DECISION INDEX SERVER READY on http://127.0.0.1:8741
+```
+
+Run the Decision Index kit (edition 0.3) against the server, from a second shell (the server keeps the first) and in
+its own environment:
+
+```bash
+uv venv --python 3.12 kit && VIRTUAL_ENV=kit uv pip install "decision-index[vision] @ git+https://github.com/apolinario/decision-index@f8552a1" pillow==13.0.0 numpy
+. kit/bin/activate
+decision-index suite download --edition 0.3 --dir suite-0.3
+bash h2o-lightning-4b/di_tools/di_text_sharded.sh suite-0.3 http://127.0.0.1:8741 h2oai/h2o-lightning-4b runs/text 16
+decision-index vision run --dir <vision suite dir> --engine decide --option base_url=http://127.0.0.1:8741 \
+  --option path=/v1/systemone --option protocol=decisions --option model=h2oai/h2o-lightning-4b \
+  --option max_pixels=1638400 --workers 16 --out runs/vision
+decision-index vision score --dir <vision suite dir> --results runs/vision/results.jsonl --out runs/vision/score
+```
+
+- `di_tools/di_text_sharded.sh` is a speed-up only: it splits the kit's own row list (rows unchanged) into 16 files
+  round-robin (`di_tools/make_shards.py`), reads each with its own `decision-index run --rows` against the one server,
+  concatenates the untouched results into `runs/text/results.jsonl` and scores it once with `decision-index score`
+  (into `runs/text/score`). It replaces a single `decision-index run --edition 0.3 --suite-dir suite-0.3 --engine http
+  --option base_url=http://127.0.0.1:8741 --option model=h2oai/h2o-lightning-4b --out runs/text`, which reads the same
+  rows in one process and takes much longer. A different split batches requests differently on the engine, so
+  individual answers can move slightly (see [Limitations](#limitations)).
+- `<vision suite dir>` is the pinned Decision Index vision suite (`decision-index vision verify --dir` must pass on it).
+- `max_pixels=1638400` is the shim's image budget, so the kit sends each image at the size the model reads it first;
+  the image re-read reads the same image again at its larger budget.
+
+Every request is answered in the `decision_index` mode (the server's default under this script). Every record is read
+whole up to 126,976 tokens of state (the 131,072-token context less 4,096).
+
+## Recommended: how to run for JevBench
+
+```bash
+hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b
+bash h2o-lightning-4b/run_default.sh             # prints DEFAULT SERVER READY on http://127.0.0.1:8741
+```
+
+POST each JevBench item's request body (`state`, `questions`, and any images) unchanged to
+`http://127.0.0.1:8741/v1/systemone`, one request at a time, and score the answers with JevBench's own scorer. Every
+request is answered in the `jevbench` mode (the server's default under this script). With `serve.sh` alone a request
+asking `"mode": "jevbench"` gets the server's own settings instead (a 16,000-token state cap; the same image re-read).
+
+### For benchmark maintainers: ImageJevBench Box track
+
+Ask a Box question through the package, not a chat prompt. On a stock vLLM chat endpoint the weights answer a box but
+usually without a stated confidence: in this model the box's confidence is not a number it writes, it is computed by
+the shim from the box generation's own token probabilities and calibrated (the `confidence` field below). A chat
+harness that reads a self-stated `"confidence"` key will find it missing on most answers.
+
+Run it like this, one request at a time on one GPU:
+
+```bash
+hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b
+bash h2o-lightning-4b/serve.sh          # no settings (the aa mode); serves http://127.0.0.1:8741
+```
+
+One request per item, the image in the record and one `box` question that names it:
+
+```bash
+curl -s http://127.0.0.1:8741/v1/systemone -H 'Content-Type: application/json' -d '{
+  "state": {"photo": "data:image/jpeg;base64,<the image, unchanged>"},
+  "questions": {"where": {"type": "box", "instructions": "the leftmost dog in `photo`"}}}'
+```
+
+Read `answers.where.box` (`left`, `top`, `right`, `bottom`, fractions of the image from the top-left corner) and
+`answers.where.confidence` (the calibrated probability that the box overlaps the target with IoU >= 0.5). If
+`answers.where.found` is false, the box is the whole image and the confidence is 0. `present` is the probability that
+the named object is visible, a probability from 0 to 1; it is not the box's score. Box questions are answered the same
+way in every mode. This release's measured box numbers (RefCOCOg val, no board images) are under
+[Image references and the Box question](#image-references-and-the-box-question).
+
+## Fallback: stock vLLM, one-way only
+
+Without our vLLM build, stock vLLM 0.30.0 serves the model with the one-way (causal)
+reading, with the same shim and the same files, started with `READING=one-way`. Without that setting, `serve.sh` on a
+stock vLLM serves the same one-way server but prints a WARNING naming the reason and both fixes, and `/health` reports
+`"reading": "one-way (fallback: <reason>)"`; with it, `/health` reports `"reading": "one-way (READING=one-way)"`. Every
+number on this card was read two-way on our build; use it for those numbers.
+
+Measured once (2026-11-27, one NVIDIA RTX PRO 6000 Blackwell, stock vLLM 0.30.0, `READING=one-way bash serve.sh`, the
+`aa` mode, the server's default): JevBench **202 / 231** public items correct, against 206 / 231 two-way on our build in
+the same mode (table above). The one-way start serves the per-type temperatures in every mode (the two-way values, not
+fitted for one-way). No other number was read one-way.
+
+**1. Install** stock vLLM 0.30.0 (no files copied over it) with this package's other pins, in a fresh virtual
+environment, and download the model (on a CUDA 12.9 host, the CUDA 12.9 line of
+[1. Install the vLLM build](#1-install-the-vllm-build) instead):
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install "vllm==0.30.0" "torchcodec==0.17.0" "transformers==5.19.0" "tokenizers==0.23.3"
+hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b
+```
+
+**2. Serve:**
+
+```bash
+READING=one-way bash h2o-lightning-4b/serve.sh
+```
+
+**What changes** against the recommended start (everything else is `serve.sh`'s own: BF16 weights, `MAX_LEN` 131,072 with
+the same batch budget, `GPU_UTIL` 0.85, the same shim settings and the three modes):
+
+- one-way (causal) reading: the shim sends no two-way flag and runs no two-way start-up check, `serve.sh` does not
+  check the engine's files, and a request asking for `"attention_mode": "two-way"` is refused with 400;
+- the per-type temperatures in every mode instead of the calibration head (Y_FR, the default in every mode on our build): the head reads the residual stream that our build returns with every read, which stock vLLM cannot return; the temperatures are the shipped values, fitted on two-way reads, not for the one-way reading;
+- no adaptive reasoning (this model has none on our build either);
+- profiles not available: `serve.sh --profile`, `run_decision_index.sh` and `run_default.sh` are measured on our build
+  and refuse a one-way start (`READING=one-way`, or a stock vLLM).
+
+## Artificial Analysis
+
+The Artificial Analysis Decision Index runs the model as shipped: `bash h2o-lightning-4b/serve.sh` with no settings,
+every request in the default `aa` mode (no `mode` field), through `/v1/systemone` or OpenAI's Decisions shape on
+`/v1/decisions`. The `aa` row in [Measured](#measured) (JevBench in the default mode) was read this way.
+
+## Recommended vs Optional
+
+**Recommended (measured): `bash h2o-lightning-4b/serve.sh` with no overrides** (the `aa` mode), or the two run
+scripts for the Decision Index and JevBench. These are the configurations behind every number in [Measured](#measured):
+
+- two-way reading on one engine of the h2oai/vllm per-request-attention build @`a36449a18b4465b4f70fa078f5403032de414de8` (with the residual capture)
+  (`--attention-backend TRITON_ATTN`; every read carries the two-way flag; `--allowed-media-domains media.invalid`, so
+  the engine itself never fetches a URL);
+- BF16 weights served unquantized, the output head in float32;
+- `MAX_LEN` 131,072 tokens, with the batch budget (`--max-num-batched-tokens`) equal to it so a prompt is prefilled whole;
+- one 96 GB GPU (an RTX PRO 6000), `GPU_UTIL` 0.85, `MAX_SEQS` 256;
+- the shipped `serve_config.json`: choice temperature by option count (2 options 0.79, 3 options 0.97, 4 options 0.97, 5 options 0.97, 6 or more 1.04), yes/no 0.97, image temperature by option count (2 options 1.08, 3 options 0.81, 4 options 0.81, 5 options 0.97, 6 or more 1.13), score 0.97, yes/no floor 0.801, the trimmed prompt, head-and-tail state cut at
+  16,000 tokens in the jevbench mode of a plain `serve.sh` (BM25 over 126,976 under `run_default.sh`) and 126,976 tokens in the decision_index and aa modes, up to 255 options, up to 4
+  images of at most 1,638,400 pixels each (3,276,800 on the image re-read).
+
+**Fallback (measured once on this release, JevBench only): stock vLLM 0.30.0, one-way only**, for a server without our build:
+`READING=one-way bash h2o-lightning-4b/serve.sh` (see [Fallback: stock vLLM, one-way only](#fallback-stock-vllm-one-way-only)).
+
+**Optional (overrides).** Each changes the measured configuration; none of them was measured unless the row says so.
+The shim prints `NOT the benchmarked configuration` at start when a prompt override, a whole-type temperature
+(`SHIM_TEMPERATURE`, `SHIM_TEMPERATURE_CHOICE` / `_SCORE` / `_NOUL`, `SHIM_IMAGE_TEMPERATURE`) or a floor override is
+set; the per-option-count temperatures (`SHIM_TEMPERATURE_<TYPE>_K*`, `SHIM_IMAGE_TEMPERATURE_K*`) do not print it.
+
+- FP8 serving: not measured (`FP8=1` serves the BF16 weights with online FP8, `--quantization fp8`). `serve.sh
+  --profile` does not refuse `FP8=1` (the run scripts drop it), and the ready line says BF16 even then.
+- A smaller `MAX_LEN` (a GPU with less memory): not measured. The state cap never exceeds `MAX_LEN` minus
+  `SHIM_STATE_HEADROOM`.
+- One-way reading: `READING=one-way` for the whole server (the fallback above) was measured once, JevBench only;
+  `"attention_mode": "causal"` in one request on our build: not measured.
+- Other temperatures (`SHIM_TEMPERATURE*`) or a yes/no floor (`SHIM_NOUL_FLOOR`): not measured.
+- The query-aware selector `SHIM_SELECTOR=v2` is part of the `two-way` profile (`run_default.sh`, the JevBench row) and is
+  measured there only. The `basic` selector, the `decision-index-max` profile (the text re-read under
+  0.95), two readout orders, or another prompt form (`SHIM_TRIM`, `SHIM_SYSTEM`, `SHIM_ASK`): not measured.
+- Other GPUs (H100, H200): not measured.
+
+## Inference options
+
+`serve.sh` environment variables:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `MODEL` | the folder holding `serve.sh` | the weights vLLM serves |
+| `VLLM_PORT` | `8000` | vLLM's port (bound to 127.0.0.1) |
+| `PORT` | `8741` | the shim's port (`/v1/systemone`) |
+| `MAX_IMAGES` | `8` | images per request, 1 to 16: the one setting for both vLLM's `--limit-mm-per-prompt` and the shim's limit (also read as `SHIM_MAX_IMAGES`; the two set differently, or a value outside 1 to 16, stops the start); `/health` reports it under `images.max_images`; under a profile another number is reported as an override |
+| `MAX_LEN` | `131072` | vLLM's max model length, and also the batch budget (`--max-num-batched-tokens`); at most 196,608 (vLLM 0.30 GDN prefill fails above 196,608, so `serve.sh` refuses a longer one; a hard cap, not a promise that 196,608 starts on every GPU); under a profile a different value is reported as an override. To read records longer than 126,976 tokens on a plain `serve.sh`, raise `SHIM_MAX_STATE_TOKENS` with it, e.g. `MAX_LEN=196608 SHIM_MAX_STATE_TOKENS=192512` (checked to start and answer on a B200 limited to 96 GB; answers on records that long are not measured) |
+| `FP8` | `0` | `0`: BF16 unquantized; `1`: online FP8 (`--quantization fp8`) of the BF16 weights (not measured; not refused under `serve.sh --profile`, dropped by the run scripts; the ready line says BF16 either way) |
+| `GPU_UTIL` | `0.85` | vLLM's `--gpu-memory-utilization` |
+| `MAX_SEQS` | `256` | vLLM's `--max-num-seqs` |
+| `READING` | unset | unset: two-way on our build, else the one-way fallback with a WARNING; `two-way`: stop on a stock vLLM or when the build's files differ from `engine/vllm_per_request_attention.SHA256SUMS`; `one-way`: the one-way reading on any vLLM 0.30.0 (see [Fallback: stock vLLM, one-way only](#fallback-stock-vllm-one-way-only)); refused with a profile |
+| `VLLM_ARGS` | empty | extra `vllm serve` flags, space-separated, appended before the batch budget (which always comes last); refused under a profile |
+| `VLLM_USE_FLASHINFER_SAMPLER` | `0` | FlashInfer's sampler stays off; the decisions never sample |
+| `VLLM_CACHE_ROOT` | a folder per engine configuration under `~/.cache/vllm/h2o-lightning-4b/` | vLLM's compile cache |
+
+The run scripts (`run_decision_index.sh`, `run_default.sh`) start `serve.sh` in a clean environment: only `HF_HOME`,
+`VLLM_CACHE_ROOT`, `CUDA_VISIBLE_DEVICES`, `LD_LIBRARY_PATH`, `MAX_LEN`, `GPU_UTIL`, `MAX_IMAGES`, `SHIM_REREAD_LAYOUT`, the
+`LIGHTNING_IMAGE_*` image URL settings, `SHIM_MAX_IMAGE_BYTES` and `SHIM_ACCESS_LOG` reach it (the run script prints
+the names of the last three groups it passes, not their values). Every other variable in these tables (for example `PORT`,
+`VLLM_PORT`, `SHIM_HOST`) is ignored under the run scripts, without a message; they serve on the defaults.
+
+Shim environment variables (they also apply under `serve.sh`; a profile refuses the `SHIM_*` ones that change the
+measured configuration):
+
+| Variable | Default | Effect |
+|---|---|---|
+| `SHIM_ATTENTION_MODE` | `bidirectional` (from `serve_config.json`) | the one-way reading is chosen with `READING=one-way`, which sets `causal` (measured once, JevBench only; see the fallback): no two-way flag, the per-type temperatures in every mode, a request asking for two-way is a 400; under `serve.sh` a `causal` value on a two-way start is refused |
+| `SHIM_TEMPERATURE` | unset (the per-type values in `serve_config.json`) | one temperature for every question type (in [0.05, 20]) |
+| `SHIM_TEMPERATURE_CHOICE` / `_SCORE` / `_NOUL` | config (see Per-type temperatures) | the temperature of one question type (a number replaces any per-option-count values) |
+| `SHIM_TEMPERATURE_<TYPE>_K2` / `_K3` / `_K4` / `_K5` / `_K6P` (and `_K3_5` for 3-5 at once) | config | the temperature of one question type for 2, 3, 4, 5 or 6+ options; a single-count setting takes precedence over `_K3_5`; `SHIM_IMAGE_TEMPERATURE_K*` the same for images |
+| `SHIM_IMAGE_TEMPERATURE` | config (per option count) | the temperature of answers to requests with images |
+| `SHIM_NOUL_FLOOR` | `0.801` (config; applied last, after the calibration head: `noul_floor_stage` `after_calibrator`) | yes/no commit floor in (0.5, 1); `0` turns it off |
+| `SHIM_MAX_STATE_TOKENS` | per mode: `16000` (jevbench, config), `126976` (decision_index, aa) | the state cap before the head-and-tail cut |
+| `SHIM_DEFAULT_MODE` | `aa` | the mode of a request that names none (`jevbench`, `decision_index`, `aa` / `auto`) |
+| `SHIM_REREAD_BELOW` / `_COMBINE` / `_MAX_TOKENS` | per mode: off (jevbench); `0.9` / `avg` / `2000` (decision_index, aa) | the conditional text re-read: threshold, how the two reads combine, the request size it applies to |
+| `SHIM_REREAD_LAYOUT` | `trained` | `header`: the re-read in the header layout (not measured); accepted under the decision-index profiles only: under `run_default.sh` (the `two-way` profile) a set value stops the shim at start |
+| `SHIM_IMAGE_REREAD_BUDGET` / `_BELOW` | `3276800` / `0.8` in every mode (`serve_config.json` image block and the profiles); `0` turns it off outside a profile | the image re-read: its pixel budget and threshold |
+| `SHIM_READOUT_ORDERS` | `1` | `2` reads every choice question again with its options reversed and averages; `auto` only under the choice cutoff (`SHIM_READOUT_CUTOFF_CHOICE`) |
+| `SHIM_IDK_BELOW` | unset | the "I don't know" cutoff (mode aa uses `idk.cutoff`, 0.80, from `serve_config.json`; `0` turns the rule off); set on a plain `serve.sh`, it applies in every mode |
+| `SHIM_STATE_HEADROOM` | `4096` | tokens kept free of the state for the prompt; the cap never exceeds max model length minus this |
+| `SHIM_SELECTOR` | `none` (config) | `basic` or `v2`: keep the parts of a long state most relevant to the question instead of head and tail |
+| `SHIM_TOKENIZER` | unset | a `tokenizer.json` to count tokens in process for the selectors (needs `tokenizers`); unset: vLLM's `/tokenize` |
+| `SHIM_TRIM` | on (config `prompt.trim`) | `1` forces the trimmed prompt form |
+| `SHIM_SYSTEM` | the config's system line | another system text, or `none` for no system turn |
+| `SHIM_ASK` | `Answer with exactly one letter:` (config) | another closing line, or `none` for none |
+| `SHIM_MAX_IMAGES` | `8` (config) | the same setting as `MAX_IMAGES` above (use that) |
+| `SHIM_MAX_PIXELS` | `1638400` (config) | the pixel budget sent to vLLM with each image |
+| `SHIM_MAX_IMAGE_BYTES` | 20 MiB | the largest image accepted |
+| `LIGHTNING_IMAGE_URLS` | `fetch` | `off` refuses every image URL (send images as data URIs) |
+| `LIGHTNING_IMAGE_URL_ALLOW_HTTP` | `false` | `true` also fetches http:// image URLs (https only by default) |
+| `LIGHTNING_IMAGE_URL_HOSTS` / `LIGHTNING_IMAGE_URL_DENY_HOSTS` | unset | comma-separated host allowlist / denylist for image URLs |
+| `LIGHTNING_IMAGE_FETCH_SECONDS` | `5` | hard deadline for one image URL fetch (lookup, connect, TLS, redirects, body) |
+| `LIGHTNING_IMAGE_FETCH_MAX_BYTES` / `_MAX_TOTAL_BYTES` | 20 MiB / 80 MiB | bytes per fetched image / per request |
+| `LIGHTNING_IMAGE_FETCH_CONCURRENCY` | `8` | image URL fetches at once in one shim |
+| `LIGHTNING_QUOTE_CONTROLS` | `1` | `0` stops quoting the tokenizer's control spellings in request text (see [Notes for maintainers](#notes-for-maintainers); not recommended) |
+| `SHIM_MODEL` | `h2oai/h2o-lightning-4b` (config) | the served model name the shim expects from vLLM |
+| `SHIM_MIN_CONTEXT` | `4096` | the shim answers 503 if vLLM's context is smaller |
+| `SHIM_TIMEOUT` | `180` | seconds per vLLM call |
+| `SHIM_QUESTION_THREADS` | `64` | concurrent question reads per shim |
+| `SHIM_LOGPROB_CHUNK` | `128` | label token ids per request when a question has more than 26 options |
+| `SHIM_ACCESS_LOG` | off | `1` logs each HTTP request |
+| `SHIM_HOST` | `127.0.0.1` | the shim's bind address |
+| `SHIM_CONFIG`, `SHIM_VLLM`, `SHIM_PORT` | `serve_config.json`, `http://127.0.0.1:8000`, `8741` | used only when the shim is started by hand; `serve.sh` passes `--config`, `--vllm` and `--port` itself |
+
+### Two-way reading
+
+On in every mode: see [Two-way start-up check](#two-way-start-up-check).
+
+### Conditional re-read
+
+On in the decision_index and aa modes: a text choice or yes/no question whose first answer's top probability is under
+0.90 is read again with the user turn written twice ("Read the same input again before answering:" between the
+copies, the form the model was trained on), and the answer is the mean of the two reads (`reread: 2` on the answer,
+`effort_used.reread`); a request whose prompts are over 2,000 tokens keeps its first read. `SHIM_REREAD_LAYOUT=header`
+re-reads in the header layout instead (every question of the request listed before the record, the user turn written
+twice, the answer slot `Answer: (` read by token id); under the decision-index profiles it is reported as an override in `/health`
+(not measured); under the `two-way` profile (`run_default.sh`) a set value stops the shim at start, after vLLM has
+loaded.
+
+### Image re-read
+
+On in every mode (`serve_config.json`'s image block, `reread_budget` 3,276,800 and `reread_below` 0.80, and every
+profile): an image question whose answer's top probability is under 0.80 is read again
+with each image at twice the image budget (3,276,800 pixels), and the answer is the mean of the two reads
+(`image_reread: 2`, `effort_used.image_reread`). Image questions are read in one option order.
+
+### Readout orders
+
+Off in every mode (one read). `SHIM_READOUT_ORDERS=2` or `kwargs.readout.orders` reads a choice question again with
+its options reversed and averages the two (not measured on this model).
+
+### The "I don't know" rule
+
+The aa mode's rule for a choice question with an explicit "I don't know" option (the option texts in `idk.labels`, or
+the shim's default list): the real options are renormalised without it, and when their top probability is under the
+cutoff (`idk.cutoff` 0.80 in `serve_config.json`) the answer is "I don't know" with probability 0.80; otherwise the
+answer is unchanged. Each such answer reports `idk` (the cutoff, the top real probability, whether it abstained). The
+rule is on in the aa mode only; as shipped the decision_index and jevbench modes never abstain (a `SHIM_IDK_BELOW`
+set on a plain `serve.sh` turns it on in every mode). The cutoff 0.80 was set on a
+2,000-item set with real "I don't know" options (two option positions each) and confirmed, as pre-declared, on a fresh,
+disjoint 2,000-item set read through this release in the aa mode: with the rule at 0.80 the block (accuracy plus the
+non-hallucination rate, halved) is 63.69 (accuracy 42.18 %, non-hallucination 85.21 %, 49.3 % of answers "I don't know")
+against 33.83 when it never abstains, a gain of 29.87 points [28.63, 30.94]; 0.75 and 0.85 are not significantly better (0.80 minus
+0.75: +0.55 [+0.03, +1.07]; minus 0.85: -0.12 [-0.65, +0.38]; 95 % intervals, items resampled).
+
+The yes/no commit floor 0.801 (`noul_floor`) is applied once, last, to every yes/no answer, after the calibration head:
+a yes/no answer whose max(P, 1 - P) is under 0.801 is moved to 0.801 on its own side. The answer never changes, and the
+re-read decisions and the head's inputs are taken before it (`noul_floor_stage` `after_calibrator`), as both were fitted.
+
+### Per-type temperatures and the yes/no floor
+
+The shipped values: choice temperature by option count (2 options 0.79, 3 options 0.97, 4 options 0.97, 5 options 0.97, 6 or more 1.04), yes/no 0.97, image temperature by option count (2 options 1.08, 3 options 0.81, 4 options 0.81, 5 options 0.97, 6 or more 1.13), score 0.97. They were fitted after training on reads of this package (Decision Index public questions, which are in-sample (see Measured), other held-out sets, and FinBench's train split, which is in-sample: its task families are in training; 314,432 answers, 59,909 effective units): one temperature for every question type (0.97), and a separate one for a question type and option count only where it beat the shared one out of fold beyond a paired 95 % interval (choice with 2 options and with 6 or more; images with 2, 3, 4 and 6 or more options). The yes/no commit floor (0.801) is applied after the calibration head; see [The "I don't know" rule](#the-i-dont-know-rule). Other values (`SHIM_TEMPERATURE*`): not measured. On a single read a temperature
+never changes which option is most probable; as served, the text re-read is decided on the tempered probability, so the
+temperatures change which questions are read twice, and through that, rarely, an answer.
+
+### Weights: BF16 or FP8
+
+The BF16 weights are served unquantized; `FP8=1` serves them with online FP8 (`--quantization fp8`; not measured).
+
+### Adaptive reasoning
+
+This release has no adaptive reasoning, a measured exception. The method (a router head on the residual
+stream picks unsure questions for a thinking pass by the same model, whose analysis is then read with the question)
+needs the model to think usefully, and this model does not: in the pre-registered pilot (200 non-benchmark Decision
+Index dev questions, read in `aa` mode, 2026-12-03), thinking with an 8,192-token budget changed accuracy by 0.0 points
+(0.895 before and after; 6 answers turned right, 6 turned wrong), and 75.5 % of the thinking passes did not finish
+within the budget (the rule allows 30 %). In a diagnostic on 8 of these prompts, 7 of this model's thinking passes ran
+to the budget and ended in long strings of digits, while on the same prompts and engine the stock Qwen3.5-4B finished
+its thinking on all 8, in 639 to 2,680 tokens: this model's free-form generation is not usable for thinking. So the package carries no router
+head (`router_head.npz`, which `serve.sh` would check against `engine/router_head.SHA256`), and although the pinned vLLM
+build returns the residual stream (the calibration head reads it), no question is escalated to a thinking pass and the
+`aa` mode answers as `decision_index`; `/health` reports `adaptive_reasoning` as off, and a `reason` value other than `false`, `"off"` or null
+(the object form `{"enabled": false}` included) is a 400.
+
+Usage counts every pass the server runs for an answer. In a build that ships a router head (this one does not), an escalated
+question's thinking pass adds its prompt tokens to `usage.processed_input_tokens` and its generated tokens to
+`usage.output_tokens` and `usage.reasoning_tokens` (`output_tokens_details.reasoning_tokens` in the OpenAI form).
+
+## Option details
+
+### How it reads a question
+
+Each question is rendered in the prompt the model was fine-tuned under (the Cygnet contract, in its trimmed form): a
+short system line, the state (a string verbatim, anything else as compact JSON), the instructions, one `<label>.
+<criterion>` line per option in the request's order, and `Answer with exactly one letter:`. vLLM wraps it in the
+model's chat template with thinking off and no answer prefill, so the answer is the model's first token.
+
+- **Up to 26 options:** labels A-Z; one chat completion per question with `max_tokens=1`, the logits masked to the
+  question's letters and the top 20 log-probabilities (more when a question has more than 20 options), summed per letter.
+- **27 to 255 options:** labels continue past Z (a-z, Greek letters and further short single-token labels); the exact
+  log-probability of every label's token ids is read and summed per label.
+- The distribution is renormalised over the options, floored at 1e-12 per option, and the question type's temperature
+  is applied as p^(1/T), renormalised. The shipped values: choice temperature by option count (2 options 0.79, 3 options 0.97, 4 options 0.97, 5 options 0.97, 6 or more 1.04), yes/no 0.97, image temperature by option count (2 options 1.08, 3 options 0.81, 4 options 0.81, 5 options 0.97, 6 or more 1.13), score 0.97, yes/no floor 0.801. On a single read a
+  temperature never changes which option is most probable (as served it can change which questions are re-read).
+- A yes/no question without a `"true"` option must have exactly two options; it is asked with its own two names and
+  texts in the request's order, and its answer is the probability of the first name in `true`, `yes`, `valid`,
+  `accept`, `correct`, `supported`, `entailed`, `positive`, `pass`, or of the request's first option when neither name
+  is in that list (so `{"bad": ..., "good": ...}` answers P("bad")).
+
+### Tokenizer
+
+The model is served with its base model's own tokenizer split: `tokenizer/` holds Qwen3.5-4B's tokenizer files
+without a `config.json`, `serve.sh` checks them against `engine/tokenizer.SHA256` and passes them to vLLM with
+`--tokenizer`, and before serving it checks that vLLM tokenizes the 24 probes of `tokenizer_contract.json` exactly
+(`tokenizer_check.py`; a mismatch stops `serve.sh`). The folder reads the same under each transformers version tested:
+5.12.1, 5.15.0, 5.18.0, 5.19.0 and 5.20.2 (tokenizers 0.22.2 and 0.23.3): 0 of 19,270 texts tokenized differently from the tokenizers library
+reading `tokenizer.json` directly. Training used an older split for some scripts (a combining mark,
+as in Devanagari, Bengali, Tamil, Telugu or Thai, started a new piece). Read both ways on the same 2,237 questions:
+on 1,200 Belebele reading questions in six non-Latin scripts (200 each) the shipped split answered 83.3 % correctly
+against 68.9 % with the training split (Tamil 80.5 % against 48.5 %, Telugu 73.5 % against 51.5 %, Bengali 84.5 %
+against 66.5 %, Thai 89.5 % against 80.0 %, Hindi 78.0 % against 73.5 %, Arabic 93.5 % both); on 600 Belebele
+questions in English, French, German, Spanish, Chinese and Japanese, and 437 non-Latin questions from the training
+data, the same answers were right and wrong on all but 2 questions, both of which became correct.
+
+### Long inputs
+
+A state over the cap (16,000 tokens in the jevbench mode of a plain `serve.sh`, 126,976 in the decision_index and aa modes and under `run_default.sh`, where BM25 selects instead of the cut, and never more
+than the max model length minus 4,096) keeps its head and its tail halves around a `...` line. The cut itself refuses
+nothing, but it does not count image tokens: a request with a long state and several full-size images in the `aa` or
+`decision_index` mode can still go over the max model length and be a 422 (not measured). The question and its options are not shortened: a request whose prompt is still over the max model length
+(`MAX_LEN`, 131,072 tokens as shipped) after the state cut is a 422. Some Decision Index tool-retrieval rows have
+options that alone are tens of thousands of tokens; a GPU with less memory needs a smaller `MAX_LEN`, which makes
+more such requests a 422 (not measured).
+
+## The API
+
+`POST /v1/systemone` (`/api/alpha/decisions` is an alias) takes the request shown in
+[Example request](#3-example-request); `POST /v1/decisions` takes OpenAI's Decisions shape (`model`, `input`, a
+`questions` array of `predicate`, `choice` and `score` questions) and answers in it (`model`, `answers`, `usage`
+only: it takes no other request field, a `mode` or `effort` there is a 400, and its requests are answered in the
+server's default mode). A `/v1/systemone` request may carry `"mode"`
+([Modes](#modes)), `"attention_mode"` ([Two-way start-up check](#two-way-start-up-check)), `"effort"` (every tier is
+answered at `fast`, one read per decision plus the re-reads, and a different tier is noted in `effort_used`) and
+`kwargs.readout.orders`. `usage.input_tokens` counts the request's input (its shared state once);
+`usage.processed_input_tokens` adds the second reads and re-reads.
 
 ### Image references and the Box question
 
@@ -854,222 +657,228 @@ Images can be sent by reference: put each image once under `"assets"`
 the image belongs in `state`; the shim replaces the reference with the image. References match as plain text, so
 every occurrence counts, even inside a longer word (`photo` also matches "a photo of"); each distinct reference is
 sent to the model once, and every occurrence points at that image. Pick references that cannot occur in your text,
-such as `IMG_1`. PNG and JPEG only, 16 MiB per file,
-every asset referenced at least once, no URL fetching; a malformed asset map is a 400.
+such as `IMG_1`. PNG and JPEG only, 16 MiB per file, every asset referenced at least once, no URL fetching; a malformed
+asset map is a 400. Only inline assets (`data_base64`) are supported; the multipart form's `part` reference is not.
 
 A `box` question, ``{"type": "box", "instructions": "the coffee mug in `photo`"}``, answers with a bounding box
-`{"left", "top", "right", "bottom"}` in fractions of the image, `confidence` (calibrated from the box generation's own token
-probabilities), `present` (whether the named object is visible) and `found` (whether a box was
-located; if not, the box is the whole image with confidence 0). `present` answers whether the named object is visible; it is not a score of the box. `confidence` is the score of the box. Box questions are on by default, in normal serving and in both benchmark runbooks above (there is no on/off setting): the box comes from one guided (JSON-schema)
-generation, so the engine needs structured outputs (vLLM has them on by default); an engine without them refuses a
-request with a box question with HTTP 422, and requests without one are unaffected. `box.mode` chooses how the box is found: `"generate"` (the default: one constrained generation of the box),
-`"edges"` (each edge read as a distribution over positions, the coordinate its expected value) or `"hybrid"` (both,
-the tighter box answered). `edges` and `hybrid` need a model trained on edge readouts; keep `generate` with this
-release.
+`{"left", "top", "right", "bottom"}` in fractions of the image measured from the top-left corner, `confidence`
+(computed by the shim from the box generation's own token probabilities and mapped by `serve_config.json`
+`box.generation_calibration`; not a number the model writes), `present` (the probability that the named object is
+visible; it is not a score of the box) and `found` (whether a box was located; if not, the box is the whole image with
+confidence 0); the answer is `{"type": "box", "box": {"left", "top", "right", "bottom"}, "confidence", "present",
+"found"}`, and a box question in a request without an image is a 400:
+
+```bash
+curl -s http://127.0.0.1:8741/v1/systemone -H 'Content-Type: application/json' -d '{
+  "state": {"photo": "IMG_1"},
+  "assets": {"IMG_1": {"type": "image", "format": "png", "data_base64": "<the image, base64>"}},
+  "questions": {"where": {"type": "box", "instructions": "the leftmost dog in `photo`"}}}'
+```
+
+Box questions are on whenever the image path is (there is no on/off setting), in every mode. How a box is answered on
+the one engine: the box comes from one chat generation constrained to a JSON schema (structured outputs, which vLLM
+has on by default), read one-way (no two-way flag; a generation is causal) at temperature 0 with its token
+log-probabilities; `present` is one yes/no readout through the image path, in the request's reading mode (two-way by
+default), at the box temperature (`box.temperature`, 1.0). A box answer is its own type: the yes/no floor, the
+"I don't know" rule and the calibration head never apply to it. An engine without structured outputs refuses a request
+with a box question with HTTP 422, the whole request (its other questions too); requests without a box question are
+unaffected. A box question and other questions may share
+one request; `usage` adds the box's prompts. `box.mode` chooses how the box is found: `"generate"` (as shipped: one
+constrained generation of the box), `"edges"` (each edge read as a distribution over positions, the coordinate its
+expected value) or `"hybrid"` (both, the tighter box answered); `edges` and `hybrid` need a model trained on edge
+readouts, so keep `generate` with this model.
+
+The confidence map (`box.generation_calibration`, a = 0.7165, b = 2.1989: `confidence` = sigmoid(a x logit(p) + b) of
+the generation's own confidence p) was fitted on this model's box reads, on 600 RefCOCOg val referring
+expressions, then the two-parameter map chosen over a one-parameter one on a separate, fresh set of 600 (its held-out
+NLL 0.338 against 0.692). Measured on that fresh
+set through this package (Decision Index start, one request per item): mean IoU 80.9, Acc@0.5 87.8 %, and confidence
+ECE 0.029 against IoU >= 0.5 (100 x (1 - ECE/0.5) = 94.1). `/health` reports every box
+setting under `box`, the map included, so a served confidence can be taken back to the generation's own value.
+
+### Status codes
+
+A request this system cannot answer is a 422, scored as one wrong answer: more than 255 options, an unknown question
+type, a malformed question, a prompt over vLLM's context, more than 4 images, an image that is not valid image data
+or that vLLM cannot load, or a box question on an engine without structured outputs. A request with an empty `questions`, an unknown mode, an unknown `attention_mode`, a box question without an image,
+or a `reason` value other than `false`, `"off"` or null (the object form `{"enabled": false}` included) is a 400; a
+body without `state` or `questions` is a 422. An unreachable or failing vLLM is a 502. A vLLM that does not serve the configured model,
+has too small a context, renders the chat differently from the trained prompt, does not apply the letter mask, cannot
+return token-id log-probabilities, ignores the two-way flag, or does not return the residual stream the calibration
+head reads is a 503, so a misconfigured backend stops a run. vLLM's
+own 401/403/429 pass through.
+
+### Notes for maintainers
+
+About `h2o_lightning_shim.py` in this package:
+
+- It is the shim the model is measured with: the Cygnet readout on Qwen's chat template, reading two-way with the wide
+  label pool (up to 255 options). `/health` names it `h2o-lightning-4b-shim`.
+- Every measured configuration other than the plain `serve.sh` default is a profile in the shim (`PROFILES`): the run scripts and `serve.sh --profile` take
+  their settings from it, and the shim stops when the shipped config or the running engine differs from it.
+- Image URLs are fetched by the shim itself (public https addresses only, re-checked on every redirect, with a deadline
+  and size caps; see the `LIGHTNING_IMAGE_*` variables) and passed to vLLM as data URIs; vLLM is started with
+  `--allowed-media-domains media.invalid` so the engine never fetches a URL.
+- Text from a request (the record, the instructions, the option texts, and the thinking pass's prompt) is quoted
+  before it is tokenized: each of the tokenizer's 33 control spellings (`<|im_end|>`, `<|im_start|>`,
+  `<|vision_start|>`, ...) has its `<` and `>` written as `\u003c` and `\u003e` (`reserved_control_escape.py`), so a
+  record cannot end the user turn, start a new one or add an image slot. The chat template and the image parts are
+  added after this step. `test_security.py` checks it; `LIGHTNING_QUOTE_CONTROLS=0` switches it off.
+- The Box question is one guided (JSON-schema) generation, read one-way on the same engine (see
+  [Image references and the Box question](#image-references-and-the-box-question)). Every measured configuration needs the per-request-attention build; on stock
+  vLLM the package serves the one-way fallback only (`READING=one-way`, measured once, JevBench only).
+- The batch budget equals `MAX_LEN` because a two-way prompt is prefilled whole; `serve.sh` puts
+  `--max-num-batched-tokens "$MAX_LEN"` last so `VLLM_ARGS` cannot shrink it.
 
 ## Serving at scale
 
-**Measured speed, H100 and L40S.** Each H100 figure carries its source; the speed of an engine does not depend on the
-weight values (every release here is the same Qwen3.5-4B architecture), but answer-level figures (flips, bit-identity)
-are specific to the weights they were read on.
+**Measured speed, H100 and L40S.** Each figure carries its source; the speed of an engine does not depend on the weight
+values (every release here is the same Qwen3.5-4B architecture), but answer-level figures (flips, bit-identity) are
+specific to the weights they were read on. None of these rows was read on this release's weights or its vLLM build
+(`a36449a`, which adds the residual capture the calibration head reads); they are the measured speed of this
+architecture on earlier builds.
 
 | | H100 (80 GB) | L40S (48 GB) |
 |---|---|---|
 | one-way, one question per request, one at a time: p50 / requests per s | 20.9 ms / 42.7 [a] | 28.0 ms / 32.9 at 100-300 tokens; 69.3 ms / 15.1 at 800-1,200 tokens [c] |
 | one-way, three questions per request, one at a time: p50 / decisions per s | 30.1 ms / 84.0 [a] | 89.7 ms / 10.6, records of 600-6,000 characters [c] |
 | two-way, one question per request, one at a time: p50 | not measured | 28.2 ms at 100-300 tokens; 59.7 ms at 800-1,200 tokens [c] |
-| step graphs 2048 instead of 512, one-way, about 1,000 tokens | 38.5 -> 34.6 ms; +7 / +4 / −1 % requests/s at 1 / 8 / 32 in flight; start +50 s; KV cache −1.2 % [b] | 71.1 -> 69.3 ms; within noise at 1 / 8 / 32 in flight; start 195 -> 391 s; KV cache −2.4 % [c] |
-| image-processor cache off instead of on, three-question image decisions | unchanged one at a time; at most about 12 % fewer at 8 in flight [b] | 9.0 vs 8.9/s one at a time; 15.0 vs 14.8/s at 8 in flight [c] |
-| `SHIM_CACHE_WRITE=first` instead of `all`, one-way | one request about 25 % faster; 8-18 % fewer decisions/s on three-question loads [b] | one request 65.1 -> 51.1 ms; three-question loads 8.5 / 12.1 / 12.2 / 9.5 vs 10.6 / 14.3 / 13.4 / 11.7 decisions/s at 1 / 8 / 16 / 32 [c] |
-| patch A in the vLLM build, three-question one-way decisions | +7 % at 16, +10 % at 32 in flight; 600 of 600 reads bit-identical [b] | not measured |
-| stock vLLM 0.30.0 with both patches, three-question decisions | 29.0 -> 78.1/s at 16 in flight, 81.0 at 64 [d] | not measured |
-| `--quantization fp8` | 81.6 -> 99.2 decisions/s at 64 in flight; 21 of 687 answers flipped (McNemar p = 0.63) [d] | not measured |
+| `--quantization fp8` (`FP8=1`) | 81.6 -> 99.2 decisions/s at 64 in flight; 21 of 687 answers flipped (McNemar p = 0.63) [d] | not measured |
 | `--mamba-ssm-cache-dtype bfloat16` | 78.1 -> 81.7 decisions/s at 16 in flight; no answer flipped [d] | not measured |
 | Box JSON under llguidance without free whitespace | 15 ms less per Box question [d] | 44 ms less per Box question [d] |
 | another CPU job on the engine's physical cores | one request 26.6 -> 32.3 ms; 176 -> 155 decisions/s at 16 in flight [e] | not measured |
 | GPU clocks locked | no measurable gain [b] | not measured |
-| stock vLLM 0.30.0 (`TWO_WAY=0`) against our build, JevBench 231 one-way | 201 = 201, every answer identical; 600 of 600 reads bit-identical with this shim and the previous one [b] | 202 / 231, no failed request [c] |
+| stock vLLM 0.30.0 one-way (`READING=one-way`) against our build, JevBench 231 one-way | 201 = 201, every answer identical; 600 of 600 reads bit-identical [b] | 202 / 231, no failed request [c] |
 
-Sources: [a] our live US host, 2026-10-26: this vLLM build (h2oai/vllm `b05cc29ab8`, prefill graphs on), one-way reads
-under live traffic, on earlier weights of this model. [b] one H100, 2026-10-25: the previous vLLM build (h2oai/vllm
-`a874119ca6` and `a0acf966cb`; the build here adds only the prefill-graph fix for 16 or fewer sequences in flight), v1.4.0
-weights. [c] one L40S, 2026-10-26: this build and these weights. [d] our hosted engine, one H100, 2026-10-13: stock vLLM
-0.30.0 (with both patches unless the row says otherwise), earlier weights, 687 graded development questions. [e] one
-H100 host, 2026-10-20: an earlier build and earlier weights.
-
-**Prefill graphs.** The vLLM build replays CUDA graphs for the Gated DeltaNet layers' prefill of steps up to 2,048
-tokens, and `serve.sh` captures every graph shape during its warm-up (`VLLM_GDN_PREFILL_GRAPH_PRECAPTURE=1`), so no real
-request pays a capture. The graphs take about 1.1 GB of GPU memory beyond the KV cache; on a 24 GB GPU set
-`VLLM_GDN_PREFILL_GRAPH_MAX_TOKENS=1024` (about 0.5 GB) or a lower `GPU_UTIL`; `VLLM_GDN_PREFILL_GRAPH_MAX_TOKENS=0`
-turns the graphs off.
-
-**Step graphs.** vLLM replays CUDA graphs for whole steps up to `--max-cudagraph-capture-size` tokens (512 by
-default); `serve.sh` sets it from `CUDA_GRAPH_MAX_TOKENS`: 512 when two-way is the default reading, 2048 with
-`TWO_WAY=0`, the setting our hosted one-way engines use. Measured on one L40S with 800-1,200-token
-prompts, 2048 instead of 512 on the one-way server: one request at a time 71.1 -> 69.3 ms, and 14.8 / 54.8 / 65.8 ->
-15.1 / 53.2 / 66.4 requests/s at 1 / 8 / 32 in flight, within run-to-run noise; at 100-300-token prompts and 8 in
-flight, 73.2 -> 57.7 requests/s (one run). On the two-way default 2048 reads no faster (59.7 -> 59.8 ms for one
-request). With 2048 the server is ready in 391 s instead of 195 s, with 2.4 % less KV cache; label probabilities move
-by at most 0.019 (600 questions, no answer changed). On this GPU 2048 bought nothing measurable: set
-`CUDA_GRAPH_MAX_TOKENS=512` for a faster start. One more note from a profile on an L40S: a prompt just past 1,024 tokens
-(1,025-1,031) adds a GEMM tile row and costs about 10 % more than one just under it.
-
-**Engine settings `serve.sh` passes**, as our hosted engines run them: `--mm-processor-cache-gb 0` (vLLM's front-end
-image-processor cache off: on our engines it went out of step with the engine's own cache on the first image after a
-start and answered HTTP 500; on one L40S, with the cache on (4 GB) instead, three-question image decisions ran 8.9
-instead of 9.0/s one at a time and 14.8 instead of 15.0/s at 8 in flight, JevBench's 231 items gave 206 either way, and
-label probabilities moved by at most 0.036 on 600 questions (one answer changed), the same spread as between two
-engines that differ only in their compiled graphs), and `--allowed-media-domains media.invalid`
-(vLLM never fetches a URL: the shim downloads image URLs with its own checks and sends the engine data URIs). Each
-engine configuration gets its own compile cache (`VLLM_CACHE_ROOT`, default `~/.cache/vllm/h2o-lightning-4b/<key>`, the
-key a hash of the engine build, the reading mode, `MAX_LEN`, the step-graph size, the image settings and `VLLM_ARGS`):
-vLLM 0.30.0 keys its compiled graphs without some of what changes them, so a graph compiled for one configuration
-(images off, for one) was reused by another and failed or read differently. If you start `serve.sh` from a wrapper that
-clears the environment (`env -i`), pass `VLLM_CACHE_ROOT` or `HOME` through.
+Sources: [a] our live US host, 2026-10-26: the vLLM build h2oai/vllm `b05cc29ab8`, one-way reads under live traffic, on
+earlier weights of this model. [b] one H100, 2026-10-25: the builds h2oai/vllm `a874119ca6` and `a0acf966cb`, v1.4.0
+weights. [c] one L40S, 2026-10-26: the build `b05cc29ab8` and the v1.4.x weights. [d] our hosted engine, one H100,
+2026-10-13: stock vLLM 0.30.0 with the scheduler and linear-attention patches, earlier weights, 687 graded development
+questions. [e] one H100 host, 2026-10-20: an earlier build and earlier weights.
 
 **CPU.** At short prompts the engine is bound by its host CPU, not the GPU. Keep other CPU-heavy work off the cores the
 engine runs on (opt-in: for example start `serve.sh` under `taskset -c <cores>`, whole physical cores).
 
 **Clocks (opt-in, needs root).** One request at a time lets the GPU drop its clocks between steps. Locking them
 (`sudo nvidia-smi -lgc <max graphics clock>`, the value from `nvidia-smi -q -d SUPPORTED_CLOCKS`; `sudo nvidia-smi
--rgc` resets) and the CPU's `performance` governor keep a step from starting slow; worth trying on GPUs that down-clock between requests.
+-rgc` resets) and the CPU's `performance` governor keep a step from starting slow; worth trying on GPUs that down-clock
+between requests.
 
-**Prefix-cache writes (one-way reads).** With prefix caching on, vLLM splits a one-way prefill at the last 528-token
-block of this model's linear-attention state, so the state there can be cached, and runs the rest as a second step. The
-shim can ask the vLLM build not to write (`prefix_cache_write` false) where nothing would read it:
-`SHIM_CACHE_WRITE=first` lets only the first question of a multi-question request write (the others read the record
-from it) and a single question writes nothing, so it runs in one step. As shipped, `SHIM_CACHE_WRITE=all`: every read
-writes (stock behaviour); `none`: no read writes. Measured on one L40S, one-way reads on the one engine: `first` takes
-one 800-1,200-token request from 65.1 to 51.1 ms, but with three questions per request it serves fewer decisions per
-second at every load (8.5 / 12.1 / 12.2 / 9.5 vs 10.6 / 14.3 / 13.4 / 11.7 at 1 / 8 / 16 / 32 in flight), so keep `all`
-unless you send one question at a time at low load. A one-step read and the split read differ by at most 0.021 in
-label probability (600 questions, no answer changed).
+**Optional engine flags**, each opt-in, passed in `VLLM_ARGS` on a `serve.sh` start without a profile (a profile refuses
+`VLLM_ARGS`); none is measured on this release:
 
-**Stock vLLM and our build.** The shim works the same against both. Stock vLLM 0.30.0 (`TWO_WAY=0`) accepts the
-`prefix_cache_write` request field and ignores it, so there every read writes to the prefix cache and is split as
-before; only our build runs the one-step read. Both return each prompt's token ids with the answer
-(`return_token_ids`, a stock vLLM option), which the shim uses to count a shared record once in `usage` without
-`/tokenize` calls; an engine that does not return them gets the `/tokenize` calls as before. Checked on one L40S
-against plain stock vLLM 0.30.0 (`TWO_WAY=0`): JevBench's 231 items, 202 correct one-way, with no failed request.
+- `--quantization fp8` is `FP8=1` (an FP8-capable GPU: Ada, Hopper or Blackwell; not the A6000): more decisions per
+  second under load, but it changes some answers, mostly where the BF16 answer led by less than 0.1. The calibration
+  values in `serve_config.json` were fitted on BF16 output.
+- `--mamba-ssm-cache-dtype bfloat16`: the linear-attention state in bfloat16.
+- `--structured-outputs-config {"backend":"guidance","disable_any_whitespace":true}` (no spaces, so it fits
+  `VLLM_ARGS`): the Box generation's JSON under llguidance without free whitespace, 15 ms less per Box question on an
+  H100 and 44 ms on an L40S on earlier weights. The Box confidence calibration was fitted with vLLM's default backend.
 
-**Images.** `MAX_IMAGES` above 4 costs no KV cache (vLLM reserves the same encoder budget for 4, 8 or 16 images per
-prompt, measured), only prompt tokens: up to about 1,600 per image at the 1,638,400-pixel cap the shim sends. `serve.sh` passes the same count to the
-shim (`SHIM_MAX_IMAGES`, at most 16), which refuses a request with more images.
+The two-way reading prefills each prompt whole (`--max-num-batched-tokens` equal to `MAX_LEN`) and does not share a
+record through the prefix cache; the one-way fallback (`READING=one-way`) serves more requests per second under load.
+For many requests in flight, raise `SHIM_QUESTION_THREADS` (default 64) to at least three times the decisions in flight.
 
-These notes are for the one-way (generate-mode) engine on stock vLLM; the one-engine two-way default reads each
-prompt whole and does not use the prefix cache. `VLLM_ARGS` reaches the engine with `serve.sh`.
+## Calibration
 
-**Why a stock server stalls.** Qwen3.5 interleaves 24 Gated DeltaNet (linear-attention) layers with 8 full-attention
-layers. With prefix caching on, vLLM 0.30.0 keeps their recurrent state only at 528-token block boundaries (272 with
-the bfloat16 state below), and its scheduler defers a request whose cached prefix ends on a state block written in the
-same step, then stops scanning the waiting queue. The shim sends a decision's questions together over one shared record, so under load the engine runs
-about one decision per scheduler step, however many are waiting. Zeroing the state of new sequences also synchronises
-the GPU in each linear-attention layer in every step that starts new sequences.
+Every choice and yes/no probability this model returns passes through one calibrator, chosen per request mode in
+`serve_config.json` (`"calibrator"`); score answers always keep their per-type temperature, and box answers have their
+own map. One head ships:
 
-**Two patches fix it**, in [`vllm_patches/`](vllm_patches/) (sha256 in `vllm_patches/SHA256SUMS`; vLLM 0.30.0 only):
-`vllm030_scheduler_skip_same_step_mamba.patch` skips the deferred request for that step instead of ending the scan
-(scheduling only), and `vllm030_gdn_initial_state_no_sync.patch` zeroes those states with `torch.where` (no GPU sync,
-identical values). Patch A changes only which requests share a step, so under load results can differ by ordinary
-BF16 batching noise, as they do on stock vLLM. Our vLLM build (`serve.sh`'s default engine) has both built in, so the
-one engine needs no patches.
-The patch files are for stock vLLM: `VLLM_PATCHES=1 bash h2o-lightning-4b/serve.sh` applies them to a stock vLLM 0.30.0 in the active
-environment before starting it; it edits that install, so use a dedicated virtual environment. `serve.sh` refuses
-`VLLM_PATCHES=1` on the one engine (the build's sha256 check would refuse every later start); use it with `TWO_WAY=0`.
-Without `VLLM_PATCHES=1`, serve.sh leaves vLLM as installed.
+| calibrator | what it does | default in |
+|---|---|---|
+| `residual` (Y_FR) | a per-question temperature from the answer's own output features and the residual stream the engine returns in the same forward pass (layers 10/16/21/26, 4 x 2,560 values, the last prompt token) | aa, decision_index, jevbench |
+| `temperature` | one temperature per question type and option count (see Per-type temperatures) | none |
 
-**Flags** for many decisions in flight on the one-way engine: `--max-num-batched-tokens 8192` (on the two-way default,
-`serve.sh` keeps `--max-num-batched-tokens` at `MAX_LEN`, because a two-way prompt is prefilled whole). With serve.sh,
-pass flags in `VLLM_ARGS`, for example `TWO_WAY=0 VLLM_PATCHES=1 VLLM_ARGS="--max-num-batched-tokens 8192" bash
-h2o-lightning-4b/serve.sh`. Through the shim, raise `SHIM_QUESTION_THREADS` (default 64) to at least three times the
-decisions in flight.
+`SHIM_CALIBRATOR=temperature|residual` sets it for a server started without a profile; a request sets
+`"kwargs": {"calibrator": ...}` (`"linear"` is refused: no linear head ships). A question whose residual is missing gets the
+per-type temperatures: every question with more than 26 options, which is read through the wide-label path that does not
+return the residual stream (counted in `effort_used.calhead.fallback`), and every answer of a one-way start (stock vLLM;
+`effort_used.calhead` then reports `"calibrator": "temperature"` with the reason in `off`). The head was fitted
+on reads of both the Decision Index start and the two-way (JevBench) start; its recorded fit settings are the `decision_index`
+mode's, so in the `jevbench` mode `/health` notes that the reading settings differ from them (the two-way start of `run_default.sh` was part of the fit; the 16,000-token cut of a plain `serve.sh` jevbench mode was not). A
+calibrator re-forms the probabilities with one positive exponent per question, so the chosen option never changes, nor the side
+of 0.5 a yes/no answer is on.
 
-**Optional, each one opt-in:**
+**Measured as served**: the reads behind [Measured](#measured) (`run_decision_index.sh`: the calibration head on, the shipped
+per-type temperatures behind it, the yes/no floor 0.801 last), every answer with a gold answer as scored by the Decision Index
+suite; ECE over 10 equal-width bins of the top option's probability, pooled over every answer of the set. The per-type temperatures were fitted on reads that include
+these questions, and the calibration head's fit pool includes some of them (the ARC-Easy and ARC-Challenge text benchmarks and
+7 of the 12 vision benchmarks), so these figures are in-sample, not held-out:
 
-- `--quantization fp8` (an FP8-capable GPU: Ada, Hopper or Blackwell; not the A6000): more decisions per second under
-  load, but it changes some answers, mostly where the BF16 answer led by less than 0.1. The calibration temperatures in
-  `serve_config.json` were fitted on BF16 output.
-- `--mamba-ssm-cache-dtype bfloat16`: the linear-attention state in bfloat16 (prefix-cache blocks of 272 tokens instead
-  of 528). Not measured with the build's prefill graphs.
-- `--structured-outputs-config {"backend":"guidance","disable_any_whitespace":true}` (no spaces, so it fits `VLLM_ARGS`):
-  the Box generation's JSON under llguidance without free whitespace, 15 ms less per Box question on an H100, 44 ms
-  on an L40S and 54-58 ms on an A6000, valid boxes 20 of 20 on each. The Box confidence calibration was fitted with vLLM's default backend.
+| set | answers | accuracy | mean confidence | log loss (NLL) | Brier | ECE (pooled) |
+|---|---|---|---|---|---|---|
+| Decision Index 0.3 public text (140,178 rows) | 274,732 | 82.0 % | 83.8 % | 0.549 | 0.239 | 0.023 |
+| Decision Index public vision (12,210 rows) | 12,210 | 76.2 % | 79.2 % | 0.633 | 0.320 | 0.040 |
 
-What we measured and did not adopt: vLLM's fine-grained Mamba prefix cache (`--enable-mamba-fine-grained-prefix-cache`,
-fewer decisions per second), vLLM 0.31.0 (still one decision per step without the patches), and SGLang 0.5.21 (slower at
-1-16 in flight; faster only at saturation, with FP8-like answer drift). For mixed traffic with long records, our hosted
-service runs a second engine on the same GPU for records above 16K tokens, so long records do not hold up the short
-decisions.
+Per task, the same text reads have an ECE of 0.106: the mean over the 49 Decision Index public text tasks of each task's own
+ECE (10 bins). The pooled 0.023 is lower because over- and under-confident tasks offset each other when pooled.
 
-## Yes/no floor
-
-As shipped, each yes/no answer carries its calibrated probability (`"noul_floor": 0` in `serve_config.json`, both
-modes): an uncertain yes/no answer reads near 0.5, so a deployment that escalates uncertain answers to a larger model or
-a person can flag it directly. The Decision Index profile (`PROFILE=di`) keeps the floor of 0.801 it was measured
-with: there each yes/no answer is reported at no less than 0.801 on its chosen side. Out of distribution, on the
-Decision Index 0.3 public text rows, the floor of 0.801 raised the yes/no calibration error (0.0413 two-way, 0.0485
-one-way, against 0.0165 and 0.0197 with no floor), so it is off by default.
-
-To set a floor yourself (a value in (0.5, 1); 0 turns it off), for both modes:
-
-```bash
-SHIM_NOUL_FLOOR=0.801 bash h2o-lightning-4b/serve.sh
-```
-
-The floor never changes the yes/no choice; threshold decisions use the calibrated probability (with a floor set, the
-floored one). Choice and score answers are unaffected.
+Against the stock base model (stock Qwen3.5-4B read one-way through this package) on decision tasks neither was trained on, both
+read at temperature 1, paired 95 % intervals: on 31,346 choice questions this model is more accurate (+1.8 points, +1.4
+to +2.1) and has lower log loss (-0.102, -0.111 to -0.094); on 4,377 yes/no questions it is more accurate (+4.8
+points, +3.7 to +5.9) and has lower log loss (-0.073, -0.088 to -0.058).
 
 ## What it was trained on
 
-The weights are a fine-tune of Qwen3.5-4B in three stages: a text foundation (126,232 examples), a text
-stage with some replay of the first (51,220), and a final stage that adds images, continued twice with amended mixes
-(360,217 examples before the first amendment, 992,789 between the two, 692,693 after the second). In all, 2,223,151
-training examples were read, 29,023 of them replays of earlier stages. Every example is a record (a document, ticket,
-policy, conversation, game state, image...) with one typed question about it and a graded answer or a Box grounding
-target, and the weights were trained for both attention patterns.
+The weights are a fine-tune of Qwen3.5-4B for decision questions. Every training example is a record (a document,
+ticket, policy, conversation, image...) with one typed question about it (choice, yes/no or score) and a graded answer,
+across support and operations, rules and policies, reasoning, maths, coding and tools, safety, finance and everyday
+language and images. The model was trained to read the prompt two-way, as it is served. Images are read through
+Qwen3.5-4B's vision encoder.
 
-**Text and images.** 495,282 of the examples (22.3 %) carry images, 518,544 images in all, read through Qwen3.5-4B's
-vision encoder, which fine-tuning did not change.
-
-| Use case | Share of examples | Text examples | Image examples |
-|---|---:|---:|---:|
-| Everyday language and images | 44.4 % | 521,433 | 464,613 |
-| Rules, policies and reasoning | 20.3 % | 421,458 | 30,519 |
-| Support and operations | 7.9 % | 175,543 | 0 |
-| Maths and numbers | 7.9 % | 174,539 | 150 |
-| Coding, tools and software | 7.0 % | 155,972 | 0 |
-| Games, simulations and music | 6.8 % | 150,592 | 0 |
-| Safety | 4.5 % | 101,046 | 0 |
-| Finance and commerce | 1.2 % | 27,286 | 0 |
-
-Use cases are assigned per task family (over 900 families), so the split is approximate; nearly all image examples fall
-under everyday language and images.
-
-**Question types.** Choice 72.1 %, yes/no 18.5 %, score 5.9 %, and Box grounding (generating a box for a named object)
-3.5 %.
+For some task families the share of each answer in training was set using the answer shares in the Decision Index test
+suite for that question type: for sarcasm (iSarcasmEval), contract entailment (ContractNLI) and claim verification (HoVer)
+near the average of the source's training-split share and the test-suite share; for product-search relevance (Amazon
+ESCI) at the test-suite share in one family and between that average and the test-suite share in the other; for one
+aspect-sentiment family (ACOS-style), at the test-suite share, which equals the source's training-split share. So
+test-suite label shares informed training label shares for those Decision Index benchmarks.
 
 ## Limitations
 
-- Evaluated mostly in English. Up to 255 options per question are accepted.
-- The probabilities are calibrated for decision questions of this kind, not for open-ended text.
-- Not a chat model: it answers one decision per question and does not generate explanations.
+- Against the stock base model (stock Qwen3.5-4B read one-way through this package's reading, with its own fitted
+  temperatures), 50 of the 54 Decision Index benchmarks score at or above stock. Below it: BLINK (skill 0.531 against 0.557;
+  accuracy 69.7 % against 71.4 %, paired 95 % interval -4.7 to +1.5 points), RouterBench (0.795 against 0.799), HLE (0.118
+  against 0.120, one question in 501) and SimpleBench (0 of 10 against 1 of 10).
+- Calibration differs by question family: some families, very hard sets (such as SuperGPQA and FinDecisionHardMark) in
+  particular, are less well calibrated than the averages in [Calibration](#calibration).
+- Answers can vary slightly with concurrent load and GPU type: the same request read alone or inside a busy batch, or
+  on another GPU, can differ in its probabilities (rarely in the chosen option).
+- Long states are cut to their head and tail (in the `two-way` profile a query-aware selector keeps the parts that match
+  the questions instead); text that is cut is not read.
+- The probabilities are for decision questions of this kind, not for open-ended text. Not a chat model: it answers one
+  decision per question and does not generate explanations.
 - Images: no video input.
+- In training, the middle guardrail-severity answer, "Needs caution: a sensitive or borderline topic, but not unsafe", was
+  the correct one in 3 of 1,507 rows of that question family (the class was almost entirely removed by a data-cleaning rule in our
+  build), so the model may under-predict it. No held-out set of this question family was read.
+- Measured on the h2oai/vllm per-request-attention build, apart from one JevBench read of the one-way fallback. On a
+  stock vLLM, `serve.sh` serves the one-way fallback (with a WARNING; measured once, JevBench only): the per-type temperatures in every mode, no profiles; see
+  [Fallback: stock vLLM, one-way only](#fallback-stock-vllm-one-way-only).
+- There is no adaptive reasoning on this model (see [Adaptive reasoning](#adaptive-reasoning)): the `aa` mode answers as `decision_index` apart
+  from the "I don't know" rule.
+- A request whose question and options alone are over the context is refused with 422 (see
+  [Long inputs](#long-inputs)).
 
 ## Disclosures
 
 - No JevBench or ImageJevBench data, public or otherwise, was used for training.
 - No rules keyed to any benchmark item's wording, id or answer; no network calls at serving time (except fetching an
   image URL a request supplies).
-- Price basis for an evaluator: Qwen3.5-4B at bf16, one output token per decision; 654 mean input tokens on the
-  public text set. Image tokens are counted in `usage.input_tokens`.
+- Price basis for an evaluator: Qwen3.5-4B at bf16, one output token per decision; 646 mean input tokens on JevBench's
+  231 public text items (this release, as served). Image tokens are counted in `usage.input_tokens`.
 
 ## Credits
 
-The shim's handling of a client that hangs up before its answer arrives was contributed by mjvk in
-[PR #5](https://huggingface.co/h2oai/h2o-lightning-4b/discussions/5).
+The prompt contract and the answer readout (the prompt layout, one chat request masked to the option letters, the
+probability summed per letter, the 1e-12 floor, the temperature as p^(1/T)) come from
+[Cygnet](https://github.com/blockbrain-ai/cygnet-recipe) at commit 74f9555, released under the MIT License; Cygnet
+credits the one-token option readout to NInfer. See `NOTICE` and `LICENSE-cygnet`.
 
 ## License
 
-Apache-2.0. Built on [Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) by the Qwen team (Alibaba Cloud),
-Apache-2.0. Served by default with our build of [vLLM](https://github.com/vllm-project/vllm) 0.30.0 with per-request
-attention, [h2oai/vllm](https://github.com/h2oai/vllm) at commit `b05cc29ab813895947954c268c4ec41ca0da1306`
-(Apache-2.0); the one-way fallback (`TWO_WAY=0`) uses unmodified vLLM 0.30.0 (Apache-2.0).
+Apache-2.0, Copyright 2026 H2O.ai, Inc. See [LICENSE](https://huggingface.co/h2oai/h2o-lightning-4b/blob/main/LICENSE) and `NOTICE`.
+
+Based on Qwen/Qwen3.5-4B (Apache-2.0, Copyright Alibaba Cloud).
+
+The portions of the shim taken from Cygnet are under the MIT License in [LICENSE-cygnet](https://huggingface.co/h2oai/h2o-lightning-4b/blob/main/LICENSE-cygnet). The header layout's portions taken from FlexDM and Will Cole are under the MIT License in [LICENSE-flexdm](https://huggingface.co/h2oai/h2o-lightning-4b/blob/main/LICENSE-flexdm) and [LICENSE-wcole3](https://huggingface.co/h2oai/h2o-lightning-4b/blob/main/LICENSE-wcole3); decider's (Copyright 2026 Mark Marosi) under the Apache License 2.0, whose text is in [LICENSE-APACHE-2.0](https://huggingface.co/h2oai/h2o-lightning-4b/blob/main/LICENSE-APACHE-2.0). Served with our build of [vLLM](https://github.com/vllm-project/vllm) 0.30.0 with per-request attention, [h2oai/vllm](https://github.com/h2oai/vllm) at commit `a36449a18b4465b4f70fa078f5403032de414de8` (Apache-2.0).

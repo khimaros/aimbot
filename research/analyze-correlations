@@ -57,7 +57,9 @@ def build_tables():
 # two of them are single evals since the site retired its coding and agentic
 # indices, which is a change in what the composite's two heaviest weights MEAN
 # and the reason to re-run this rather than trust the numbers it printed before.
-AA_FIELDS = ["intelligenceIndex", "scicode", "terminalbenchV40",
+AA_FIELDS = ["intelligenceIndexV5", "frontierCode20", "terminalbenchV41",
+             "omniscienceNonHallucinationV5", "mlcr", "gdpvalElo",
+             "intelligenceIndex", "scicode", "terminalbenchV40",
              "terminalbenchV21", "livecodebench",
              "gpqa", "hle", "ifbench", "tauBanking", "lcr", "mmmuPro",
              "gdpvalNormalized", "critpt", "omniscienceAccuracy"]
@@ -199,10 +201,28 @@ def gbench_scores(gbench):
     return out
 
 
-def lmarena_ratings(lm):
-    board = (lm.get("boards") or {}).get(LMARENA_BOARD) or {}
-    return {e["modelDisplayName"]: float(e["rating"])
-            for e in (board.get("entries") or []) if e.get("rating") is not None}
+def lmarena_ratings(lm, board_name=LMARENA_BOARD, field="rating"):
+    board = (lm.get("boards") or {}).get(board_name) or {}
+    return {e["modelDisplayName"]: float(e[field])
+            for e in (board.get("entries") or []) if e.get(field) is not None}
+
+
+def livebench_scores(lb):
+    return {k: float(v["overall"]) for k, v in ((lb or {}).get("models") or {}).items()
+            if v.get("overall") is not None}
+
+
+def seal_scores(seal, bslug):
+    import re
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
+    out = {}
+    for raw, r in ((((seal or {}).get("boards") or {}).get(bslug) or {}).get("models") or {}).items():
+        if r.get("score") is None:
+            continue
+        k = norm(r.get("model") or raw)
+        if k not in out or float(r["score"]) > out[k]:
+            out[k] = float(r["score"])
+    return out
 
 
 def swerebench_rates(sw):
@@ -216,11 +236,21 @@ def swerebench_rates(sw):
     return out
 
 
-def roster_vectors(here, aa, gbench, lm, sw, epoch, sentiment, sizes):
+def roster_vectors(here, aa, gbench, lm, sw, epoch, sentiment, sizes,
+                   lb=None, lb2=None, seal=None):
     """One row per roster model, one column per tracked metric."""
+    import re
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
     srcs = sources_table(here)
     gb, arena, swe, eci = (gbench_scores(gbench), lmarena_ratings(lm),
                            swerebench_rates(sw), epoch_eci(epoch))
+    arena_n = {norm(k): v for k, v in arena.items()}
+    arena_ag = {norm(k): v for k, v in lmarena_ratings(lm, "agent-overall-raw", "score").items()}
+    lb1_s, lb2_s = livebench_scores(lb), livebench_scores(lb2)
+    seal_swe = seal_scores(seal, "swe-atlas")
+    seal_pro = seal_scores(seal, "swe_bench_pro_public_v2")
+    seal_mc = seal_scores(seal, "multichallenge")
+    seal_mcp = seal_scores(seal, "mcp_atlas")
     cols = {}
     for name, ids in srcs.items():
         rec = {}
@@ -230,19 +260,38 @@ def roster_vectors(here, aa, gbench, lm, sw, epoch, sentiment, sizes):
         # and crashed the whole redundancy analysis on the first one that was not
         a = aa.get(ids.get("aa")) if ids.get("aa") else None
         if a:
-            for f in ("intelligenceIndex", "scicode", "terminalbenchV21",
-                      "terminalbenchV40", "gpqa", "hle"):
+            for f, label in (
+                ("intelligenceIndex", "aa II"), ("scicode", "aa scicode"),
+                ("terminalbenchV21", "aa tbench"), ("terminalbenchV40", "aa tbench4"),
+                ("gpqa", "aa gpqa"), ("hle", "aa hle"),
+                ("intelligenceIndexV5", "aa5 II"), ("frontierCode20", "aa5 frontiercode"),
+                ("terminalbenchV41", "aa5 tbench41"),
+                ("omniscienceNonHallucinationV5", "aa5 non_halluc"),
+                ("mlcr", "aa5 mlcr"),
+            ):
                 if isinstance(a.get(f), (int, float)):
-                    rec["aa " + {"intelligenceIndex": "II", "scicode": "scicode",
-                                 "terminalbenchV21": "tbench",
-                                 "terminalbenchV40": "tbench4",
-                                 "gpqa": "gpqa", "hle": "hle"}[f]] = float(a[f])
+                    rec[label] = float(a[f])
         for source, table, col in (("gbench", gb, "gbench"),
-                                   ("lmarena", arena, "lmarena"),
                                    ("swerebench", swe, "swe-rebench"),
-                                   ("epoch", eci, "epoch ECI")):
+                                   ("epoch", eci, "epoch ECI"),
+                                   ("livebench", lb1_s, "livebench"),
+                                   ("livebench2", lb2_s, "livebench2")):
             if ids.get(source) in table:
                 rec[col] = table[ids[source]]
+        if ids.get("lmarena"):
+            lk = ids["lmarena"]
+            if lk in arena:
+                rec["lmarena"] = arena[lk]
+            elif norm(lk) in arena_n:
+                rec["lmarena"] = arena_n[norm(lk)]
+            if norm(lk) in arena_ag:
+                rec["lmarena agent"] = arena_ag[norm(lk)]
+        if ids.get("seal"):
+            sk = norm(ids["seal"])
+            for tbl, col in ((seal_swe, "seal swe-atlas"), (seal_pro, "seal swe-pro"),
+                             (seal_mc, "seal multichallenge"), (seal_mcp, "seal mcp-atlas")):
+                if sk in tbl:
+                    rec[col] = tbl[sk]
         s = (sentiment or {}).get(name)
         if s and s.get("mentions"):
             # the composite's own formula, so this correlates the component that
@@ -300,6 +349,8 @@ def main():
                          "intelligenceIndex~scicode,terminalbenchV21")
     ap.add_argument("--redundancy", action="store_true",
                     help="rank every non-AA source by how much of it AA already explains")
+    ap.add_argument("--v4", action="store_true",
+                    help="use AA v4 predictors (scicode+tbench) instead of AA v5 for --redundancy")
     ap.add_argument("--min-n", type=int, default=6,
                     help="drop pairs with fewer shared models (default %(default)s)")
     ap.add_argument("--markdown", action="store_true")
@@ -321,20 +372,21 @@ def main():
         cols = roster_vectors(here, aa, optional("data/gbench.json"),
                               optional("data/lmarena.json"), optional("data/swe-rebench.json"),
                               optional("data/epoch.json"), optional("data/sentiment.json"),
-                              optional("data/gguf-sizes.json"))
+                              optional("data/gguf-sizes.json"),
+                              optional("data/livebench.json"), optional("data/livebench2.json"),
+                              optional("data/seal.json"))
 
     if args.redundancy:
         # AA is the reference because it is the widest source and the one the
         # composite already spends half its weight on. what matters for a fourth
         # or fifth source is not whether it agrees, but what is left over.
-        # the two the composite weights, named for the evals they are. they were
-        # `aa coding` and `aa agentic` while the site published those indices
-        preds = ["aa scicode", "aa tbench"]
+        preds = ["aa scicode", "aa tbench"] if args.v4 else ["aa5 frontiercode", "aa5 tbench41"]
+        pred_label = "AA scicode+tbench" if args.v4 else "AA5 frontiercode+tbench41"
         if any(p not in cols for p in preds):
             raise SystemExit("--redundancy needs the roster scope")
         rows = []
         for m in cols:
-            if m.startswith("aa "):
+            if m.startswith("aa ") or m.startswith("aa5 "):
                 continue
             shared = sorted(set(cols[m]).intersection(*(set(cols[p]) for p in preds)))
             if len(shared) < args.min_n:
@@ -345,7 +397,7 @@ def main():
                 rows.append((m, n, r2))
         rows.sort(key=lambda r: -r[2])
         if args.markdown:
-            print("| source | n | r2 vs AA scicode+tbench | new information |")
+            print("| source | n | r2 vs %s | new information |" % pred_label)
             print("|---|--:|--:|--:|")
             for m, n, r2 in rows:
                 print("| %s | %d | %.3f | %.0f%% |" % (m, n, r2, 100 * (1 - r2)))

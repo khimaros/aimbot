@@ -992,28 +992,35 @@ def a_cross_repo_drafter_is_sized_like_any_other_file():
 
 
 @test
-def lmarena_reads_every_arena_from_its_own_page():
-    """lmarena split its one leaderboard page into a page per arena.
-
-    the overview now embeds only a few top entries per arena, keyed
-    `arenaSlug`, so the full boards the facets read -- text, text to image,
-    image edit -- come off `/leaderboard/<arena>`, each in the record shape the
-    old page carried all of them in. boards from several pages merge into one
-    capture, and a model seen on two boards is one model.
-    """
-    mod = load_script("fetch_lmarena", os.path.join(RESEARCH, "fetch-lmarena"))
-    for arena in ("text", "text-to-image", "image-edit"):
-        eq(arena in mod.ARENAS, True, "the %s page is read: %r" % (arena, mod.ARENAS))
-    rec = lambda board, name, lic: json.dumps({
-        "id": mod.BOARD_PREFIX + board + mod.BOARD_SUFFIX, "totalVotes": 9,
-        "entries": [{"modelDisplayName": name, "rating": 1000, "license": lic}]})
-    got = mod.collect([[rec("text-overall-style_control", "model-a", "Apache 2.0")],
-                       [rec("text_to_image-overall-raw", "model-a", "Apache 2.0"),
-                        rec("text_to_image-overall-raw", "", "")]])
-    eq(sorted(got["boards"]), ["text-overall-style_control", "text_to_image-overall-raw"],
-       "one board per page, merged")
-    eq(list(got["models"]), ["model-a"], "one model across boards")
-    eq(got["models"]["model-a"]["openWeights"], True, "with its licence read")
+def lmarena_reads_official_hf_dataset_boards():
+    """lmarena.ai moved behind cloudflare, so fetch-lmarena reads the official
+    lmarena-ai/leaderboard-dataset on HuggingFace instead, preserving the
+    capture schema while adding the webdev and agent boards."""
+    mod = load_script_with_research("fetch_lmarena", "fetch-lmarena")
+    boards_by_cfg = {cfg: b for cfg, b, _ in mod.HF_BOARDS}
+    for cfg in ("text_style_control", "text_to_image", "image_edit", "webdev", "agent"):
+        eq(cfg in boards_by_cfg, True, "the %s board is read: %r" % (cfg, boards_by_cfg))
+    got = mod.collect_hf({
+        "text-overall-style_control": (True, [
+            {"model_name": "Qwen4-35B-A3B", "organization": "Alibaba",
+             "license": "Apache 2.0", "rank": 5, "rating": 1450.5,
+             "rating_lower": 1440.0, "rating_upper": 1461.0, "vote_count": 3200.0,
+             "leaderboard_publish_date": "2026-11-22"},
+        ]),
+        "agent-overall-raw": (False, [
+            {"model_name": "Qwen4-35B-A3B", "organization": "Alibaba",
+             "license": "Apache 2.0", "rank": 10, "score": 0.25,
+             "score_ci_lower": 0.21, "score_ci_upper": 0.29, "session_count": 500.0,
+             "leaderboard_publish_date": "2026-12-03"},
+        ]),
+    })
+    eq(sorted(got["boards"]), ["agent-overall-raw", "text-overall-style_control"],
+       "elo and agent boards both captured")
+    eq(got["boards"]["text-overall-style_control"]["entries"][0]["rating"], 1450.5,
+       "text rating preserved")
+    eq(got["boards"]["agent-overall-raw"]["entries"][0]["score"], 0.25,
+       "agent score preserved separately from elo rating")
+    eq(got["models"]["Qwen4-35B-A3B"]["openWeights"], True, "license classified")
 
 
 @test
@@ -5711,7 +5718,7 @@ def an_image_board_keeps_the_models_the_site_stopped_listing():
 SCORE_BOARDS = ("fetch-artificial-analysis", "fetch-tts-arena", "fetch-voicearena",
                 "fetch-open-asr", "fetch-genai-showdown", "fetch-gbench",
                 "fetch-lmarena", "fetch-swerebench", "fetch-tbench", "fetch-epoch",
-                "fetch-livebench", "fetch-jevbench")
+                "fetch-livebench", "fetch-seal", "fetch-jevbench")
 
 
 @test
@@ -10195,6 +10202,151 @@ def only_missing_skips_repos_already_in_capture():
     finally:
         purge(key_b)
         shutil.rmtree(tmp)
+
+
+@test
+def aa_terminalbench_41_is_captured_and_emitted_as_aa5_facet():
+    """AA replaced terminalbench-4-0 with terminalbench-4-1 on new models."""
+    faa = load_script_with_research("fetch_aa", "fetch-artificial-analysis")
+    au = load_script_with_research("analyze_usecase", "analyze-usecase")
+    eq("terminalbenchV41" in faa.V5_FIELDS, True,
+       "V5_FIELDS maps scores.terminalbench-4-1 to terminalbenchV41")
+    eq(faa.V5_FIELDS.get("terminalbenchV41"), "scores.terminalbench-4-1",
+       "leaderboard path for terminal-bench 4.1")
+    eq(faa.DETAIL_FIELDS.get("terminalbenchV41"), "terminalBench41",
+       "model-detail path for terminal-bench 4.1")
+    eq(any(k == "aa5.terminalbench_v41" and field == "terminalbenchV41"
+           for k, _, field, _ in au.AA5_FACETS), True,
+       "AA5_FACETS emits aa5.terminalbench_v41")
+
+
+@test
+def aa_captures_output_speed_parameters_mlcr_gdpval_elo_and_dates():
+    """AA renamed medianOutputTokensPerSecond to outputSpeed, moved parameters
+    onto leaderboard rows, added mlcr-aa and gdpval-aa-normalized, and split
+    compact releaseDate rows out of model-detail."""
+    faa = load_script_with_research("fetch_aa", "fetch-artificial-analysis")
+    eq(faa.DETAIL_FIELDS.get("terminalbenchV40"), ("terminalBench40", "terminalbenchV40"),
+       "model-detail camelCase key for terminal-bench 4.0 with legacy fallback")
+    eq(faa.V5_FIELDS.get("mlcr"), "scores.mlcr-aa",
+       "V5_FIELDS captures mlcr-aa")
+    eq(faa.V5_FIELDS.get("gdpvalElo"), "scores.gdpval-aa-normalized",
+       "V5_FIELDS captures gdpval-aa-normalized")
+    shaped = faa.shape({
+        "name": "Fixture", "slug": "fixture", "outputSpeed": 82.5,
+        "parameters": 35, "scores": {"mlcr-aa": 0.72, "gdpval-aa-normalized": 1310.0},
+    }, faa.BOARDS["models"]["fields"])
+    eq(shaped.get("medianOutputTokensPerSecond"), 82.5,
+       "outputSpeed populates medianOutputTokensPerSecond")
+    eq(shaped.get("totalParameters"), 35,
+       "leaderboard parameters populates totalParameters")
+    eq(shaped.get("mlcr"), 0.72, "mlcr-aa shaped")
+    eq(shaped.get("gdpvalElo"), 1310.0, "gdpval-aa-normalized shaped")
+    eq("model-dates" in faa.BOARDS, True, "compact releaseDate board defined")
+    eq(faa.BOARDS["model-dates"].get("merge_only"), True,
+       "model-dates enriches existing models without inventing ghost rows")
+
+
+@test
+def livebench_supports_v2_weighted_overall_and_minified_model_links():
+    """LiveBench 2.0 serves data/<YYYYMMDD>/{table.csv,categories.json} with
+    _overall_weights and ships its model map minified in static/js/main.*.js."""
+    ac = load_script("fetch_livebench", os.path.join(RESEARCH, "fetch-livebench"))
+    minified = (
+        'var X={"qwen4-35b-a3b":{displayName:"Qwen4-35B-A3B",organization:"Alibaba",'
+        'huggingface:"https://huggingface.co/Qwen/Qwen4-35B-A3B",openweight:!0,reasoner:!0},'
+        '"closed-model":{displayName:"Closed",organization:"Corp",openweight:!1}};'
+    )
+    info = ac.model_info(minified)
+    eq("qwen4-35b-a3b" in info, True, "minified entry parsed")
+    eq(info["qwen4-35b-a3b"].get("openweight"), True, "openweight:!0 read as True")
+    eq(info["qwen4-35b-a3b"].get("reasoner"), True, "reasoner:!0 read as True")
+    eq(info["qwen4-35b-a3b"].get("huggingface"),
+       "https://huggingface.co/Qwen/Qwen4-35B-A3B", "huggingface url extracted")
+    eq(info["closed-model"].get("openweight"), False, "openweight:!1 read as False")
+
+    csv_body = "model,long_agentic,coding,reasoning\nqwen4-35b-a3b,60,80,90\n"
+    cats = {
+        "Long Agentic": ["long_agentic"],
+        "Coding": ["coding"],
+        "Reasoning": ["reasoning"],
+        "_overall_weights": {"Long Agentic": 2.0, "Coding": 1.5},
+    }
+    board = ac.shape(ac.table(csv_body), cats, info, cutoff="2026-11-06")
+    row = board["models"]["qwen4-35b-a3b"]
+    eq("_overall_weights" not in row["categories"], True,
+       "_overall_weights metadata is not treated as a category")
+    # weighted mean: (60*2.0 + 80*1.5 + 90*1.0) / (2.0 + 1.5 + 1.0) = 330 / 4.5 = 73.33
+    eq(row["overall"], 73.33, "weighted category mean matches _overall_weights")
+
+
+@test
+def analyze_usecase_use_for_keys_match_emitted_aa_facets():
+    """USE_FOR must reference live aa4.*/aa5.* keys rather than dead aa.* keys."""
+    au = load_script_with_research("analyze_usecase", "analyze-usecase")
+    dead = [k for k in au.USE_FOR if k.startswith("aa.")]
+    eq(dead, [], "no dead aa.* prefix in USE_FOR: %r" % (dead,))
+    aa_keys = {k for k, _, _, _ in au.AA4_FACETS} | {k for k, _, _, _ in au.AA5_FACETS}
+    eq("aa5.mlcr" in aa_keys, True, "AA5_FACETS emits aa5.mlcr")
+    eq("aa5.gdpval_elo" in aa_keys, True, "AA5_FACETS emits aa5.gdpval_elo")
+    eq("aa5.frontiercode" in au.USE_FOR, True, "USE_FOR maps aa5.frontiercode")
+    eq("aa5.terminalbench_v41" in au.USE_FOR, True, "USE_FOR maps aa5.terminalbench_v41")
+
+
+@test
+def analyze_presets_loads_successors_from_dashboard_yaml():
+    """analyze-presets reads its successor pairs from registry/dashboard.yaml."""
+    import yaml
+    ap = load_script_with_research("analyze_presets", "analyze-presets")
+    cfg = yaml.safe_load(open(os.path.join(ROOT, "registry", "dashboard.yaml")))
+    want = [tuple(p) for p in cfg.get("successors") or []]
+    eq(ap.load_successors(), want, "successors match registry/dashboard.yaml")
+
+
+@test
+def seal_collector_shapes_and_carries_leaderboard_entries():
+    """fetch-seal extracts Scale SEAL RSC records and writes via capture.carry."""
+    path = os.path.join(RESEARCH, "fetch-seal")
+    eq(os.path.exists(path), True, "research/fetch-seal exists")
+    src = open(path).read()
+    eq("capture.carry(" in src, True, "fetch-seal uses capture.carry")
+    eq("capture.write(" in src, True, "fetch-seal uses capture.write")
+    mod = load_script_with_research("fetch_seal", "fetch-seal")
+    rec = {
+        "leaderboardTitle": "SWE-Bench Pro V2",
+        "variants": [{"key": "full", "label": "Full", "entries": [
+            {"model": "DeepSeek-V4.1-Flash", "rank": 5, "score": 61.2,
+             "confidenceInterval_upper": 3.1, "company": "DeepSeek",
+             "createdAt": "2026-11-06T00:00:00.000Z", "deprecated": False},
+            {"model": "Old-Model", "rank": 99, "score": 10.0, "deprecated": True},
+        ]}],
+    }
+    shaped = mod.parse_board(rec, variant="full")
+    eq(list(shaped.keys()), ["DeepSeek-V4.1-Flash"],
+       "active entry kept and deprecated entry skipped")
+    eq(shaped["DeepSeek-V4.1-Flash"]["score"], 61.2, "score preserved")
+    eq(shaped["DeepSeek-V4.1-Flash"]["ci"], 3.1, "confidence interval preserved")
+
+
+@test
+def model_cards_separates_terminalbench_versions_and_gdpval_elo():
+    """Terminal-Bench 4.0, Science, and 2.1 are distinct benchmarks and must
+    not overwrite each other; Elo-scale GDPval (>100) must not mix into the
+    0-100 share key."""
+    fmc = load_script_with_research("fetch_mc", "fetch-model-cards")
+    tables = [[
+        ["Benchmark", "Ergo"],
+        ["Terminal-Bench 4.0", "46.2"],
+        ["Terminal-Bench Science 0.1", "21.3"],
+        ["Terminal Bench 2.1", "89.9"],
+        ["GDPval-AA 2.1", "1673"],
+    ]]
+    claimed, _, _ = fmc.parse_tables(tables, "Amazon-FMR/Ergo", ["Ergo"])
+    eq(claimed.get("terminalbench_v40"), 46.2, "Terminal-Bench 4.0 separated")
+    eq(claimed.get("terminalbench_science"), 21.3, "Terminal-Bench Science separated")
+    eq(claimed.get("terminalbench"), 89.9, "Terminal-Bench 2.1 kept distinct")
+    eq(claimed.get("gdpval_elo"), 1673.0, "Elo-scale GDPval separated from share")
+    eq("gdpval" in claimed, False, "Elo value not written into share key")
 
 
 def main():

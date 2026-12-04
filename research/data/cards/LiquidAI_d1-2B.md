@@ -582,7 +582,16 @@ Warm calls after `model.compile()` in bf16, median of 20 calls, and best of thre
 ```
 
 ```bibtex
-@article{liquidAI2026LFM3,
+@article{liquidai2026lfm3,
+  title   = {LFM3 Technical Report},
+  author  = {Liquid AI},
+  journal = {arXiv preprint arXiv:2612.00514},
+  year    = {2026}
+}
+```
+
+```bibtex
+@article{liquidAI2026LFM3blog,
   author  = {Liquid AI},
   title   = {Introducing LFM3: Every Modality for Specialized Intelligence},
   journal = {Liquid AI Blog},

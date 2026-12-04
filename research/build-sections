@@ -86,6 +86,9 @@ def note_text(text, repo, quant=None):
 
 def dashboard():
     """The page's own output: the rows, the weights and the box it assumed."""
+    cached = os.environ.get("AIMBOT_DASHBOARD_JSON")
+    if cached and os.path.exists(cached):
+        return json.load(open(cached))
     r = subprocess.run([os.path.join(HERE, "dashboard-table"), "--json"],
                        cwd=HERE, stdout=subprocess.PIPE, text=True)
     if r.returncode:

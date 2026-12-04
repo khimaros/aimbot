@@ -3778,22 +3778,23 @@
    "assessed_on": "2026-10-21"
   },
   "Qwen/Qwen4-35B-A3B": {
-   "one_liner": "compact qwen4 moe (35b/3b active plus a lazy-loaded 20.5b n-gram table) that outperforms qwen3.8-27b on artificial analysis v5 with strong abstention, native 1m context and bundled mtp.",
+   "one_liner": "compact qwen4 moe (35b/3b active plus a lazy-loaded 20.5b n-gram table) that outperforms qwen3.8-27b on artificial analysis v5 and livebench 2.0 with strong abstention, native 1m context and bundled mtp.",
    "use_for": [
     "agentic / tool use",
     "coding",
-    "long context",
     "vision / multimodal",
     "low-hallucination tasks"
    ],
    "avoid_for": [
     "factual recall",
+    "medical long-context reasoning (mlcr)",
     "older llama.cpp builds (pre-b12969)"
    ],
-   "notes": "artificial analysis v5 scores it ahead of qwen3.8-27b across nearly every shared axis: intelligence {aa5.intelligence:value} against {aa5.intelligence@Qwen/Qwen3.8-27B:value}, briefcase {aa5.briefcase:value} against {aa5.briefcase@Qwen/Qwen3.8-27B:value}, frontiercode {aa5.frontiercode:value} against {aa5.frontiercode@Qwen/Qwen3.8-27B:value} and terminalbench-science {aa5.terminalbench_science:value} against {aa5.terminalbench_science@Qwen/Qwen3.8-27B:value}. on {aa5.automationbench} it also edges past the much larger qwen3.8-flash-next ({aa5.automationbench@Qwen/Qwen3.8-Flash-Next}), and its {aa5.non_hallucination} lifts {aa5.omniscience_index} into positive territory despite modest raw recall ({aa5.omniscience}). vision matches qwen3.8-27b on {aa4.mmmu_pro}. unsloth benchmarked all 21 dynamic v3.1 rungs against bf16 on gsm8k, math-500, cruxeval-o and mmlu-pro (plus bfcl v3 tool use, ruler up to 128k and chartqa/docvqa/textvqa vision), showing near-lossless recovery down to UD-IQ4_XS and solid retention into UD-IQ2_S, while depth-2 bundled mtp adds about 1.3-1.4x decode speed. the 20.5b per-layer n-gram table stays on disk under llama.cpp --lazy-mode auto; requires llama.cpp b12969 or newer for the qwen4 pre-tokenizer and compact think and tool delimiters.",
+   "notes": "artificial analysis v5 scores it ahead of qwen3.8-27b across nearly every shared axis: intelligence {aa5.intelligence:value} against {aa5.intelligence@Qwen/Qwen3.8-27B:value}, terminal-bench 4.1 {aa5.terminalbench_v41:value} against {aa5.terminalbench_v41@Qwen/Qwen3.8-27B:value}, briefcase {aa5.briefcase:value} against {aa5.briefcase@Qwen/Qwen3.8-27B:value}, frontiercode {aa5.frontiercode:value} against {aa5.frontiercode@Qwen/Qwen3.8-27B:value} and terminalbench-science {aa5.terminalbench_science:value} against {aa5.terminalbench_science@Qwen/Qwen3.8-27B:value}. livebench 2.0 corroborates the margin at {livebench2.score:value} overall ({livebench2.coding}) against qwen3.8-27b's {livebench2.score@Qwen/Qwen3.8-27B:value}. on {aa5.automationbench} it also edges past qwen3.8-flash-next ({aa5.automationbench@Qwen/Qwen3.8-Flash-Next}), and its {aa5.non_hallucination} lifts {aa5.omniscience_index} into positive territory despite modest raw recall ({aa5.omniscience}) and weak medical long-context reasoning ({aa5.mlcr}). vision matches qwen3.8-27b on {aa4.mmmu_pro}. unsloth benchmarked all 21 dynamic v3.1 rungs against bf16 on gsm8k, math-500, cruxeval-o and mmlu-pro (plus bfcl v3 tool use, ruler up to 128k and chartqa/docvqa/textvqa vision), showing near-lossless recovery down to UD-IQ4_XS and solid retention into UD-IQ2_S, while depth-2 bundled mtp adds about 1.3-1.4x decode speed. the 20.5b per-layer n-gram table stays on disk under llama.cpp --lazy-mode auto; requires llama.cpp b12969 or newer for the qwen4 pre-tokenizer and compact think and tool delimiters.",
    "confidence": "medium",
    "evidence": [
     "{aa5.intelligence:value}",
+    "{aa5.terminalbench_v41}",
     "{aa5.automationbench}",
     "{aa5.briefcase}",
     "{aa5.non_hallucination}",
@@ -3802,9 +3803,12 @@
     "{aa5.terminalbench_science}",
     "{aa5.frontiercode}",
     "{aa5.gdp_pdf}",
+    "{aa5.mlcr}",
     "{aa4.mmmu_pro}",
+    "{livebench2.score}",
+    "{livebench2.coding}",
     "unsloth 21-rung dynamic v3.1 benchmark recovery and kl-divergence sweep; bartowski 24-rung kl sweep",
-    "no gbench, lmarena, swe-rebench, epoch or livebench entry yet"
+    "no gbench, lmarena, swe-rebench, scale seal or epoch entry yet"
    ],
    "assessed_on": "2026-12-04"
   },
@@ -6943,6 +6947,212 @@
     "merged upstream in llama.cpp PR 31589 (2026-11-05)"
    ],
    "assessed_on": "2026-11-28"
+  },
+  "Amazon-FMR/Ergo": {
+   "one_liner": "amazon's 1.1t/55b-active text moe (1m context) that leads the open-weights roster across artificial analysis v5, scale seal swe atlas and lmarena agent.",
+   "use_for": [
+    "agentic / tool use",
+    "coding",
+    "real-world bug fixing",
+    "long context",
+    "research",
+    "science / reasoning"
+   ],
+   "avoid_for": [
+    "single-workstation deployments without multi-host or high-memory capacity",
+    "vision or browser screenshot tasks",
+    "competing model-as-a-service hosting (amazon ergo open-weight license)"
+   ],
+   "notes": "corroborated at the very top of the open-weights frontier across four independent boards: artificial analysis v5 {aa5.intelligence}, {aa5.frontiercode}, {aa5.terminalbench_v41}, {aa5.terminalbench_science}, {aa5.mlcr} and {aa5.omniscience_index}; scale seal {seal.swe_atlas} (first among open models); lmarena {lmarena.agent} and {lmarena.webdev}; and livebench 2.0 {livebench2.coding} and {livebench2.long_agentic}. its overall livebench 2.0 score ({livebench2.score}) is pulled down only by {livebench2.browser}, reflecting that ergo is a text-only checkpoint without a vision encoder. ggml-org publishes native MXFP4 shards; llama.cpp merged `ergo` in PR 33485 on 2026-12-02.",
+   "confidence": "high",
+   "evidence": [
+    "{aa5.intelligence}",
+    "{aa5.frontiercode}",
+    "{aa5.terminalbench_v41}",
+    "{aa5.mlcr}",
+    "{aa5.omniscience_index}",
+    "{seal.swe_atlas}",
+    "{lmarena.agent}",
+    "{lmarena.webdev}",
+    "{livebench2.coding}",
+    "{livebench2.long_agentic}",
+    "{livebench2.browser}"
+   ],
+   "assessed_on": "2026-12-04"
+  },
+  "XiaomiMiMo/MiMo-V2.6-Pro-RL": {
+   "one_liner": "xiaomi's 1t/42b-active MIT-licensed omni moe (text, image, audio, video, 1m context) corroborated near the frontier across artificial analysis, gbench, lmarena and livebench 2.0.",
+   "use_for": [
+    "agentic / tool use",
+    "coding",
+    "chat / general use",
+    "vision / multimodal",
+    "research",
+    "long context"
+   ],
+   "avoid_for": [
+    "single-workstation deployments without high-memory capacity",
+    "strict low-hallucination tasks without grounding"
+   ],
+   "notes": "five independent third-party boards agree it sits in the frontier tier: artificial analysis v5 {aa5.intelligence}, {aa5.frontiercode}, {aa5.terminalbench_v41} and {aa5.gdpval_elo}; gbench {gbench.overall} ({gbench.agentic}, {gbench.oneshot}); lmarena {lmarena.rating}, {lmarena.webdev} and {lmarena.agent}; and livebench 2.0 {livebench2.score} ({livebench2.browser}, {livebench2.research}). the one notable soft spot is abstention on v5 omniscience ({aa5.non_hallucination}), where it guesses more often than ergo or qwen4-35b-a3b despite strong raw recall ({aa5.omniscience}). note that the card's 89.9 terminal-bench claim is v2.1 while its v4.0 claim (34.9) matches AA's {aa5.terminalbench_v40:value}. ggml-org ships native MXFP4 and Q2_K shards plus standalone MTP and DFlash drafters under MIT weights.",
+   "confidence": "high",
+   "evidence": [
+    "{aa5.intelligence}",
+    "{aa5.frontiercode}",
+    "{aa5.terminalbench_v41}",
+    "{aa5.gdpval_elo}",
+    "{aa5.non_hallucination}",
+    "{gbench.overall}",
+    "{gbench.agentic}",
+    "{lmarena.rating}",
+    "{lmarena.agent}",
+    "{livebench2.score}",
+    "{livebench2.browser}"
+   ],
+   "assessed_on": "2026-12-04"
+  },
+  "inclusionAI/Ling-3.2-air": {
+   "one_liner": "inclusionai's 124b/5.5b-active MIT-licensed vision-language moe with strong terminal and automation scores on artificial analysis v5 and a full bartowski gguf ladder.",
+   "use_for": [
+    "agentic / tool use",
+    "vision / multimodal",
+    "scientific / physics reasoning",
+    "permissive MIT licensing"
+   ],
+   "avoid_for": [
+    "strict factual abstention",
+    "tasks requiring 1m context (config and card recipes are 256k)"
+   ],
+   "notes": "artificial analysis v5 places it solidly in the upper half overall ({aa5.intelligence}) with standout agentic results on {aa5.terminalbench_v41} and {aa5.automationbench}, plus solid {aa5.critpt_hard} and {aa5.gdp_pdf}, while pure coding ({aa5.frontiercode}) and abstention ({aa5.non_hallucination}, {aa5.omniscience_index}) trail its agentic tier. artificial analysis lists a 1m context window, whereas the shipped config.json, gguf header and inclusionai's own sglang/vllm recipes all declare 262,144 tokens. mainline llama.cpp has supported `bailingmoe3` since b10470.",
+   "confidence": "medium",
+   "evidence": [
+    "{aa5.intelligence}",
+    "{aa5.terminalbench_v41}",
+    "{aa5.automationbench}",
+    "{aa5.frontiercode}",
+    "{aa5.critpt_hard}",
+    "{aa5.non_hallucination}",
+    "{aa5.omniscience_index}",
+    "no gbench, lmarena, livebench 2.0 or scale seal entry yet"
+   ],
+   "assessed_on": "2026-12-04"
+  },
+  "openbmb/MiniCPM5-15B-A2.5B": {
+   "one_liner": "fast 15b/2.5b-active apache-2.0 moe (512k context, optional dspark drafter) with solid abstention and automation for its footprint, but zeroed on hard terminal tasks.",
+   "use_for": [
+    "fast low-memory local inference on compact workstations",
+    "low-hallucination lightweight assistant tasks",
+    "permissive apache-2.0 licensing"
+   ],
+   "avoid_for": [
+    "hard agentic coding or terminal benchmarks",
+    "templates requiring a distinct developer role (its template drops developer messages)"
+   ],
+   "notes": "artificial analysis v5 puts it in the small-model tier at {aa5.intelligence} with high decode throughput ({aa5.speed}), respectable abstention ({aa5.non_hallucination}, {aa5.omniscience_index}) and mid-pack {aa5.automationbench}, while hard software engineering ({aa5.frontiercode}, {aa5.terminalbench_v41}) and medical long-context reasoning ({aa5.mlcr}) sit near the bottom of the v5 cohort. ships with mainline `minicpm5_moe` support since b12847, an official standalone DSpark drafter (`n_max: 7`), and a 51-point Xylolabs kl-divergence sweep. chat template probing shows `developer` role messages are dropped rather than folded into `system`.",
+   "confidence": "medium",
+   "evidence": [
+    "{aa5.intelligence}",
+    "{aa5.automationbench}",
+    "{aa5.non_hallucination}",
+    "{aa5.omniscience_index}",
+    "{aa5.frontiercode}",
+    "{aa5.terminalbench_v41}",
+    "{aa5.mlcr}",
+    "{aa5.speed}",
+    "xylolabs 51-rung kl-divergence sweep; no gbench, lmarena or seal entry yet"
+   ],
+   "assessed_on": "2026-12-04"
+  },
+  "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-BF16": {
+   "one_liner": "nvidia's 8b/4b-effective gemma4-based omni checkpoint (text, image, audio, video) that outperforms gemma 4 e4b by 13 points on scale seal multichallenge.",
+   "use_for": [
+    "on-device multimodal chat and multi-turn instruction following",
+    "low-vram edge hardware with cpu-offloaded per-layer embeddings"
+   ],
+   "avoid_for": [
+    "contexts past 64k (trained for 64k despite 128k inherited gemma4 headers in third-party ggufs)",
+    "hard coding or agentic work requiring third-party coding benchmarks"
+   ],
+   "notes": "on scale seal {seal.multichallenge} it clears gemma 4 e4b ({seal.multichallenge@google/gemma-4-E4B-it}) by 12.8 points while carrying mid-pack {aa4.ifbench} on artificial analysis v4. nvidia's low-vram package targets GPU VRAM rather than total file size: its `Q4_K_M` gguf keeps 46% of tensors (embeddings and PLE tables) at Q8_0 while active transformer weights run at Q4_K. nvidia's gguf and unsloth's guide specify a 64k context window, whereas unsloth's gguf header retains gemma 4's 128k value. unsloth also publishes a standalone DFlash drafter alongside its dynamic ladder; mainline llama.cpp has supported `gemma4` since b8637.",
+   "confidence": "medium",
+   "evidence": [
+    "{seal.multichallenge}",
+    "{aa4.ifbench}",
+    "no aa v5, gbench, lmarena or livebench 2.0 entry yet"
+   ],
+   "assessed_on": "2026-12-04"
+  },
+  "RecursiveSI/flint-v1.1": {
+   "one_liner": "apache-2.0 40b/2b-active sparse moe refresh of flint (256k context) with full unsloth, ggml-org and bartowski ladders, awaiting third-party benchmark coverage.",
+   "use_for": [
+    "fast low-active-parameter local experimentation once evaluated"
+   ],
+   "avoid_for": [
+    "work requiring third-party benchmark validation before adoption"
+   ],
+   "notes": "refresh of RecursiveSI/flint on the mainline `flint` architecture (supported in llama.cpp since b11803) with 39.8b total parameters, ~2b active, 256k context and apache-2.0 weights. unsloth, ggml-org and bartowski all ship gguf ladders; no third-party benchmark suite has scored v1.1 yet.",
+   "confidence": "low",
+   "evidence": [
+    "no third-party benchmark suite carries flint-v1.1 yet",
+    "mainline llama.cpp `flint` support since b11803"
+   ],
+   "assessed_on": "2026-12-04"
+  },
+  "google/medgemma-2-26B-A4B-it": {
+   "one_liner": "google's 26b/4b-active medical vision-language fine-tune of gemma 4 (256k context) with an 11-rung unsloth 5-domain kl-divergence sweep.",
+   "use_for": [
+    "medical text and clinical image research workflows under google health ai developer foundations terms"
+   ],
+   "avoid_for": [
+    "general-purpose coding or chat where unspecialized gemma 4 or qwen4 checkpoints are benchmarked",
+    "unrestricted commercial deployment without checking health ai developer foundations terms"
+   ],
+   "notes": "medical domain fine-tune on the mainline `gemma4` architecture (b8637+) with text and image inputs and 256k context. the base huggingface repo is gated, while unsloth and ggml-org publish open gguf ladders. unsloth's 5-domain kl-divergence sweep shows medical kld dropping sharply from 0.148 at UD-IQ2_XXS to 0.0119 at UD-Q4_K_XL and flattening at 0.0051 from UD-Q6_K_XL upward; no general third-party leaderboard scores it.",
+   "confidence": "low",
+   "evidence": [
+    "unsloth 11-rung 5-domain kl-divergence sweep (including medical domain)",
+    "no general third-party leaderboard carries medgemma-2 yet"
+   ],
+   "assessed_on": "2026-12-04"
+  },
+  "google/medgemma-2-E4B-it": {
+   "one_liner": "google's 8b/4b-effective multimodal medical fine-tune of gemma 4 e4b (text, image, audio, 128k context) with an 8-rung unsloth 5-domain kl-divergence sweep.",
+   "use_for": [
+    "edge medical text, image and audio research workflows under google health ai developer foundations terms"
+   ],
+   "avoid_for": [
+    "general-purpose chat or coding where benchmarked open models exist",
+    "unrestricted commercial deployment without checking health ai developer foundations terms"
+   ],
+   "notes": "edge medical fine-tune on the mainline `gemma4` architecture (b8637+) supporting text, image and audio inputs at 128k context. unsloth's 5-domain kl-divergence sweep shows medical kld falling from 0.0305 at UD-IQ2_M to 0.00324 at UD-Q4_K_XL and 0.00044 at UD-Q8_K_XL; no general third-party leaderboard carries it.",
+   "confidence": "low",
+   "evidence": [
+    "unsloth 8-rung 5-domain kl-divergence sweep (including medical domain)",
+    "no general third-party leaderboard carries medgemma-2 yet"
+   ],
+   "assessed_on": "2026-12-04"
+  },
+  "ai-sage/GigaChat4-37B-A4B": {
+   "one_liner": "sber/ai-sage's 37b/4b-active hybrid gated-deltanet + dsa moe (1m context, english/russian, recurrent mtp) with self-reported benchmarks and open llama.cpp PR 32767.",
+   "use_for": [
+    "russian and english long-context research once llama.cpp PR 32767 lands"
+   ],
+   "avoid_for": [
+    "commercial use (noncommercial-license-1.0)",
+    "stock mainline llama.cpp until PR 32767 merges",
+    "deployments requiring third-party benchmark validation"
+   ],
+   "notes": "interleaves GatedDeltaNet and DeepSeek Sparse Attention 3:1 across a 1m context window (progressively extended from 32k -> 128k -> 1m) with a single recurrent MTP layer (`num_speculative_tokens: 3` in vllm/sglang). only vendor-reported card numbers exist so far ({card.swebench_verified}, {card.livecodebench}, {card.gpqa}, {card.terminalbench}, {card.ifbench}), all sitting in the lower third of the card-claimed cohort, and llama.cpp support remains open in PR 32767.",
+   "confidence": "low",
+   "evidence": [
+    "{card.swebench_verified}",
+    "{card.livecodebench}",
+    "{card.gpqa}",
+    "{card.terminalbench}",
+    "{card.ifbench}",
+    "no third-party leaderboard carries gigachat4 yet; llama.cpp PR 32767 open"
+   ],
+   "assessed_on": "2026-12-04"
   }
  }
 }

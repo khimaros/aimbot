@@ -59,9 +59,9 @@ Inkling 2 Mini supports inference using the following frameworks, along with the
 * [SGLang](https://docs.sglang.io/cookbook/autoregressive/ThinkingMachines/Inkling-2-Mini)
 * [vLLM](https://recipes.vllm.ai/thinkingmachines/Inkling-2-Mini)
 * [TokenSpeed](https://lightseek.org/tokenspeed/recipes/models#inkling-2-mini)
-* NVIDIA Dynamo
-* [Unsloth](https://unsloth.ai/docs/inkling-2-mini), including quantized GGUF versions
-* llama.cpp, for quantized GGUF versions
+* NVIDIA [NIM](https://catalog.ngc.nvidia.com/orgs/nim/nvidia/resources/inkling-2-mini-recipe) and [Dynamo](https://docs.nvidia.com/dynamo/recipes/inkling-2-mini)
+* [Unsloth](https://unsloth.ai/docs/models/inkling-2-mini), including quantized GGUF versions
+* [llama.cpp](https://github.com/ggml-org/llama.cpp), for [quantized GGUF versions](https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF)
 * [Llama App](https://llama.app/)
 
 On Apple Silicon

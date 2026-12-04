@@ -1028,17 +1028,29 @@ function bridges(old, now) {
   return bridgeCache[k];
 }
 
+function applyBridge(p, b) {
+  const q = (b.old.filter(x => x < p).length + 0.5 * b.old.filter(x => x === p).length) / b.old.length;
+  const at = q * (b.now.length - 1), lo = Math.floor(at);
+  return b.now[lo] + (at - lo) * ((b.now[lo + 1] ?? b.now[lo]) - b.now[lo]);
+}
+
 // the model's percentile on `key`, re-read on the newest version's scale by
 // quantile mapping: where it sits among the bridges on the old board is where
-// it is put among them on the new one
+// it is put among them on the new one. maps directly to the chain's newest
+// version when enough models bridge both, avoiding multi-hop composition drift
 function chainPct(m, key) {
   let p = facetPct(m, key);
-  for (let k = key, next; p !== null && (next = nextVersion(k)); k = next) {
+  if (p === null) return null;
+  const chain = chainOf(key);
+  const tail = chain[chain.length - 1];
+  if (tail && tail !== key) {
+    const direct = bridges(key, tail);
+    if (direct) return applyBridge(p, direct);
+  }
+  for (let k = key, next; (next = nextVersion(k)); k = next) {
     const b = bridges(k, next);
     if (!b) continue;
-    const q = (b.old.filter(x => x < p).length + 0.5 * b.old.filter(x => x === p).length) / b.old.length;
-    const at = q * (b.now.length - 1), lo = Math.floor(at);
-    p = b.now[lo] + (at - lo) * ((b.now[lo + 1] ?? b.now[lo]) - b.now[lo]);
+    p = applyBridge(p, b);
   }
   return p;
 }

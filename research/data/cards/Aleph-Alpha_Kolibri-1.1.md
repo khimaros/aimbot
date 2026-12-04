@@ -10,17 +10,17 @@ language:
   - en
 ---
 
-# Kolibri 1.1
+# Bienenelfe 1.1
 
-[Blog post](https://aleph-alpha.com/en/blog/kolibri-1-1/) | [GGUF quantisations](https://huggingface.co/Aleph-Alpha/Kolibri-1.1-GGUF) | [Tech report (Kolibri 1)](https://aleph-alpha.com/downloads/tech-report.pdf)
+[Blog post](https://aleph-alpha.com/en/blog/bienenelfe-1-1/) | [GGUF quantisations](https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1-GGUF) | [Tech report (Bienenelfe 1)](https://arxiv.org/pdf/2610.31945)
 
-Kolibri 1.1 is the successor to Kolibri 1, Aleph Alpha's mixture-of-experts
+Bienenelfe 1.1 is the successor to Bienenelfe 1, Aleph Alpha's mixture-of-experts
 (MoE) reasoning model, with a focus on German and English. It adds sparse
-attention for cheaper long contexts and improves on Kolibri 1 across several
-capabilities. Like Kolibri 1, it supports an explicit reasoning mode and tool
+attention for cheaper long contexts and improves on Bienenelfe 1 across several
+capabilities. Like Bienenelfe 1, it supports an explicit reasoning mode and tool
 calling.
 
-<img src="cost-per-task.svg" alt="Scatter plot of overall benchmark score against GPU-hours per 1,000 evaluation tasks. Kolibri 1.1 scores 73.2% at 0.21 GPU-hours and sits on the Pareto frontier with Qwen3.8 Flash Next; Kolibri 1.0 scored 66.6% at 0.72 GPU-hours, 3.4 times as much. GLM-5.3 Flash (2.49) and Qwen3.8 27B (1.97) lie beyond the axis." width="640">
+<img src="cost-per-task.svg" alt="Scatter plot of overall benchmark score against GPU-hours per 1,000 evaluation tasks. Bienenelfe 1.1 scores 73.2% at 0.21 GPU-hours and sits on the Pareto frontier with Qwen3.8 Flash Next; Bienenelfe 1.0 scored 66.6% at 0.72 GPU-hours, 3.4 times as much. GLM-5.3 Flash (2.49) and Qwen3.8 27B (1.97) lie beyond the axis." width="640">
 
 <sub><b>Benchmark score versus serving cost.</b> Cost is modelled GPU time per evaluation task when the model is served efficiently.</sub>
 
@@ -33,7 +33,7 @@ calling.
 
 ## Model overview
 
-| Model | Kolibri 1.1 |
+| Model | Bienenelfe 1.1 |
 | --- | --- |
 | Model developer | Aleph Alpha Research GmbH |
 | Model provider | Aleph Alpha GmbH |
@@ -45,37 +45,37 @@ calling.
 | Reasoning mode | Yes |
 | Tool calling | Yes |
 | Licence | Apache 2.0 |
-| Responsible Use | Our guidance on responsible use of Kolibri 1.1 is also published as a [separate document](https://huggingface.co/Aleph-Alpha/Kolibri-1.1/blob/main/RESPONSIBLE_USE.md). |
+| Responsible Use | Our guidance on responsible use of Bienenelfe 1.1 is also published as a [separate document](https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1/blob/main/RESPONSIBLE_USE.md). |
 | Knowledge cutoff | EN: June 18, 2026, DE: June 18, 2026<br>_This only affects implicit knowledge, the model may use more recent information through tool use._ |
 | Hardware requirements | Model memory footprint: ~77.6 GB.<br>Minimum: 2× H100 SXM5, 2× H200, 1× B200 or 1× B300.<br>Recommended: 4× H100 SXM5, 2× H200, 2× B200 or 1× B300. |
 | Best for | Multi-step reasoning, retrieval-augmented generation, agentic tool calling, coding, German- and English-language assistant |
 | Release Date | 23rd of November 2026 |
 | Code of Practice | Aleph Alpha is a signatory of the EU GPAI Code of Practice, see <https://digital-strategy.ec.europa.eu/en/policies/contents-code-gpai>. |
-| Training Data | Pre-training: Continued from a Kolibri 1 checkpoint after 20T pre-training and 3.42T mid-training tokens, with a further 805B mid-training and 201B long-context tokens, both with sparse attention.<br>Post-training: The SFT mix contained filtered, bilingual data that combines open-source datasets and synthetically generated data. For RL we used a broad mix of environments that cover reasoning, agentic, and instruction-following use cases. |
-| Training method | Continued training from a Kolibri 1 mid-training checkpoint. Transformer with 2 dense layers followed by 48 MoE layers (384 routed experts, 6 selected per token, 1 shared expert) and 4:1 sliding-window to sparse attention, trained with Muon and Exact Quantile Balancing. |
-| Computing resources | 5.52×10²² FLOPs for the Kolibri 1.1 training phases, excluding the Kolibri 1 training it continues from (5.65×10²³ FLOPs until the used base checkpoint), split as:<br>- Sparse mid-training: 1.66×10²²<br>- Long-context: 4.16×10²¹<br>- Synthetic data generated for Kolibri-1.1: 5.91×10²¹<br>- SFT training: 2.08×10²²<br>- RL training: 7.77×10²¹ |
-| Blog post (Kolibri 1.1) | <https://aleph-alpha.com/en/blog/kolibri-1-1/> |
-| Tech report (Kolibri 1) | <https://aleph-alpha.com/downloads/tech-report.pdf> |
+| Training Data | Pre-training: Continued from a Bienenelfe 1 checkpoint after 20T pre-training and 3.42T mid-training tokens, with a further 805B mid-training and 201B long-context tokens, both with sparse attention.<br>Post-training: The SFT mix contained filtered, bilingual data that combines open-source datasets and synthetically generated data. For RL we used a broad mix of environments that cover reasoning, agentic, and instruction-following use cases. |
+| Training method | Continued training from a Bienenelfe 1 mid-training checkpoint. Transformer with 2 dense layers followed by 48 MoE layers (384 routed experts, 6 selected per token, 1 shared expert) and 4:1 sliding-window to sparse attention, trained with Muon and Exact Quantile Balancing. |
+| Computing resources | 5.52×10²² FLOPs for the Bienenelfe 1.1 training phases, excluding the Bienenelfe 1 training it continues from (5.65×10²³ FLOPs until the used base checkpoint), split as:<br>- Sparse mid-training: 1.66×10²²<br>- Long-context: 4.16×10²¹<br>- Synthetic data generated for Bienenelfe-1.1: 5.91×10²¹<br>- SFT training: 2.08×10²²<br>- RL training: 7.77×10²¹ |
+| Blog post (Bienenelfe 1.1) | <https://aleph-alpha.com/en/blog/bienenelfe-1-1/> |
+| Tech report (Bienenelfe 1) | <https://arxiv.org/pdf/2610.31945> |
 
 ## Intended use
 
-Kolibri 1.1 is intended to process German and English text and to perform a
+Bienenelfe 1.1 is intended to process German and English text and to perform a
 wide range of tasks beyond natural-language generation, for example multi-step
 reasoning, coding, structured extraction, retrieval-augmented generation,
 long-document processing and agentic tool calling.
 
-Kolibri 1.1 has a native context length of 262,144 tokens. It can also process
+Bienenelfe 1.1 has a native context length of 262,144 tokens. It can also process
 contexts of up to 1,048,576 tokens (see Getting started), but quality on
 complex tasks may decrease beyond the native length. We therefore recommend
 contexts of at most 262,144 tokens.
 
-For the kinds of systems Kolibri 1.1 is meant to be integrated into, see AI
+For the kinds of systems Bienenelfe 1.1 is meant to be integrated into, see AI
 system types below; for uses that we encourage users to refrain from, see
 Responsible Use.
 
 ## Design goals
 
-Kolibri 1.1 is designed to deliver strong German and English performance at low
+Bienenelfe 1.1 is designed to deliver strong German and English performance at low
 serving cost. Its mixture-of-experts architecture activates only a small
 fraction of its parameters for each token, keeping compute per token low while
 retaining the capacity of a much larger model. The trade-off is memory: the
@@ -89,7 +89,7 @@ depth over breadth.
 
 ## AI system types
 
-Kolibri 1.1 is intended for integration into conversational assistants and
+Bienenelfe 1.1 is intended for integration into conversational assistants and
 agentic workflows in German and English, in which a person reviews the model's
 output before it is acted on rather than autonomous systems that act
 unreviewed. It suits document-processing and drafting systems,
@@ -109,7 +109,7 @@ rather than unsupervised operation.
 9.88×10² MWh (estimated), including node power and data-centre overhead (PUE).
 This includes pre-training, mid-training and long-context training, SFT and RL.
 Of this, 8.82×10² MWh was used up to and including dense mid-training
-(inherited from Kolibri 1), and 1.06×10² MWh from sparse mid-training onwards.
+(inherited from Bienenelfe 1), and 1.06×10² MWh from sparse mid-training onwards.
 It excludes peak, idle and low-load states, and proxy and ablation models.
 
 ### Energy measurement
@@ -120,28 +120,28 @@ number of nodes and the runtime to obtain a total energy estimate.
 
 ## Getting started
 
-We provide multiple options to run Kolibri 1.1: our official vLLM plugin and
+We provide multiple options to run Bienenelfe 1.1: our official vLLM plugin and
 our GGUF quantizations with llama.cpp. The official evals we publish in this
 model card only hold for the unquantized model served with vLLM.
 
 ### Serving with vLLM
 
-Kolibri requires the **aleph-alpha-inference** package that provides the
-Kolibri vLLM plugin. You can either use the provided container image
+Bienenelfe requires the **aleph-alpha-inference** package that provides the
+Bienenelfe vLLM plugin. You can either use the provided container image
 `ghcr.io/aleph-alpha/aleph-alpha-inference`, or install the package from
 [Aleph-Alpha/aleph-alpha-inference](https://github.com/Aleph-Alpha/aleph-alpha-inference),
 which also installs the vLLM version it supports:
 
 ```bash
-pip install 'aleph-alpha-inference>=2'
+pip install 'aleph-alpha-inference>=3'
 ```
 
 Serve the model with reasoning and tool-calling enabled:
 
 ```bash
-vllm serve Aleph-Alpha/Kolibri-1.1 \
-  --reasoning-parser kolibri1 \
-  --tool-call-parser kolibri1 \
+vllm serve Aleph-Alpha/Bienenelfe-1.1 \
+  --reasoning-parser bienenelfe1 \
+  --tool-call-parser bienenelfe1 \
   --enable-auto-tool-choice
 ```
 
@@ -159,7 +159,7 @@ from openai import OpenAI
 client = OpenAI(base_url="http://localhost:8000/v1", api_key="EMPTY")
 
 response = client.chat.completions.create(
-    model="Aleph-Alpha/Kolibri-1.1",
+    model="Aleph-Alpha/Bienenelfe-1.1",
     messages=[
         {
             "role": "user",
@@ -178,7 +178,7 @@ print(response.choices[0].message.content)
 
 #### Reasoning mode
 
-Kolibri 1.1 supports explicit thinking effort levels that need to be configured
+Bienenelfe 1.1 supports explicit thinking effort levels that need to be configured
 through the chat template. You can pass `reasoning_effort` values `low`,
 `medium` and `high` to configure the amount of effort our model puts into
 finding the answer. You can disable thinking altogether by setting
@@ -188,7 +188,7 @@ responds immediately.
 #### Tool calling
 
 The serving command enables Hermes-style tool calling (`--tool-call-parser
-kolibri1 --enable-auto-tool-choice`). Pass your function schemas via the
+bienenelfe1 --enable-auto-tool-choice`). Pass your function schemas via the
 standard `tools` field of the chat completions request; the model will emit
 tool calls that the parser converts into structured output. Tool calling can be
 combined with reasoning mode.
@@ -198,7 +198,7 @@ import json
 from openai import OpenAI
 
 client = OpenAI(base_url="http://localhost:8000/v1", api_key="EMPTY")
-MODEL = "Aleph-Alpha/Kolibri-1.1"
+MODEL = "Aleph-Alpha/Bienenelfe-1.1"
 
 tools = [
     {
@@ -247,16 +247,16 @@ final = client.chat.completions.create(model=MODEL, messages=messages, tools=too
 print(final.choices[0].message.content)
 ```
 
-### Quantized Kolibri 1.1 with Llama.cpp
+### Quantized Bienenelfe 1.1 with Llama.cpp
 
-Kolibri 1.1 ships with official GGUF quantizations for llama.cpp's CPU, CUDA
+Bienenelfe 1.1 ships with official GGUF quantizations for llama.cpp's CPU, CUDA
 and Metal backends. See
-[Aleph-Alpha/Kolibri-1.1-GGUF](https://huggingface.co/Aleph-Alpha/Kolibri-1.1-GGUF)
+[Aleph-Alpha/Bienenelfe-1.1-GGUF](https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1-GGUF)
 for how to run them and what each costs in quality.
 
 ## Evaluation
 
-In the following tables, Kolibri 1.1 is compared to Kolibri 1, several recent
+In the following tables, Bienenelfe 1.1 is compared to Bienenelfe 1, several recent
 MoE and dense models. The best value in each row is bolded, and the best value
 of each weight class is underlined. Substantially larger baseline models are
 not included in the comparisons and are greyed out. Benchmarks carry a language
@@ -267,7 +267,7 @@ label (EN or DE). Benchmarks without these labels are in English.
 <table style="border: 0; border-collapse: collapse; border-top: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); font-size: 0.8em; font-variant-numeric: tabular-nums">
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Type</th><th colspan="11" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; padding-left: 12px">MoE</th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8)">Dense</th></tr>
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Active parameters</th><th colspan="6" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; padding-left: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">3-4B</th><th colspan="3" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)">5-6B</th><th colspan="2" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">12-18B</th><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">27B</th></tr>
-<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; padding-left: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.4); background-color: rgba(86, 215, 164, 0.16)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri 1.1</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri 1.0</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.6 35B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3.5 Lightning</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3-Coder-Next 80B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.8 Flash Next</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GPT-OSS 120B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Mistral Small 4</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Super</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GLM-5.3 Flash</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.8 27B</div></th></tr>
+<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; padding-left: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.4); background-color: rgba(86, 215, 164, 0.16)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe 1.1</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe 1.0</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.6 35B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3.5 Lightning</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3-Coder-Next 80B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.8 Flash Next</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GPT-OSS 120B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Mistral Small 4</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Super</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GLM-5.3 Flash</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.8 27B</div></th></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; background-color: rgba(128, 128, 128, 0.12)">Overall</td><td style="border: 0; padding: 2px 4px; text-align: right; padding-left: 12px; background-color: rgba(86, 215, 164, 0.28)"><ins>73.2</ins></td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">66.6</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">67.3</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">62.0</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">53.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">65.3</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); background-color: rgba(128, 128, 128, 0.12)"><b><ins>80.1</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">64.3</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">57.5</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">65.0</td><td style="border: 0; padding: 2px 4px; text-align: right; color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">80.0</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">77.2</td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; background-color: rgba(128, 128, 128, 0.12)">Overall (EN)</td><td style="border: 0; padding: 2px 4px; text-align: right; padding-left: 12px; background-color: rgba(86, 215, 164, 0.28)"><ins>72.2</ins></td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">64.0</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">67.3</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">61.5</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">53.5</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">64.6</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); background-color: rgba(128, 128, 128, 0.12)"><b><ins>78.4</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">63.4</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">56.6</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">64.0</td><td style="border: 0; padding: 2px 4px; text-align: right; color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">78.6</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">75.3</td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; background-color: rgba(128, 128, 128, 0.12)">Overall (DE)</td><td style="border: 0; padding: 2px 4px; text-align: right; padding-left: 12px; background-color: rgba(86, 215, 164, 0.28)"><ins>74.2</ins></td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">69.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">67.4</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">62.4</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">52.9</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">66.1</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); background-color: rgba(128, 128, 128, 0.12)"><b><ins>81.8</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">65.1</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">58.3</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">66.1</td><td style="border: 0; padding: 2px 4px; text-align: right; color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">81.4</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">79.2</td></tr>
@@ -401,13 +401,13 @@ are not directly comparable across categories and languages.
 
 ### Pre-training
 
-All models in the table below are pre-trained base models. Kolibri 1.1 refers
+All models in the table below are pre-trained base models. Bienenelfe 1.1 refers
 to the checkpoint after long-context extension.
 
 <table style="border: 0; border-collapse: collapse; border-top: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); font-size: 0.8em; font-variant-numeric: tabular-nums">
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Type</th><th colspan="7" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; padding-left: 12px">MoE</th></tr>
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Active parameters</th><th colspan="5" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; padding-left: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">3-4B</th><th colspan="2" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)">12B</th></tr>
-<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; padding-left: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.4); background-color: rgba(86, 215, 164, 0.16)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri 1.1</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri 1.0</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3.5 Lightning</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.5 35B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GLM-4.5 Air</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Super</div></th></tr>
+<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; padding-left: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.4); background-color: rgba(86, 215, 164, 0.16)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe 1.1</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe 1.0</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3.5 Lightning</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.5 35B-A3B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-left: 3px solid rgba(128, 128, 128, 0.25); border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GLM-4.5 Air</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4); color: rgba(128, 128, 128, 0.8)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3 Super</div></th></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; background-color: rgba(128, 128, 128, 0.12)">Overall</td><td style="border: 0; padding: 2px 4px; text-align: right; padding-left: 12px; background-color: rgba(86, 215, 164, 0.28)">79.8</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)"><b><ins>81.3</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">59.5</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">77.7</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">75.2</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">78.1</td><td style="border: 0; padding: 2px 4px; text-align: right; color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">83.9</td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; background-color: rgba(128, 128, 128, 0.12)">Overall (EN)</td><td style="border: 0; padding: 2px 4px; text-align: right; padding-left: 12px; background-color: rgba(86, 215, 164, 0.28)">79.7</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)"><b><ins>81.2</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">57.8</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">78.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">73.6</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">77.0</td><td style="border: 0; padding: 2px 4px; text-align: right; color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">82.9</td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; background-color: rgba(128, 128, 128, 0.12)">Overall (DE)</td><td style="border: 0; padding: 2px 4px; text-align: right; padding-left: 12px; background-color: rgba(86, 215, 164, 0.28)">79.8</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)"><b><ins>81.5</ins></b></td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">61.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">77.3</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">76.8</td><td style="border: 0; padding: 2px 4px; text-align: right; border-left: 3px solid rgba(128, 128, 128, 0.25); color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">79.3</td><td style="border: 0; padding: 2px 4px; text-align: right; color: rgba(128, 128, 128, 0.8); background-color: rgba(128, 128, 128, 0.12)">84.9</td></tr>
@@ -468,7 +468,7 @@ scores are not directly comparable across categories and languages.
 <table style="border: 0; border-collapse: collapse; border-top: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); font-size: 0.8em; font-variant-numeric: tabular-nums">
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Type</th><th colspan="5" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; padding-left: 12px">MoE</th></tr>
 <tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left">Active parameters</th><th colspan="5" style="font-weight: normal; border: 0; padding: 2px 4px; text-align: center; padding-left: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">3-4B</th></tr>
-<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; padding-left: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.4); background-color: rgba(86, 215, 164, 0.16)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri 1.1</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri 1.0</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3.5 Lightning</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.5 35B-A3B</div></th></tr>
+<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; padding-left: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.4); background-color: rgba(86, 215, 164, 0.16)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe 1.1</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe 1.0</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Gemma 4 26B-A4B</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Nemotron 3.5 Lightning</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Qwen3.5 35B-A3B</div></th></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; font-weight: bold; padding-top: 5px; padding-bottom: 5px; background-color: rgba(128, 128, 128, 0.05)">RULER</td><td style="border: 0; padding: 2px 4px; padding-left: 12px; padding-top: 5px; padding-bottom: 5px; background-color: rgba(86, 215, 164, 0.21)"></td><td style="border: 0; padding: 2px 4px; padding-top: 5px; padding-bottom: 5px; background-color: rgba(128, 128, 128, 0.05)"></td><td style="border: 0; padding: 2px 4px; padding-top: 5px; padding-bottom: 5px; background-color: rgba(128, 128, 128, 0.05)"></td><td style="border: 0; padding: 2px 4px; padding-top: 5px; padding-bottom: 5px; background-color: rgba(128, 128, 128, 0.05)"></td><td style="border: 0; padding: 2px 4px; padding-top: 5px; padding-bottom: 5px; background-color: rgba(128, 128, 128, 0.05)"></td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px">4k</td><td style="border: 0; padding: 2px 4px; text-align: right; padding-left: 12px; background-color: rgba(86, 215, 164, 0.16)">86.7</td><td style="border: 0; padding: 2px 4px; text-align: right">86.8</td><td style="border: 0; padding: 2px 4px; text-align: right">85.1</td><td style="border: 0; padding: 2px 4px; text-align: right">94.8</td><td style="border: 0; padding: 2px 4px; text-align: right"><b><ins>96.4</ins></b></td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px">8k</td><td style="border: 0; padding: 2px 4px; text-align: right; padding-left: 12px; background-color: rgba(86, 215, 164, 0.16)">83.3</td><td style="border: 0; padding: 2px 4px; text-align: right">83.7</td><td style="border: 0; padding: 2px 4px; text-align: right">85.5</td><td style="border: 0; padding: 2px 4px; text-align: right">92.5</td><td style="border: 0; padding: 2px 4px; text-align: right"><b><ins>95.9</ins></b></td></tr>
@@ -497,7 +497,7 @@ that input length.
 
 ### Model Dependencies
 
-We continued training from a Kolibri 1 checkpoint that was trained on 20T
+We continued training from a Bienenelfe 1 checkpoint that was trained on 20T
 pre-training and 3.42T mid-training tokens.
 
 ### Model Architecture
@@ -525,7 +525,7 @@ pre-training and 3.42T mid-training tokens.
 
 ### Pre-training
 
-We branched from the Kolibri 1 mid-training checkpoint at step 34,000, after
+We branched from the Bienenelfe 1 mid-training checkpoint at step 34,000, after
 3.42T of the original 3.44T mid-training token horizon. We converted its
 attention to shared-KV sparse attention, where each query attends to 2,048
 selected keys and several layers reuse the keys and values of an earlier layer.
@@ -555,14 +555,14 @@ bfloat16 parameters, float32 reductions, and a maximum gradient norm of 10.0.
 
 **Pre-training and mid-training data mix**
 
-Kolibri 1.1 uses the training data, synthetic data and data curation pipeline
-of Kolibri 1, including its URL filtering, heuristic filtering, deduplication,
+Bienenelfe 1.1 uses the training data, synthetic data and data curation pipeline
+of Bienenelfe 1, including its URL filtering, heuristic filtering, deduplication,
 quality classification, PII redaction, harmful-content filtering and
-decontamination. The [Kolibri 1 technical
-report](https://aleph-alpha.com/downloads/tech-report.pdf) and the [Kolibri 1
-model card](https://huggingface.co/Aleph-Alpha/Kolibri-1) describe them in
+decontamination. The [Bienenelfe 1 technical
+report](https://arxiv.org/pdf/2610.31945) and the [Bienenelfe 1
+model card](https://huggingface.co/Aleph-Alpha/Bienenelfe-1) describe them in
 detail. Below, we summarise the measures against harmful content and bias,
-followed by the only new data in Kolibri 1.1.
+followed by the only new data in Bienenelfe 1.1.
 
 **Harmful and unsuitable content.** Illegal, harmful, unethical and infringing
 sources were excluded through the URL-level filtering, which also removed known
@@ -573,10 +573,10 @@ tokens. The training corpus was text-only, so image-based CSAM or
 non-consensual intimate imagery (NCII) was not ingested.
 
 **Bias mitigation.** German is under-represented in web content, which lowers
-German performance. Kolibri 1 counteracted this by upsampling German data where
+German performance. Bienenelfe 1 counteracted this by upsampling German data where
 downstream evaluations showed gains, and by adding translated and synthetically
 rephrased German data to diversify style and register. The second mid-training
-phase of Kolibri 1.1 raised the share of German web and document data from 2.1%
+phase of Bienenelfe 1.1 raised the share of German web and document data from 2.1%
 to 14.5% (see the table below). Openly available fine-tuning data is often
 generated by models that carry political bias; we built a dedicated
 post-training dataset to counteract risk of contamination of our training data
@@ -584,7 +584,7 @@ with politically biased material, grounded in curated reference material on
 politically sensitive topics.
 
 The only new data is the mix of the second mid-training phase. It draws on the
-same Kolibri 1 mid-training and pre-training data, reweighted towards
+same Bienenelfe 1 mid-training and pre-training data, reweighted towards
 natural-language web and document data, especially German.
 
 | **Domain** | **Mid-training stage 1 (3.42T)** | **Mid-training stage 2 (0.81T)** | **Mid-training total (4.23T)** | **Long-context extension (201B)** |
@@ -608,7 +608,7 @@ Post-training was split into two phases: A supervised fine-tuning stage that
 instilled reasoning and instruction-following capabilities and a reinforcement
 learning stage that trained the model across a broad set of environments.
 Across both stages, we put particular focus on the key capabilities that shape
-the strengths of Kolibri.
+the strengths of Bienenelfe.
 
 #### Capabilities
 
@@ -619,14 +619,14 @@ the answers for correctness and language consistency. We continued this
 training in RL, where we used German environments and included a language
 consistency reward for both the reasoning trace and the answer.
 
-**Reasoning Effort.** Kolibri 1.1 can answer directly (reasoning effort `none`)
+**Reasoning Effort.** Bienenelfe 1.1 can answer directly (reasoning effort `none`)
 or reason at `low`, `medium` or `high` reasoning effort, which the chat
 template requests through a fixed sentence in the system prompt. In SFT, we
 assigned reasoning effort labels based on observed dataset-specific reasoning
 length statistics and judged difficulty. In RL, we trained each task across all
 reasoning levels with effort-specific length penalties.
 
-**Safety.** Kolibri 1.1 was trained in SFT to decline harmful and illegal
+**Safety.** Bienenelfe 1.1 was trained in SFT to decline harmful and illegal
 requests while still providing partial answers where appropriate. Additionally,
 we added training data in which instructions are injected into documents and
 tool results, so that the model follows the user’s request rather than the
@@ -637,14 +637,14 @@ such as content filtering and output validation.
 pre-training, our SFT mix contains examples that refuse PII extraction
 attempts. Our safety evaluations measure these refusals.
 
-**Long Context.** We trained Kolibri 1.1 on context windows up to 262k tokens,
+**Long Context.** We trained Bienenelfe 1.1 on context windows up to 262k tokens,
 which enables reasoning over large documents. Since most datasets usually focus
 on short-context, we curated datasets that contained long-context documents
 based on publicly available data (e.g., from German legislative documents) with
 corresponding question/answering prompts. We also trained on long-context
 question-answer during RL.
 
-**Agentic Use and Tool Calling.** We trained Kolibri 1.1 to perform well in
+**Agentic Use and Tool Calling.** We trained Bienenelfe 1.1 to perform well in
 agentic settings involving tool calls and terminal interactions. For
 permissively available agentic SFT datasets, we regenerated the reasoning
 traces. During training, we masked out erroneous tool calls and terminal
@@ -673,7 +673,7 @@ the model to abstain on Morgana samples. We also trained on the original,
 unmasked samples. To warm-start the RL training, we generated Merlin-Arthur
 rollouts for SFT and filtered out low-reward rollouts.
 
-**Visual Output.** We trained Kolibri 1.1 on text-data to write code that
+**Visual Output.** We trained Bienenelfe 1.1 on text-data to write code that
 renders to visual output, such as SVG graphics, HTML animations, TikZ figures,
 CAD models, Blender scenes and PowerPoint slides. For SFT, we generated
 reasoning traces for these tasks. During RL, we trained on environments that
@@ -695,7 +695,7 @@ political bias potentially inherited from generator models. In addition, we
 generated data centred on human dignity, universal human rights, liberal
 democracy, the rule of law and pluralism.
 
-**Mix Weighting.** Similar to Kolibri 1, we determined the relative weighting
+**Mix Weighting.** Similar to Bienenelfe 1, we determined the relative weighting
 of our SFT data mix with a model-merging approach, drawing on ideas from prior
 work such as [MergeMix](https://arxiv.org/abs/2601.17858). We split our mix
 into 29 data clusters. We trained one specialist per cluster on 3.5B packed
@@ -731,9 +731,9 @@ the model towards the correct solutions.
 ## Responsible Use
 
 Acknowledging the permissive nature of the license under which the weights of
-Kolibri are released, we do not impose conditions in addition to the license by
+Bienenelfe are released, we do not impose conditions in addition to the license by
 e.g. implementing an acceptable use policy. Nevertheless, we raise awareness
-and encourage users to refrain from engaging in unlawful activity. Kolibri 1.1
+and encourage users to refrain from engaging in unlawful activity. Bienenelfe 1.1
 should not be used for illegal or unlawful actions of any kind and with any
 illegal or unlawful content. This includes, in particular, prohibited practices
 according to Article 5 of Regulation (EU) 2024/1689 (EU AI Act) and other
@@ -744,8 +744,8 @@ criminal activities or activities risking death or harm, including those
 related to military or nuclear applications, and activities not in compliance
 with sanction regimes, technology export regulations, and other restrictions
 that may apply by law. Additionally, we ask users not to engage in any use of
-Kolibri 1.1 which could constitute an infringement of any intellectual property
-rights, especially copyright. Kolibri 1.1 should be used following ethical
+Bienenelfe 1.1 which could constitute an infringement of any intellectual property
+rights, especially copyright. Bienenelfe 1.1 should be used following ethical
 standards.
 
 ## Risks and limitations
@@ -829,7 +829,7 @@ data filtering and dedicated alignment training.
 
 AI models can receive instructions that try to change their behaviour: users
 may paste text that contains them or attackers hide them in documents, web
-pages and tool results. We trained Kolibri 1.1 to follow the user’s request,
+pages and tool results. We trained Bienenelfe 1.1 to follow the user’s request,
 within the system prompt’s rules, rather than such injected instructions, but
 this does not prevent every attack. Keep confidential data, like credentials,
 out of the system prompt, treat external content as untrusted, give tools only
@@ -875,13 +875,13 @@ in the AI science community.
 
 **Public summary**
 
-| Summary about the content used for training (according to the European Commission's template) | <https://aleph-alpha.com/downloads/kolibri-1.1-data-summary.pdf> |
+| Summary about the content used for training (according to the European Commission's template) | <https://aleph-alpha.com/downloads/bienenelfe_1.1_-_data_summary.pdf> |
 | --- | --- |
 
 ## Licence and terms
 
 The model weights are published by Aleph Alpha GmbH under the [Apache 2.0
-licence](https://huggingface.co/Aleph-Alpha/Kolibri-1.1/blob/main/LICENSE).
+licence](https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1/blob/main/LICENSE).
 The rights granted thereunder only apply to the weights and configuration files
 published in this repository. For the avoidance of doubt, any other artefacts
 not included in the repository are excluded from the licence. The licence
@@ -898,4 +898,4 @@ copyright-compliance@aleph-alpha.com
 
 ---
 
-This model card was auto-generated by [Savanna](https://aleph-alpha.com/en/blog/model-training-as-code/), our Model Factory, at commit `9afd465084b857879ff2fea0a4312dcc6e8165c8`.
+This model card was auto-generated by [Savanna](https://aleph-alpha.com/en/blog/model-training-as-code/), our Model Factory, at commit `e9e2b19f94b0fa7b3baeeb7b839d5a5c5de79eb0`.

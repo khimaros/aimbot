@@ -53,22 +53,23 @@ import capture
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = "data/livebench.json"
+OUT_V2 = "data/livebench2.json"
 CUTOFF = "2026-06-25"
+CUTOFF_V2 = "2026-11-06"
 SITE = "https://livebench.ai"
-# the deployed bundle is minified and content-hashed, so its url changes with
-# every deploy; the map inside it is this file, one entry per line
-LINKS = "https://raw.githubusercontent.com/LiveBench/new-livebench/main/" \
-        "src/Table/modelLinks.js"
+# livebench retired its old GitHub mirror `new-livebench` and now ships the
+# model map inline in the deployed JS bundle, discovered from the index page.
+BUNDLE_RE = re.compile(r'src=["\'](\.?/?static/js/main\.[^"\']+\.js)["\']')
 
 # the site's field names in its own model map. `version` is a release date
 # string where a vendor has shipped a model twice, and it is carried because
 # `deepseek-v4-flash` and `deepseek-v4-flash-0731` are two rows of one family
 # rather than one model spelled twice
 FIELD = ("displayName", "organization", "huggingface", "version")
-ENTRY = re.compile(r'^\s*"([^"]+)":\s*\{(.*)$')
+ENTRY_START = re.compile(r'"([^"]+)"\s*:\s*\{')
 KEY = re.compile(r'(\w+):\s*"((?:[^"\\]|\\.)*)"')
-OPEN = re.compile(r"openweight:\s*true")
-REASONER = re.compile(r"reasoner:\s*true")
+OPEN = re.compile(r"openweight:\s*(?:true|!0)\b")
+REASONER = re.compile(r"reasoner:\s*(?:true|!0)\b")
 
 
 def get(url, key, max_age, refresh):
@@ -80,32 +81,56 @@ def get(url, key, max_age, refresh):
     return proc.stdout if proc.returncode == 0 else None
 
 
-def entries(body):
-    """{slug: one entry's source} out of modelLinks.js.
+def fetch_bundle(max_age, refresh):
+    """Fetch the live deployed main JS bundle carrying the model map."""
+    html = get(SITE + "/", "livebench-index", max_age, refresh)
+    m = BUNDLE_RE.search(html or "")
+    if not m:
+        return None, None
+    rel = m.group(1).lstrip("./")
+    url = "%s/%s" % (SITE, rel)
+    key = "livebench-bundle-" + re.sub(r"[^a-zA-Z0-9]+", "-", os.path.basename(rel))
+    return get(url, key, max_age, refresh), url
 
-    Brace matching rather than a regex over the whole file: an entry may carry a
-    nested `finetune: {...}` or `variants: [...]`, and a `[^{}]*` pattern drops
-    every one of them -- which silently lost the three smaug rows and their
-    `openweight: true`.
+
+def entries(body):
+    """{slug: one entry's source} out of modelLinks.js or minified main.*.js.
+
+    Brace matching across the string rather than line-by-line regex: an entry
+    may carry a nested `finetune: {...}` or `variants: [...]`, and the deployed
+    bundle puts every entry on one minified line.
     """
-    out, buf, key, depth = {}, [], None, 0
-    for line in (body or "").splitlines():
-        if depth <= 0:
-            m = ENTRY.match(line)
-            if not m:
-                continue
-            key, buf = m.group(1), [m.group(2)]
-            depth = line.count("{") - line.count("}")
-            if depth <= 0:
-                out.setdefault(key, " ".join(buf))
-                key, buf = None, []
+    text = body or ""
+    out, n = {}, len(text)
+    for m in ENTRY_START.finditer(text):
+        slug = m.group(1)
+        # quick prefilter before scanning braces on arbitrary JSON/JS objects
+        window = text[m.end():m.end() + 400]
+        if "displayName:" not in window:
             continue
-        buf.append(line)
-        depth += line.count("{") - line.count("}")
-        if depth <= 0:
-            out.setdefault(key, " ".join(buf))
-            key, buf, depth = None, [], 0
-    return {k: v for k, v in out.items() if "displayName" in v}
+        i, depth, in_str, esc = m.end(), 1, None, False
+        while i < n and depth > 0:
+            ch = text[i]
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == "\\":
+                    esc = True
+                elif ch == in_str:
+                    in_str = None
+            else:
+                if ch in ('"', "'"):
+                    in_str = ch
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+            i += 1
+        if depth == 0:
+            blob = text[m.end():i - 1]
+            if "displayName:" in blob:
+                out.setdefault(slug, blob)
+    return out
 
 
 def model_info(body):
@@ -150,37 +175,47 @@ def mean(values):
     return round(sum(values) / len(values), 2) if values else None
 
 
-def shape(rows, categories, info, cutoff=CUTOFF):
+def weighted_mean(cats, weights):
+    if not cats:
+        return None
+    ws = [(cats[c], float(weights.get(c, 1.0))) for c in cats]
+    total_w = sum(w for _, w in ws)
+    return round(sum(v * w for v, w in ws) / total_w, 2) if total_w else None
+
+
+def shape(rows, categories, info, cutoff=CUTOFF, links_url=None):
     """{meta, models}, each model carrying its own categories and overall."""
+    weights = categories.get("_overall_weights") or {}
+    clean_cats = {k: v for k, v in categories.items()
+                  if not k.startswith("_") and isinstance(v, list)}
     models = {}
     for name, scores in sorted(rows.items()):
         rec = dict(sorted(scores.items()))
         cats = {}
-        for cat, tasks in sorted(categories.items()):
+        for cat, tasks in sorted(clean_cats.items()):
             v = mean([scores[t] for t in tasks if t in scores])
             if v is not None:
                 cats[cat] = v
-        if cats:
-            rec["overall"] = mean(list(cats.values()))
         if not cats:
             continue
-        rec["categories"] = cats
+        overall = weighted_mean(cats, weights) if weights else mean(list(cats.values()))
         got = info.get(name) or {}
-        models[name] = {"scores": {k: v for k, v in rec.items()
-                                   if k not in ("categories", "overall")},
+        models[name] = {"scores": rec,
                         "categories": cats,
-                        "overall": rec.get("overall"),
+                        "overall": overall,
                         "openweight": got.get("openweight", False),
                         "reasoner": got.get("reasoner", False)}
         for k in ("display_name", "organization", "huggingface", "version"):
             if got.get(k):
                 models[name][k] = got[k]
-    return {"meta": {"cutoff": cutoff, "source": SITE, "links": LINKS,
-                     "tasks": sorted({t for tasks in categories.values()
-                                      for t in tasks}),
-                     "categories": categories,
-                     "overall": "mean of category means, as the site orders by"},
-            "models": models}
+    meta = {"cutoff": cutoff, "source": SITE, "links": links_url or SITE,
+            "tasks": sorted({t for tasks in clean_cats.values() for t in tasks}),
+            "categories": clean_cats,
+            "overall": ("weighted mean of category means, as the site orders by"
+                        if weights else "mean of category means, as the site orders by")}
+    if weights:
+        meta["overall_weights"] = weights
+    return {"meta": meta, "models": models}
 
 
 def load_registry(path):
@@ -218,8 +253,10 @@ def report(payload, registry):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default=OUT)
-    ap.add_argument("--cutoff", default=CUTOFF,
+    ap.add_argument("--v2", action="store_true",
+                    help="fetch the livebench 2.0 board into data/livebench2.json")
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--cutoff", default=None,
                     help="a board is a published thing; the default is pinned "
                          "so a sweep cannot move 200 percentiles on their "
                          "release day")
@@ -232,20 +269,30 @@ def main():
     ap.add_argument("--allow-shrink", action="store_true")
     args = ap.parse_args()
 
-    path = capture.resolve(args.out)
+    out_path = args.out or (OUT_V2 if args.v2 else OUT)
+    cutoff = args.cutoff or (CUTOFF_V2 if args.v2 else CUTOFF)
+    path = capture.resolve(out_path)
     if args.report:
         if not os.path.exists(path):
             return "!!! no capture at %s -- run fetch-livebench first" % path
         with open(path) as f:
             return report(json.load(f), load_registry(args.registry))
 
-    stamp = args.cutoff.replace("-", "_")
-    key = lambda name: "livebench-" + name + "-" + stamp
-    raw = get("%s/table_%s.csv" % (SITE, stamp), key("table"),
-              args.max_age, args.refresh)
-    cats = get("%s/categories_%s.json" % (SITE, stamp), key("categories"),
-               args.max_age, args.refresh)
-    links = get(LINKS, "livebench-links", args.max_age, args.refresh)
+    if args.v2 or cutoff >= "2026-11-01":
+        stamp = cutoff.replace("-", "")
+        key = lambda name: "livebench2-" + name + "-" + stamp
+        raw = get("%s/data/%s/table.csv" % (SITE, stamp), key("table"),
+                  args.max_age, args.refresh)
+        cats = get("%s/data/%s/categories.json" % (SITE, stamp), key("categories"),
+                   args.max_age, args.refresh)
+    else:
+        stamp = cutoff.replace("-", "_")
+        key = lambda name: "livebench-" + name + "-" + stamp
+        raw = get("%s/v1/table_%s.csv" % (SITE, stamp), key("table"),
+                  args.max_age, args.refresh)
+        cats = get("%s/v1/categories_%s.json" % (SITE, stamp), key("categories"),
+                   args.max_age, args.refresh)
+    links, links_url = fetch_bundle(args.max_age, args.refresh)
 
     rows, groups = table(raw), {}
     try:
@@ -255,10 +302,10 @@ def main():
               "moved", file=sys.stderr)
     if not rows or not groups:
         print("!!! no board read for cutoff %s (a new cutoff is a code change on "
-              "their side; pass --cutoff)" % args.cutoff, file=sys.stderr)
+              "their side; pass --cutoff)" % cutoff, file=sys.stderr)
         return 1
 
-    payload = shape(rows, groups, model_info(links), args.cutoff)
+    payload = shape(rows, groups, model_info(links), cutoff, links_url)
     # the site keeps the score columns for tasks its own category map does not
     # name, and dropping them silently is how a capture starts disagreeing with
     # the page it was read from

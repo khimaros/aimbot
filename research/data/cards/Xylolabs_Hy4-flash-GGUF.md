@@ -78,38 +78,32 @@ The `--override-tensor` and `--load-mode` flags keep the Engram table in system 
 
 ## Accuracy
 
-Mean KL divergence and top-1 agreement against the BF16 model on WikiText-2, chat and held-out text; Answers is a five-question check.
+Mean KL divergence and top-1 agreement against the BF16 model on WikiText-2, chat and held-out text.
 
-| Quant | Size | WikiText-2 KL | top-1 | Chat KL | top-1 | Held-out KL | top-1 | Answers |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| BF16, flash attention off | 375.4 GB | 0.1152 | 89.8% | 0.1987 | 89.0% | 0.0818 | 91.7% |  |
-| Q8_0 / E4M3 | 228.9 GB | 0.1450 | 88.3% | 0.2483 | 87.5% | 0.1051 | 90.3% | 5/5 |
-| Q6_K / E4M3 | 193.3 GB | 0.1458 | 87.9% | 0.2486 | 87.2% | 0.0998 | 90.4% | 5/5 |
-| Q5_K_M / E4M3 | 176.7 GB | 0.1664 | 87.5% | 0.2705 | 86.6% | 0.1127 | 89.5% | 5/5 |
-| AngelSlim Q4_K_M | 168.3 GB | 0.2161 | 85.1% | 0.3335 | 84.8% | 0.1384 | 88.7% |  |
-| Q4_K_M / E4M3 | 161.2 GB | 0.2123 | 85.1% | 0.3205 | 85.3% | 0.1444 | 88.5% | 5/5 |
-| Q4_K_S / E4M3 | 155.5 GB | 0.2202 | 84.9% | 0.3498 | 85.1% | 0.1489 | 88.2% | 5/5 |
-| AngelSlim Q3_K | 155.4 GB | 0.2969 | 82.4% | 0.4543 | 82.2% | 0.2109 | 86.1% |  |
-| NVFP4 / E4M3 | 154.9 GB | 0.2511 | 83.8% | 0.4033 | 83.3% | 0.1724 | 87.3% | 5/5 |
-| Q4_K_M / Q5_0 | 141.4 GB | 0.2235 | 85.0% | 0.3586 | 85.1% | 0.1416 | 88.9% | 5/5 |
-| AngelSlim IQ2_AH | 135.0 GB | 0.7328 | 71.4% | 1.0025 | 73.8% | 0.5515 | 76.6% |  |
-| Q4_K_M / IQ4_NL | 133.5 GB | 0.2333 | 85.0% | 0.3514 | 84.4% | 0.1556 | 88.3% | 5/5 |
-| IQ4_XS / IQ4_NL | 122.6 GB | 0.2362 | 84.4% | 0.3671 | 84.3% | 0.1706 | 87.7% | 5/5 |
-| Q3_K_M / IQ4_NL | 114.2 GB | 0.3393 | 81.0% | 0.5192 | 81.2% | 0.2446 | 84.8% | 5/5 |
-| IQ3_M / IQ4_NL | 108.1 GB | 0.4028 | 79.4% | 0.5664 | 79.8% | 0.3105 | 82.8% | 5/5 |
-| IQ3_XXS / IQ4_NL | 100.5 GB | 0.4698 | 77.3% | 0.6502 | 78.6% | 0.3389 | 81.4% | 5/5 |
-| IQ2_M / IQ4_NL | 91.9 GB | 0.6412 | 73.3% | 0.8604 | 74.9% | 0.4699 | 78.2% | 5/5 |
-| IQ2_XXS + IQ2_S / MXFP4 | 83.1 GB | 0.8349 | 69.3% | 1.1280 | 72.1% | 0.6276 | 75.1% | 5/5 |
+| Quant | Size | WikiText-2 KL | top-1 | Chat KL | top-1 | Held-out KL | top-1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BF16, flash attention off | 375.4 GB | 0.1152 | 89.8% | 0.1987 | 89.0% | 0.0818 | 91.7% |
+| Q8_0 / E4M3 | 228.9 GB | 0.1450 | 88.3% | 0.2483 | 87.5% | 0.1051 | 90.3% |
+| Q6_K / E4M3 | 193.3 GB | 0.1458 | 87.9% | 0.2486 | 87.2% | 0.0998 | 90.4% |
+| Q5_K_M / E4M3 | 176.7 GB | 0.1664 | 87.5% | 0.2705 | 86.6% | 0.1127 | 89.5% |
+| AngelSlim Q4_K_M | 168.3 GB | 0.2161 | 85.1% | 0.3335 | 84.8% | 0.1384 | 88.7% |
+| Q4_K_M / E4M3 | 161.2 GB | 0.2123 | 85.1% | 0.3205 | 85.3% | 0.1444 | 88.5% |
+| Q4_K_S / E4M3 | 155.5 GB | 0.2202 | 84.9% | 0.3498 | 85.1% | 0.1489 | 88.2% |
+| AngelSlim Q3_K | 155.4 GB | 0.2969 | 82.4% | 0.4543 | 82.2% | 0.2109 | 86.1% |
+| NVFP4 / E4M3 | 154.9 GB | 0.2511 | 83.8% | 0.4033 | 83.3% | 0.1724 | 87.3% |
+| Q4_K_M / Q5_0 | 141.4 GB | 0.2235 | 85.0% | 0.3586 | 85.1% | 0.1416 | 88.9% |
+| AngelSlim IQ2_AH | 135.0 GB | 0.7328 | 71.4% | 1.0025 | 73.8% | 0.5515 | 76.6% |
+| Q4_K_M / IQ4_NL | 133.5 GB | 0.2333 | 85.0% | 0.3514 | 84.4% | 0.1556 | 88.3% |
+| IQ4_XS / IQ4_NL | 122.6 GB | 0.2362 | 84.4% | 0.3671 | 84.3% | 0.1706 | 87.7% |
+| Q3_K_M / IQ4_NL | 114.2 GB | 0.3393 | 81.0% | 0.5192 | 81.2% | 0.2446 | 84.8% |
+| IQ3_M / IQ4_NL | 108.1 GB | 0.4028 | 79.4% | 0.5664 | 79.8% | 0.3105 | 82.8% |
+| IQ3_XXS / IQ4_NL | 100.5 GB | 0.4698 | 77.3% | 0.6502 | 78.6% | 0.3389 | 81.4% |
+| IQ2_M / IQ4_NL | 91.9 GB | 0.6412 | 73.3% | 0.8604 | 74.9% | 0.4699 | 78.2% |
+| IQ2_XXS + IQ2_S / MXFP4 | 83.1 GB | 0.8349 | 69.3% | 1.1280 | 72.1% | 0.6276 | 75.1% |
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://huggingface.co/Xylolabs/Hy4-flash-GGUF/resolve/main/accuracy-by-size-dark.png">
-  <img src="https://huggingface.co/Xylolabs/Hy4-flash-GGUF/resolve/main/accuracy-by-size.png" alt="Hy4-flash-GGUF mean KL divergence">
-</picture>
+<img src="https://huggingface.co/Xylolabs/Hy4-flash-GGUF/resolve/main/accuracy-by-size-dark.png" alt="Hy4-flash-GGUF mean KL divergence">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://huggingface.co/Xylolabs/Hy4-flash-GGUF/resolve/main/top1-by-size-dark.png">
-  <img src="https://huggingface.co/Xylolabs/Hy4-flash-GGUF/resolve/main/top1-by-size.png" alt="Hy4-flash-GGUF top-1 accuracy">
-</picture>
+<img src="https://huggingface.co/Xylolabs/Hy4-flash-GGUF/resolve/main/top1-by-size-dark.png" alt="Hy4-flash-GGUF top-1 accuracy">
 
 ## Which file for your hardware
 
@@ -136,6 +130,6 @@ These files are under the Tencent Hy License, Version 1.0, copied in `LICENSE`. 
 
 ## Updates
 
-- 2026-11-22: NVFP4 replaced by a more accurate file; seven smaller files removed; smaller-Engram files renamed (-E4, -E5).
-- 2026-11-22: Added IQ2_XXS-E4 to IQ4_XS-E4 and NVFP4; accuracy re-measured against a rebuilt BF16 reference.
-- 2026-11-20: First release: Q8_0 to IQ2_M, Q4M-E5, Q4M-E4, the importance matrix and two vision projectors.
+- 2026-11-29: Charts redrawn in the dark theme with fewer point labels.
+- 2026-11-28: Third-party files are labeled by their Hugging Face owner in the charts and CSV.
+- 2026-11-28: Card text trimmed.

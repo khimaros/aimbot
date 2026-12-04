@@ -11,20 +11,43 @@ tags:
 
 # Inkling-2-Mini GGUF
 
+<p style="margin-top: 0; margin-bottom: 0;">
+  <em>GGUF weights for the 26.4B text-and-image model with 3.4B active parameters.</em>
+</p>
+
 <div style="display: flex; gap: 8px; align-items: center; margin-top: 10px; margin-bottom: 10px;">
-  <a href="https://atomic.chat/?utm_source=huggingface&utm_medium=referral&utm_campaign=hf_inkling_2_mini&utm_content=btn_atomic"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_atomic.png" width="162" alt="Atomic Chat"></a>
-  <a href="https://discord.gg/8wGSsvmg4V"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_discord.png" width="119" alt="Discord"></a>
-  <a href="https://github.com/AtomicBot-ai/Atomic-Chat"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_github.png" width="115" alt="GitHub"></a>
-  <a href="https://x.com/atomic_chat_hq"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_x.png" width="108" alt="X"></a>
+  <a href="https://atomic.chat/?utm_source=huggingface&amp;utm_medium=referral&amp;utm_campaign=hf_inkling_2_mini&amp;utm_content=btn_atomic" rel="noreferrer"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/36fa9f758b3cd8b8ef1be3a5d99ff814dac5e462/btn_atomic.png" width="162" alt="Atomic Chat" referrerpolicy="no-referrer"></a>
+  <a href="https://discord.gg/8wGSsvmg4V" rel="noreferrer"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/36fa9f758b3cd8b8ef1be3a5d99ff814dac5e462/btn_discord.png" width="119" alt="Discord" referrerpolicy="no-referrer"></a>
+  <a href="https://github.com/AtomicBot-ai/Atomic-Chat" rel="noreferrer"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/36fa9f758b3cd8b8ef1be3a5d99ff814dac5e462/btn_github.png" width="115" alt="GitHub" referrerpolicy="no-referrer"></a>
+  <a href="https://x.com/atomic_chat_hq" rel="noreferrer"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/36fa9f758b3cd8b8ef1be3a5d99ff814dac5e462/btn_x.png" width="108" alt="X" referrerpolicy="no-referrer"></a>
 </div>
+
 <ul style="margin: 0 0 12px 0;">
-  <li>Learn how to run Inkling 2 Mini locally - read <a href="https://atomic.chat/blog/guides/how-to-run-inkling-2-mini-locally?utm_source=huggingface&utm_medium=referral&utm_campaign=hf_inkling_2_mini&utm_content=bullet_guide">our guide</a>.</li>
-  <li>Built by the team behind <a href="https://atomic.chat/?utm_source=huggingface&utm_medium=referral&utm_campaign=hf_inkling_2_mini&utm_content=bullet_app">Atomic Chat</a>, the app that runs open-weight models locally and offline.</li>
+  <li>Learn how to run Inkling 2 Mini locally in <a href="https://atomic.chat/blog/guides/how-to-run-inkling-2-mini-locally?utm_source=huggingface&amp;utm_medium=referral&amp;utm_campaign=hf_inkling_2_mini&amp;utm_content=bullet_guide">our guide</a>.</li>
+  <li><a href="https://atomic.chat/?utm_source=huggingface&amp;utm_medium=referral&amp;utm_campaign=hf_inkling_2_mini&amp;utm_content=bullet_app" rel="noreferrer">Atomic Chat</a> runs open-weight models locally and offline.</li>
 </ul>
+
 <hr style="margin: 0 0 16px 0;">
 
-
 GGUF files of [thinkingmachines/Inkling-2-Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) by AtomicChat: a 26.4B mixture-of-experts model (3.4B active, 128 experts with 8 active) with a looped core, where the middle 12 of its 24 layers run three times. It takes text and image input. License: Apache-2.0, the same as the base model (LICENSE in this repo).
+
+## December 1, 2026 update · New IQ2 builds
+
+We added four experimental text-only IQ2 builds around 10.2 GB. We collected a new importance matrix on the full calibration corpus using BF16 weights at a 4,096-token context and tested different precision layouts. The two reasoning variants also give extra weight to reasoning examples during calibration.
+
+Start with [**reasoning-core**](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF/resolve/main/Inkling-2-Mini-Atomic-reasoning-core.gguf) for reasoning tasks. It answered **66 of 94** questions correctly, up from **64 of 94** for our previous AD-IQ2_XXS, while reducing the file size by **246 MB**. The gain came from GPQA Diamond, where it answered four more questions correctly. It answered two fewer on AIME 2025.
+
+| Build | Size | GPQA Diamond | AIME 2025 | Total | Mean KLD ↓ |
+|---|---:|---:|---:|---:|---:|
+| Previous AD-IQ2_XXS | 10.425 GB | 43/64 | 21/30 | 64/94 | 0.08144 |
+| [reasoning-core](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF/resolve/main/Inkling-2-Mini-Atomic-reasoning-core.gguf) | 10.180 GB | **47/64** | 19/30 | **66/94** | 0.09070 |
+| [reasoning-outer-rebalance](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF/resolve/main/Inkling-2-Mini-Atomic-reasoning-outer-rebalance.gguf) | 10.197 GB | **47/64** | 18/30 | 65/94 | 0.07715 |
+| [keep-down-tail](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF/resolve/main/Inkling-2-Mini-Atomic-keep-down-tail.gguf) | 10.180 GB | 43/64 | **21/30** | 64/94 | 0.07786 |
+| [outer-rebalance](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF/resolve/main/Inkling-2-Mini-Atomic-outer-rebalance.gguf) | 10.197 GB | 38/64 | 16/30 | 54/94 | **0.07691** |
+
+Each build ran once on the same 64 selected GPQA Diamond questions and all 30 AIME 2025 problems, with temperature 0, low reasoning effort, and generation limits of 3,072 and 6,144 tokens respectively. We measured mean KLD separately on 32 neutral-corpus chunks against the same BF16 reference.
+
+[Run example](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF/blob/main/iq2-20261201/examples.md) · [Evaluation data](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF/blob/main/iq2-20261201/metrics.json) · [SHA-256 manifest](https://huggingface.co/AtomicChat/Inkling-2-Mini-GGUF/blob/main/iq2-20261201/manifest.json)
 
 ## Files
 

@@ -46,14 +46,17 @@ import pageboot  # noqa: E402
 # and is joined in python from data/epoch.json
 REFERENCES = {"aa5.intelligence": "aa v5 index", "aa4.intelligence": "aa v4 index",
               "lmarena.rating": "arena", "gbench.overall": "gbench",
-              "swerebench.resolved": "swe-rebench", "livebench.score": "livebench"}
-# a board and the one that replaced it, for the version check
-SUCCESSORS = [("aa4.terminalbench", "aa5.terminalbench_v40"),
-              ("aa4.scicode", "aa5.frontiercode"),
-              ("aa4.omniscience_index", "aa5.omniscience_index"),
-              ("aa4.non_hallucination", "aa5.non_hallucination"),
-              ("aa4.intelligence", "aa5.intelligence")]
+              "swerebench.resolved": "swe-rebench", "livebench.score": "livebench",
+              "livebench2.score": "livebench2", "seal.swe_atlas": "seal swe"}
+DASHBOARD = os.path.join(ROOT, "registry", "dashboard.yaml")
 MIN_N = 8
+
+
+def load_successors(path=None):
+    """Read successor pairs from dashboard.yaml so this never drifts from config."""
+    import yaml
+    cfg = yaml.safe_load(open(path or DASHBOARD)) or {}
+    return [tuple(p) for p in cfg.get("successors") or []]
 
 EMIT = """
 const CANDIDATE = %s, REFS = %s, PAIRS = %s;
@@ -99,9 +102,9 @@ def candidate(path):
     return {"weights": cfg["weights"], "presets": cfg["presets"]}
 
 
-def boot(config):
+def boot(config, successors):
     body = EMIT % (json.dumps(candidate(config)), json.dumps(list(REFERENCES)),
-                   json.dumps(SUCCESSORS))
+                   json.dumps([list(p) for p in successors]))
     r = pageboot.run(body, PROBE, capture=True)
     if r.returncode:
         sys.exit("!!! the page probe failed")
@@ -176,11 +179,11 @@ def coverage(presets, spearman):
     return out
 
 
-def versions(facts, spearman):
+def versions(facts, spearman, successors):
     """For each old/new pair: n bridging, spearman between the two over them,
     mean (old pct - new pct), and how many carry only the old or only the new."""
     out = []
-    for old, new in SUCCESSORS:
+    for old, new in successors:
         both = [f["pcts"] for f in facts.values() if f["pcts"].get(old) is not None
                 and f["pcts"].get(new) is not None]
         rho = spearman([p[old] for p in both], [p[new] for p in both]) \
@@ -199,13 +202,14 @@ def main():
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
 
-    got = boot(args.config)
+    successors = load_successors(args.config)
+    got = boot(args.config, successors)
     presets, facts = got["presets"], got["facts"]
     refs, spearman = references(facts)
     report = {"agreement": agreement(presets, refs, spearman),
               "outliers": outliers(presets, refs, facts),
               "coverage": coverage(presets, spearman),
-              "versions": versions(facts, spearman),
+              "versions": versions(facts, spearman, successors),
               "top": {n: [facts[r]["short"] for r in ordered(
                   {r: s["score"] for r, s in p["scores"].items() if s["score"] is not None})[:10]]
                   for n, p in presets.items()}}

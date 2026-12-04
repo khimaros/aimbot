@@ -2,7 +2,7 @@
 license: "apache-2.0"
 pipeline_tag: text-generation
 library_name: gguf
-base_model: Aleph-Alpha/Kolibri-1.1
+base_model: Aleph-Alpha/Bienenelfe-1.1
 tags:
   - llama.cpp
 language:
@@ -10,13 +10,13 @@ language:
   - en
 ---
 
-# Kolibri 1.1 GGUF
+# Bienenelfe 1.1 GGUF
 
-GGUF quantisations of [Kolibri 1.1](https://huggingface.co/Aleph-Alpha/Kolibri-1.1),
+GGUF quantisations of [Bienenelfe 1.1](https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1),
 Aleph Alpha's mixture-of-experts reasoning model for German and English. See
-its [model card](https://huggingface.co/Aleph-Alpha/Kolibri-1.1) for
+its [model card](https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1) for
 capabilities, intended use, training, limitations and documentation, and its
-[blog post](https://aleph-alpha.com/en/blog/kolibri-1-1/) for what's new.
+[blog post](https://aleph-alpha.com/en/blog/bienenelfe-1-1/) for what's new.
 
 ## Run with llama.cpp
 
@@ -24,18 +24,18 @@ Pick a quantisation that fits your VRAM or unified memory; the table below
 shows what it costs in quality. We don't recommend running on CPU only.
 
 ```
-llama-server --temp 1.0 --top-p 0.99 --top-k 128 -hf Aleph-Alpha/Kolibri-1.1-GGUF:Q4_K_M
+llama-server --temp 1.0 --top-p 0.99 --top-k 128 -hf Aleph-Alpha/Bienenelfe-1.1-GGUF:Q4_K_M
 ```
 
-llama.cpp can't load Kolibri 1.1 until [ggml-org/llama.cpp#32891](https://github.com/ggml-org/llama.cpp/pull/32891) merges; until then, build llama.cpp from that PR.
+llama.cpp can't load Bienenelfe 1.1 until [ggml-org/llama.cpp#32891](https://github.com/ggml-org/llama.cpp/pull/32891) merges; until then, build llama.cpp from that PR.
 
 ## Quality per quantisation
 
-<img class="dark:hidden" src="images/overall_light.svg" alt="Change in Overall (EN) and Overall (DE) against Kolibri 1.1 by size, per quantisation">
-<img class="hidden dark:block" src="images/overall_dark.svg" alt="Change in Overall (EN) and Overall (DE) against Kolibri 1.1 by size, per quantisation">
+<img class="dark:hidden" src="images/overall_light.svg" alt="Change in Overall (EN) and Overall (DE) against Bienenelfe 1.1 by size, per quantisation">
+<img class="hidden dark:block" src="images/overall_dark.svg" alt="Change in Overall (EN) and Overall (DE) against Bienenelfe 1.1 by size, per quantisation">
 
 <table style="border: 0; border-collapse: collapse; border-top: 1px solid rgba(128, 128, 128, 0.4); border-bottom: 1px solid rgba(128, 128, 128, 0.4); font-size: 0.8em; font-variant-numeric: tabular-nums">
-<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; padding-left: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.4); background-color: rgba(86, 215, 164, 0.16)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Kolibri 1.1</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q8_0</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q6_K</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q5_K_M</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q4_K_M</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q4_0</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">IQ4_XS</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q3_K_M</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GSQ-RCO 2.25 bpw</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GSQ-RCO 2.00 bpw</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GSQ-RCO 1.75 bpw</div></th></tr>
+<tr style="border: 0"><th style="font-weight: normal; border: 0; padding: 2px 4px; text-align: left; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)">Eval</th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; padding-left: 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.4); background-color: rgba(86, 215, 164, 0.16)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Bienenelfe 1.1</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q8_0</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q6_K</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q5_K_M</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q4_K_M</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q4_0</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">IQ4_XS</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">Q3_K_M</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GSQ-RCO 2.25 bpw</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GSQ-RCO 2.00 bpw</div></th><th style="font-weight: normal; border: 0; padding: 2px 4px; vertical-align: bottom; border-bottom: 1px solid rgba(128, 128, 128, 0.4)"><div style="border: 0; padding: 2px 4px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap">GSQ-RCO 1.75 bpw</div></th></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; background-color: rgba(128, 128, 128, 0.12)">Overall</td><td style="border: 0; padding: 2px 4px; text-align: right; padding-left: 12px; background-color: rgba(86, 215, 164, 0.28)">73.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−0.3</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">+0.3</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">+0.1</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−0.7</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−0.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−0.4</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−1.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−2.6</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(220, 38, 38, 0.21)">−4.6</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(220, 38, 38, 0.46)">−9.0</td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; background-color: rgba(128, 128, 128, 0.12)">Overall (EN)</td><td style="border: 0; padding: 2px 4px; text-align: right; padding-left: 12px; background-color: rgba(86, 215, 164, 0.28)">72.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">0.0</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">+0.5</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">+0.5</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−0.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">+0.4</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">+0.1</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−1.1</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−2.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(220, 38, 38, 0.15)">−3.6</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(220, 38, 38, 0.43)">−8.4</td></tr>
 <tr style="border: 0"><td style="border: 0; padding: 2px 4px; background-color: rgba(128, 128, 128, 0.12)">Overall (DE)</td><td style="border: 0; padding: 2px 4px; text-align: right; padding-left: 12px; background-color: rgba(86, 215, 164, 0.28)">74.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−0.7</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">+0.1</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−0.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−1.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−0.7</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−0.9</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−1.2</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(128, 128, 128, 0.12)">−3.0</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(220, 38, 38, 0.27)">−5.5</td><td style="border: 0; padding: 2px 4px; text-align: right; background-color: rgba(220, 38, 38, 0.49)">−9.5</td></tr>
@@ -136,19 +136,19 @@ llama.cpp can't load Kolibri 1.1 until [ggml-org/llama.cpp#32891](https://github
 
 <div style="font-size: 0.85em; border-left: 3px solid rgba(128, 128, 128, 0.25); padding-left: 1em">
 
-Each quantisation's scores are differences from Kolibri 1.1's, in points.\
+Each quantisation's scores are differences from Bienenelfe 1.1's, in points.\
 The averages cover the same benchmarks as on the
-[Kolibri 1.1 model card](https://huggingface.co/Aleph-Alpha/Kolibri-1.1);
+[Bienenelfe 1.1 model card](https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1);
 greyed out rows are left out of them.\
 SealQA counts as one benchmark, scored over all its questions, with its two distractor settings reported separately in greyed out rows.\
-Red: more than 3 points worse than Kolibri 1.1.\
+Red: more than 3 points worse than Bienenelfe 1.1.\
 ↓ Lower is better; for all other benchmarks, higher is better.\
 † On the public set.\
 § Left out of the Overall averages, as MetricX is an error score on another scale.
 
 vLLM cannot serve GGUF, so each quantisation is evaluated as its weights
 dequantised to BF16, in the evaluation setup of the
-[Kolibri 1.1](https://huggingface.co/Aleph-Alpha/Kolibri-1.1)
+[Bienenelfe 1.1](https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1)
 model card. The scores therefore measure the loss from quantising the weights,
 not llama.cpp's inference.
 
@@ -156,14 +156,14 @@ not llama.cpp's inference.
 
 ## Responsible Use
 
-Our guidance on responsible use of Kolibri 1.1 applies to these quantisations
+Our guidance on responsible use of Bienenelfe 1.1 applies to these quantisations
 too and is published as a [separate
-document](https://huggingface.co/Aleph-Alpha/Kolibri-1.1/blob/main/RESPONSIBLE_USE.md).
+document](https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1/blob/main/RESPONSIBLE_USE.md).
 
 ## Licence and terms
 
 The quantisations are published by Aleph Alpha GmbH under the [Apache 2.0
-licence](https://huggingface.co/Aleph-Alpha/Kolibri-1.1-GGUF/blob/main/LICENSE).
+licence](https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1-GGUF/blob/main/LICENSE).
 The rights granted thereunder only apply to the quantisations and configuration
 files published in this repository. For the avoidance of doubt, any other artefacts
 not included in the repository are excluded from the licence. The licence
@@ -174,4 +174,4 @@ intellectual property rights.
 
 ---
 
-This model card was auto-generated by [Savanna](https://aleph-alpha.com/en/blog/model-training-as-code/), our Model Factory, at commit `afc46145135452ac802d1a12cfc7fd2a5ff43e5f`.
+This model card was auto-generated by [Savanna](https://aleph-alpha.com/en/blog/model-training-as-code/), our Model Factory, at commit `d07c7bbb0f4ee8a4ad3905bd61b6b32d91650283`.

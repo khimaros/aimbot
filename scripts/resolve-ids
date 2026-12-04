@@ -226,6 +226,27 @@ def key_spaces(data=None, listed=False):
             livebench.setdefault(norm(repo.split("/")[-1]), name)
     out["livebench"] = livebench
 
+    livebench2 = {}
+    for name, r in ((load("livebench2", data, listed) or {}).get("models") or {}).items():
+        if not r.get("openweight"):
+            continue
+        livebench2.setdefault(norm(name), name)
+        repo = (r.get("huggingface") or "").replace("https://huggingface.co/", "")
+        if repo:
+            livebench2.setdefault(norm(repo.split("/")[-1]), name)
+    out["livebench2"] = livebench2
+
+    # scale seal runs across four boards with per-board harness/effort suffixes;
+    # fetch-seal strips those into `model`, so one id joins every board the
+    # checkpoint appears on.
+    seal = {}
+    for b in ((load("seal", data, listed) or {}).get("boards") or {}).values():
+        for raw, r in (b.get("models") or {}).items():
+            bm = r.get("model") or raw
+            if bm:
+                seal.setdefault(norm(bm), bm)
+    out["seal"] = seal
+
     speech = load("artificial-analysis-speech", data, listed)
     spoken = {
         "aa-stt": open_keys(speech.get("speech-to-text") or {}, "openWeights",
@@ -333,7 +354,8 @@ def key_spaces(data=None, listed=False):
 # additions are inert here and load-bearing there.
 BOARD_NEEDS = {
     "aa": "text", "aa4": "text", "aa5": "text", "gbench": "text", "lmarena": "text", "swerebench": "text",
-    "epoch": "text", "livebench": "text", "lang": "text", "card": "text",
+    "epoch": "text", "livebench": "text", "livebench2": "text", "seal": "text",
+    "lang": "text", "card": "text",
     "aa-stt": "transcribes", "aa-stt-streaming": "transcribes",
     "voicearena": "transcribes", "open-asr": "transcribes",
     "aa-tts": "synthesizes", "tts-arena": "synthesizes",
@@ -425,7 +447,7 @@ def tiered(want, key):
 # so every join here is either that repo or the row named in `ids.livebench`.
 # the decision index names a family without its size too: "d1" is one row for
 # liquid's 2B and 3B alike.
-EXACT_ONLY = {"open-asr", "showdown-t2i", "showdown-edit", "livebench", "aa-decision"}
+EXACT_ONLY = {"open-asr", "showdown-t2i", "showdown-edit", "livebench", "livebench2", "seal", "aa-decision"}
 
 
 def candidates(space, wants, sized=(), exact_only=False):

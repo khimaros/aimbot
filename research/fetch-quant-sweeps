@@ -286,8 +286,33 @@ def unpublished(source, tags, sizes):
 
 
 def card(repo, max_age, refresh):
+    slug = repo.replace("/", "_")
+    # read the committed card snapshot directly when not refreshing so --check
+    # avoids spawning ~400 httpcache subprocesses on every lint run
+    if not refresh:
+        local = os.path.join(HERE, "data", "cards", "%s.md" % slug)
+        if os.path.exists(local):
+            with open(local, encoding="utf-8", errors="replace") as f:
+                return f.read()
+        cache_dir = os.path.join(HERE, ".cache")
+        key = "card-%s" % "".join(c if c.isalnum() or c in "-._" else "_" for c in slug)
+        body_p = os.path.join(cache_dir, key + ".body")
+        meta_p = os.path.join(cache_dir, key + ".meta")
+        if max_age and os.path.exists(body_p):
+            import time
+            if time.time() - os.path.getmtime(body_p) < max_age:
+                with open(body_p, encoding="utf-8", errors="replace") as f:
+                    return f.read()
+        if max_age and not os.path.exists(body_p) and os.path.exists(meta_p):
+            import time
+            try:
+                meta = json.load(open(meta_p))
+                if meta.get("status") and time.time() - meta.get("fetched", 0) < max_age:
+                    return ""
+            except Exception:
+                pass
     cmd = [os.path.join(HERE, "httpcache"), RAW % repo,
-           "--key", "card-%s" % repo.replace("/", "_"), "--max-age", str(max_age)]
+           "--key", "card-%s" % slug, "--max-age", str(max_age)]
     if refresh:
         cmd.append("--refresh")
     return subprocess.run(cmd, stdout=subprocess.PIPE, text=True).stdout

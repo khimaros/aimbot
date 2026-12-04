@@ -66,28 +66,22 @@ Keep `--ubatch-size` at 8192 or below; larger ubatches can give wrong output in 
 
 ## Accuracy
 
-Mean KL divergence and top-1 agreement against the BF16 model on WikiText-2, chat and held-out text; Answers is a five-question check.
+Mean KL divergence and top-1 agreement against the BF16 model on WikiText-2, chat and held-out text.
 
-| Quant | Size | WikiText-2 KL | top-1 | Chat KL | top-1 | Held-out KL | top-1 | Answers |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| BF16, flash attention off (part of WikiText-2) | 1541.7 GB | 0.0336 | 95.1% |  |  |  |  |  |
-| Q8_0 | 818.5 GB | 0.0373 | 94.6% | 0.1187 | 93.3% | 0.0173 | 96.0% | 5/5 |
-| Q6_K | 638.3 GB | 0.0431 | 93.8% | 0.1235 | 92.8% | 0.0188 | 95.5% | 5/5 |
-| Q4_K_M | 464.1 GB | 0.0920 | 90.8% | 0.1590 | 91.3% | 0.0408 | 93.8% | 5/5 |
-| AngelSlim Q4_K_M | 470.2 GB | 0.1464 | 88.3% | 0.2315 | 88.8% | 0.0713 | 91.9% | 5/5 |
-| IQ3_S | 328.0 GB | 0.3237 | 82.8% | 0.2851 | 87.3% | 0.1535 | 88.1% | 5/5 |
-| AngelSlim IQ2 | 332.4 GB | 0.5673 | 76.9% | 0.4303 | 83.5% | 0.2802 | 83.8% | 5/5 |
-| IQ2_XXS | 219.4 GB | 0.8881 | 70.1% | 0.5610 | 80.7% | 0.4522 | 80.3% | 5/5 |
+| Quant | Size | WikiText-2 KL | top-1 | Chat KL | top-1 | Held-out KL | top-1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BF16, flash attention off (part of WikiText-2) | 1541.7 GB | 0.0336 | 95.1% |  |  |  |  |
+| Q8_0 | 818.5 GB | 0.0373 | 94.6% | 0.1187 | 93.3% | 0.0173 | 96.0% |
+| Q6_K | 638.3 GB | 0.0431 | 93.8% | 0.1235 | 92.8% | 0.0188 | 95.5% |
+| Q4_K_M | 464.1 GB | 0.0920 | 90.8% | 0.1590 | 91.3% | 0.0408 | 93.8% |
+| AngelSlim Q4_K_M | 470.2 GB | 0.1464 | 88.3% | 0.2315 | 88.8% | 0.0713 | 91.9% |
+| IQ3_S | 328.0 GB | 0.3237 | 82.8% | 0.2851 | 87.3% | 0.1535 | 88.1% |
+| AngelSlim IQ2 | 332.4 GB | 0.5673 | 76.9% | 0.4303 | 83.5% | 0.2802 | 83.8% |
+| IQ2_XXS | 219.4 GB | 0.8881 | 70.1% | 0.5610 | 80.7% | 0.4522 | 80.3% |
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://huggingface.co/Xylolabs/Hy4-GGUF/resolve/main/accuracy-mean-kl-dark.png">
-  <img src="https://huggingface.co/Xylolabs/Hy4-GGUF/resolve/main/accuracy-mean-kl.png" alt="Mean KL divergence by text-model GGUF size">
-</picture>
+<img src="https://huggingface.co/Xylolabs/Hy4-GGUF/resolve/main/accuracy-mean-kl-dark.png" alt="Mean KL divergence by text-model GGUF size">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://huggingface.co/Xylolabs/Hy4-GGUF/resolve/main/accuracy-top1-dark.png">
-  <img src="https://huggingface.co/Xylolabs/Hy4-GGUF/resolve/main/accuracy-top1.png" alt="Top-1 accuracy by text-model GGUF size">
-</picture>
+<img src="https://huggingface.co/Xylolabs/Hy4-GGUF/resolve/main/accuracy-top1-dark.png" alt="Top-1 accuracy by text-model GGUF size">
 
 ## Which file for your hardware
 
@@ -121,6 +115,6 @@ These files are under the Tencent Hy License, Version 1.0, copied in `LICENSE`. 
 
 ## Updates
 
-- 2026-11-22: Added Q6_K (638.3 GB) and IQ2_XXS (219.4 GB).
-- 2026-11-21: Added IQ3_S and the importance matrices; accuracy re-measured on WikiText-2, chat and held-out text.
+- 2026-11-29: Charts redrawn in the dark theme with fewer point labels.
+- 2026-11-28: Card text trimmed.
 - 2026-11-20: First release: Q8_0 and Q4_K_M with BF16 and Q8_0 vision projectors.

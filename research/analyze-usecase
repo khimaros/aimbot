@@ -113,6 +113,7 @@ AA5_FACETS = [
     ("aa5.intelligence", "intelligence index v5", "intelligenceIndexV5", "index"),
     ("aa5.frontiercode", "frontiercode 2.0", "frontierCode20", "share"),
     ("aa5.terminalbench_v40", "terminal-bench 4.0", "terminalbenchV40", "share"),
+    ("aa5.terminalbench_v41", "terminal-bench 4.1", "terminalbenchV41", "share"),
     ("aa5.speed", "median output tokens/s", "medianOutputTokensPerSecond", "rate"),
     ("aa5.terminalbench_science", "terminal-bench-science", "terminalBenchScience", "share"),
     ("aa5.briefcase", "aa-briefcase", "briefcase", "score"),
@@ -125,6 +126,8 @@ AA5_FACETS = [
      "omniscienceNonHallucinationV5", "share"),
     ("aa5.omniscience_index", "omniscience index v5 (accuracy less hallucination)",
      "omniscienceV5", "score"),
+    ("aa5.mlcr", "long context reasoning (mlcr)", "mlcr", "share"),
+    ("aa5.gdpval_elo", "gdpval elo", "gdpvalElo", "elo"),
 ]
 
 GBENCH_MODES = [("gbench.overall", "gscore (all games)", None),
@@ -209,6 +212,12 @@ SOURCES = {
     "livebench": {"label": "livebench",
                   "file": "data/livebench.json",
                   "url": "https://livebench.ai/"},
+    "livebench2": {"label": "livebench 2.0",
+                   "file": "data/livebench2.json",
+                   "url": "https://livebench.ai/"},
+    "seal": {"label": "scale seal",
+             "file": "data/seal.json",
+             "url": "https://labs.scale.com/leaderboard"},
     "verdict": {"label": "verdict, measured here",
                 "file": "data/verdict.json",
                 "url": "https://github.com/khimaros/verdict"},
@@ -220,15 +229,31 @@ SOURCES = {
 USE_FOR = {
     "livebench.coding": "coding", "livebench.agentic": "agentic / tool use",
     "livebench.math": "mathematics",
-    "aa.livecodebench": "coding", "aa.scicode": "scientific code",
-    "aa.terminalbench": "agentic / tool use",
-    "aa.terminalbench_v40": "agentic / tool use",
-    "aa.tau2": "agentic / tool use", "gbench.agentic": "agentic / tool use",
+    "livebench2.coding": "coding", "livebench2.long_agentic": "agentic / tool use",
+    "livebench2.reasoning": "science / reasoning",
+    "livebench2.research": "research",
+    "aa4.livecodebench": "coding", "aa4.scicode": "scientific code",
+    "aa4.terminalbench": "agentic / tool use",
+    "aa4.tau2": "agentic / tool use",
+    "aa4.gpqa": "science / reasoning", "aa4.hle": "science / reasoning",
+    "aa4.critpt": "physics",
+    "aa4.ifbench": "instruction following", "aa4.lcr": "long context",
+    "aa5.frontiercode": "coding",
+    "aa5.terminalbench_v40": "agentic / tool use",
+    "aa5.terminalbench_v41": "agentic / tool use",
+    "aa5.automationbench": "agentic / tool use",
+    "aa5.terminalbench_science": "scientific code",
+    "aa5.hle_diamond": "science / reasoning",
+    "aa5.critpt_hard": "physics",
+    "aa5.mlcr": "long context",
+    "gbench.agentic": "agentic / tool use",
     "gbench.oneshot": "one-shot coding", "swerebench.resolved": "real-world bug fixing",
-    "aa.gpqa": "science / reasoning", "aa.hle": "science / reasoning",
-    "aa.critpt": "physics",
-    "aa.ifbench": "instruction following", "aa.lcr": "long context",
-    "lmarena.rating": "chat / general use", "gbench.decision": "planning",
+    "seal.swe_atlas": "real-world bug fixing",
+    "seal.swe_bench_pro_v2": "real-world bug fixing",
+    "seal.multichallenge": "instruction following",
+    "seal.mcp_atlas": "agentic / tool use",
+    "lmarena.rating": "chat / general use", "lmarena.agent": "agentic / tool use",
+    "lmarena.webdev": "web development", "gbench.decision": "planning",
     # not the composite: it is a harmonic mean over speed and cost as well, and
     # being quick is a property rather than something a model is FOR
     "jev.intelligence": "typed decisions",
@@ -688,6 +713,81 @@ def livebench_facets(board, ids):
     return out
 
 
+# livebench 2.0 (2026-11-06+) uses a redesigned seven-category suite with
+# weighted overall score, kept separate from v1 so old and new boards never mix.
+LIVEBENCH2_AXES = [
+    ("score", "overall", "overall"),
+    ("long_agentic", "Long Agentic", "long agentic"),
+    ("reasoning", "Reasoning", "reasoning"),
+    ("coding", "Coding", "coding"),
+    ("browser", "Browser", "browser"),
+    ("data", "Data Analysis", "data analysis"),
+    ("research", "Research", "research"),
+    ("design", "Design", "design"),
+]
+
+
+def livebench2_facets(board, ids):
+    """LiveBench 2.0, seven redesigned categories on late-2026 models."""
+    models = board.get("models") or {}
+    row = models.get(ids.get("livebench2")) or {}
+    if not row:
+        return {}
+    cats = row.get("categories") or {}
+    out = {}
+    for suffix, path, label in LIVEBENCH2_AXES:
+        v = row.get(path) if path == "overall" else cats.get(path)
+        if v is None:
+            continue
+        out["livebench2.%s" % suffix] = {
+            "value": v, "label": label, "unit": "score", "group": "livebench 2.0",
+            "ref": ref("livebench2", None,
+                       "%s, cutoff %s, %d of its 7 categories"
+                       % (ids.get("livebench2"),
+                          (board.get("meta") or {}).get("cutoff") or "?",
+                          len(cats)), row)}
+    return out
+
+
+# Scale SEAL boards mapped to facet suffix and label.
+SEAL_BOARDS = [
+    ("swe_atlas", "swe-atlas", "swe atlas"),
+    ("swe_bench_pro_v2", "swe_bench_pro_public_v2", "swe-bench pro v2"),
+    ("multichallenge", "multichallenge", "multichallenge"),
+    ("mcp_atlas", "mcp_atlas", "mcp atlas"),
+]
+
+
+def seal_facets(seal, ids):
+    """Scale SEAL third-party agentic, coding and multi-turn IF evaluations."""
+    want = ids.get("seal")
+    if not want:
+        return {}
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
+    target = norm(want)
+    boards = (seal or {}).get("boards") or {}
+    out = {}
+    for suffix, bslug, label in SEAL_BOARDS:
+        b = boards.get(bslug) or {}
+        best_raw, best_row = None, None
+        for raw, row in (b.get("models") or {}).items():
+            if norm(row.get("model") or raw) != target:
+                continue
+            if best_row is None or (row.get("score") or -1) > (best_row.get("score") or -1):
+                best_raw, best_row = raw, row
+        if not best_row or best_row.get("score") is None:
+            continue
+        ci = best_row.get("ci")
+        note = "%s%s" % (best_raw, (" (+-%.1f)" % ci) if ci is not None else "")
+        r = ref("seal", None, note, best_row)
+        if b.get("url"):
+            r["url"] = b["url"]
+        out["seal.%s" % suffix] = {
+            "value": best_row["score"], "label": label, "unit": "score",
+            "group": "scale seal", "ref": r}
+    return out
+
+
 # the run a verdict facet reads: the headline its README states, at the model's
 # own layout. the other variants are verdict's experiments on how to read a
 # model, and averaging them in would score the experiment rather than the weights
@@ -738,6 +838,20 @@ def verdict_facets(capture, model):
     return out
 
 
+def lm_lookup(board_map, mid):
+    """Exact match first, then punctuation/case-insensitive fallback so
+    slug-era ids still resolve against display-name HF lmarena boards."""
+    if not mid:
+        return {}
+    if mid in board_map:
+        return board_map[mid]
+    want = re.sub(r"[^a-z0-9]", "", mid.lower())
+    for k, v in board_map.items():
+        if re.sub(r"[^a-z0-9]", "", k.lower()) == want:
+            return v
+    return {}
+
+
 def video_facets(board, lm, ids, lm_open=frozenset()):
     """The two video arenas, kept apart for the reason the image ones are: two
     sites, two voter pools, and no basis for averaging what they disagree on.
@@ -760,7 +874,7 @@ def video_facets(board, lm, ids, lm_open=frozenset()):
                        "%s appearances, %s to %s" % (row.get("appearances"),
                                                      row.get("ciLower"),
                                                      row.get("ciUpper")), row)}
-    entry = lm.get(ids.get("lmarena-t2v")) or {}
+    entry = lm_lookup(lm, ids.get("lmarena-t2v"))
     if entry.get("rating") is not None:
         out["lmarena-t2v.rating"] = {
             "value": entry["rating"], "label": "video arena rating (raw)",
@@ -803,7 +917,7 @@ def image_facets(board, lm, ids, lm_edit=None, showdown=None):
                                                      row.get("ciLower"),
                                                      row.get("ciUpper")), row)}
 
-    edit = lm_edit.get(ids.get("lmarena-edit")) or {}
+    edit = lm_lookup(lm_edit, ids.get("lmarena-edit"))
     if edit.get("rating") is not None:
         # a separate facet from the generation board on purpose: qwen-image-edit
         # leads this one and appears on no text-to-image board at all, and the
@@ -817,7 +931,7 @@ def image_facets(board, lm, ids, lm_edit=None, showdown=None):
                        "rank %s of the editing board, %s votes"
                        % (edit.get("rank"), edit.get("votes")), edit)}
 
-    entry = lm.get(ids.get("lmarena-t2i")) or {}
+    entry = lm_lookup(lm, ids.get("lmarena-t2i"))
     if entry.get("rating") is not None:
         # the board is `-raw`: lmarena style-controls its text boards and not
         # this one, so the rating carries whatever presentation effects a
@@ -861,18 +975,27 @@ def build(bt, registry):
     jev_revision = (load("jevbench").get("meta") or {}).get("revision")
     decisions = load("artificial-analysis-decision")
     livebench = load("livebench")
+    livebench2 = load("livebench2")
+    seal = load("seal")
     measured = load("verdict")
+
+    lm_doc = load("lmarena")
 
     def lm_board(name):
         """One lmarena board's entries, keyed by the name its ids use."""
         return {e["modelDisplayName"]: e for e in
-                ((load("lmarena").get("boards") or {}).get(name) or {}).get("entries") or []
+                ((lm_doc.get("boards") or {}).get(name) or {}).get("entries") or []
                 if e.get("modelDisplayName")}
 
     lm_images = lm_board("text_to_image-overall-raw")
     lm_edits = lm_board("image_edit-overall-raw")
+    lm_webdev = lm_board("webdev-overall-raw")
+    lm_agent = lm_board("agent-overall-raw")
+    norm_lm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
+    lm_webdev_n = {norm_lm(k): v for k, v in lm_webdev.items()}
+    lm_agent_n = {norm_lm(k): v for k, v in lm_agent.items()}
     videos, lm_videos = load("artificial-analysis-video"), lm_board("text_to_video-overall-raw")
-    lm_open = {n for n, m in (load("lmarena").get("models") or {}).items() if m.get("openWeights")}
+    lm_open = {n for n, m in (lm_doc.get("models") or {}).items() if m.get("openWeights")}
     models = {}
     for repo, m in registry.items():
         ids = m.get("ids") or {}
@@ -890,12 +1013,32 @@ def build(bt, registry):
         facets.update(jev_facets(jev, ids, jev_revision))
         facets.update(aa_decision_facets(decisions, ids))
         facets.update(livebench_facets(livebench, ids))
+        facets.update(livebench2_facets(livebench2, ids))
+        facets.update(seal_facets(seal, ids))
         facets.update(verdict_facets(measured, m))
         rating = bt.lmarena_score(ids)
         if rating is not None:
             facets["lmarena.rating"] = {
                 "value": rating, "label": "arena rating (style controlled)",
                 "unit": "elo", "group": "lmarena", "ref": ref("lmarena", ids.get("lmarena"))}
+        lm_id = ids.get("lmarena")
+        if lm_id:
+            wd = lm_webdev.get(lm_id) or lm_webdev_n.get(norm_lm(lm_id))
+            if wd and wd.get("rating") is not None:
+                facets["lmarena.webdev"] = {
+                    "value": wd["rating"], "label": "webdev arena rating (raw)",
+                    "unit": "elo", "group": "lmarena",
+                    "votes": wd.get("votes"),
+                    "ref": ref("lmarena", wd.get("modelDisplayName"),
+                               "webdev rank %s, %s votes" % (wd.get("rank"), wd.get("votes")), wd)}
+            ag = lm_agent.get(lm_id) or lm_agent_n.get(norm_lm(lm_id))
+            if ag and ag.get("score") is not None:
+                facets["lmarena.agent"] = {
+                    "value": ag["score"], "label": "agent arena score",
+                    "unit": "score", "group": "lmarena",
+                    "votes": ag.get("votes"),
+                    "ref": ref("lmarena", ag.get("modelDisplayName"),
+                               "agent rank %s, %s sessions" % (ag.get("rank"), ag.get("votes")), ag)}
         resolved = bt.swerebench_score(ids)
         if resolved is not None:
             facets["swerebench.resolved"] = {
@@ -1177,7 +1320,8 @@ def main():
     kept = merge_assessed(models, load_authored(args.assessed), old)
     doc = {"version": 1,
            "provenance": provenance(["artificial-analysis", "gbench", "lmarena",
-                                     "swe-rebench", "epoch", "model-cards",
+                                     "swe-rebench", "epoch", "livebench",
+                                     "livebench2", "seal", "model-cards",
                                      "sentiment"]),
            "models": models}
     text = json.dumps(doc, indent=1, sort_keys=True) + "\n"

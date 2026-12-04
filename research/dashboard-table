@@ -38,7 +38,7 @@ import textwrap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-PROBE = os.path.join(HERE, ".dashboard.js")
+PROBE = os.path.join(HERE, ".dashboard.%d.js" % os.getpid())
 # the board the composite weighs: style-controlled, so preference is not
 # rewarding length. the same one build-viewer reads the rating out of
 TEXT_BOARD = "text-overall-style_control"
@@ -311,10 +311,14 @@ def main():
     ap.add_argument("--keep", action="store_true", help="leave the probe on disk")
     args = ap.parse_args()
 
-    r = pageboot.run(EMIT, PROBE, keep=args.keep, capture=True)
-    if r.returncode:
-        sys.exit("!!! the page failed to boot")
-    d = json.loads(r.stdout.strip().split("\n")[-1])
+    cached = os.environ.get("AIMBOT_DASHBOARD_JSON")
+    if cached and not args.keep and os.path.exists(cached):
+        d = json.load(open(cached))
+    else:
+        r = pageboot.run(EMIT, PROBE, keep=args.keep, capture=True)
+        if r.returncode:
+            sys.exit("!!! the page failed to boot")
+        d = json.loads(r.stdout.strip().split("\n")[-1])
     if args.json:
         print(json.dumps(d, indent=1))
         return

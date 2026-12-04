@@ -1179,7 +1179,16 @@ LFM3-Omni-2B is designed for **easy customization** for a given domain, task, or
 <hr style="margin: -0.7em 0 1.2em 0; border: 0; border-top: 1px solid rgba(127, 127, 127, 0.3);" />
 
 ```bibtex
-@article{liquidAI2026LFM3,
+@article{liquidai2026lfm3,
+  title   = {LFM3 Technical Report},
+  author  = {Liquid AI},
+  journal = {arXiv preprint arXiv:2612.00514},
+  year    = {2026}
+}
+```
+
+```bibtex
+@article{liquidAI2026LFM3blog,
   author  = {Liquid AI},
   title   = {Introducing LFM3: Every Modality for Specialized Intelligence},
   journal = {Liquid AI Blog},

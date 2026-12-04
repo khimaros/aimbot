@@ -34,17 +34,35 @@ tags:
 
 We introduce [**SenseNova-U1.5-8B-MoT-TailSteer**](https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer), extending SenseNova-U1.5 with substantially improved multi-turn editing stability while largely preserving its generation and editing capabilities.
 
-<p align="center">
-  <a href="https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer">
-    <img src="https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer/resolve/main/media/twenty-turns.gif" alt="SenseNova-U1.5 base model and TailSteer across 20 successive edits" width="100%">
-  </a>
-</p>
+### Improved multi-turn with multi-inputs creative workflows
 
-<p align="center">
-  <a href="https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer">
-    <img src="https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer/resolve/main/media/multi-input.gif" alt="Compose objects without rebuilding the scene: multi-reference editing with SenseNova-U1.5 and TailSteer" width="100%">
-  </a>
-</p>
+**A pottery workshop** · 10 turns
+
+![Two potters pass a blue crane bowl and rearrange lemons and a banding wheel over ten edits. Base model on the left and TailSteer on the right.](https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer/resolve/60297b894fe09bc0a2071a92b0a18fc35a65434c/media/pottery-workshop.gif)
+
+*At turn 10, grain covers the potters’ faces and the wall in the base image. Both faces and the pottery on the shelf remain clear after TailSteer.*
+
+**A rangefinder camera** · 10 turns
+
+![A rangefinder camera is restyled over ten edits. The lens cap and flash are attached and removed, and the camera is placed on a folded map. Base model on the left and TailSteer on the right.](https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer/resolve/60297b894fe09bc0a2071a92b0a18fc35a65434c/media/rangefinder-camera.gif)
+
+[See both ten-turn workflows](https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer#improved-multi-turn-with-multi-inputs-creative-workflows)
+
+### Same text-to-image generation ability
+
+Matching positions use the same prompt, seed and sampling schedule. Across all eleven pairs, TailSteer largely retains the base model’s composition, color and style.
+
+![Eleven matched generations with the base mosaic above and the TailSteer mosaic below. Paired generations include a mechanical bird, a blue ice passage, an astronomer and a pomegranate.](https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer/resolve/60297b894fe09bc0a2071a92b0a18fc35a65434c/media/text-to-image.png)
+
+[See the text-to-image comparisons](https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer#same-text-to-image-generation-ability)
+
+### Same single-turn image editing ability
+
+A global edit and a local edit from [GEdit-Bench](https://huggingface.co/datasets/stepfun-ai/GEdit-Bench). In the bottom row, gray marks the excluded edit region. Brighter colors elsewhere mean a larger pixel error against the source.
+
+![A field is rendered in ink wash. In a second image, a laptop casing is changed to bamboo fiber composite. Columns show source, base model and TailSteer. Masked PSNR on the local edit rises from 30.36 to 35.73 dB.](https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer/resolve/60297b894fe09bc0a2071a92b0a18fc35a65434c/media/single-turn-editing.png)
+
+[See the single-turn editing comparisons](https://huggingface.co/sensenova/SenseNova-U1.5-8B-MoT-TailSteer#same-single-turn-image-editing-ability)
 
 ## Overview
 

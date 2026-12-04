@@ -14,93 +14,156 @@ correct one. lmarena's answer is to publish some boards style-controlled --
 the rating with those presentation effects regressed out -- and the board id
 says which (`-style_control` vs `-raw`), so the distinction is never guessed.
 
-Every board is kept, media ones included, because they cost little and the
-alternative is refetching when the question changes.
-
-Each arena has its own page. The overview once embedded every board in full and
-now carries only a few top entries per arena, so the boards are read one page
-per arena and merged.
+lmarena.ai placed its pages behind a Cloudflare challenge, so this reads the
+official HuggingFace dataset `lmarena-ai/leaderboard-dataset` (`latest` split,
+`category='overall'`) via datasets-server, keeping the same capture schema and
+adding the `webdev` and `agent` boards.
 """
 
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+import time
+import urllib.parse
 
 import capture
 
-URL = "https://lmarena.ai/leaderboard/%s"
-# the arenas the overview links to. webdev was a board here once and its page
-# no longer embeds one; a page that answers nothing is reported and skipped
-ARENAS = ("text", "vision", "document", "search", "text-to-image",
-          "image-edit", "text-to-video", "image-to-video", "video-edit")
-UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-      "Chrome/140.0.0.0 Safari/537.36")
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATASET = "lmarena-ai/leaderboard-dataset"
+FILTER_API = "https://datasets-server.huggingface.co/filter"
+PAGE_SIZE = 100
 
-ENTRY = ["modelDisplayName", "rank", "rankUpper", "rankLower", "rating",
-         "ratingUpper", "ratingLower", "votes", "modelOrganization", "license",
-         "contextLength", "releaseType"]
+# (hf config, capture board name, style_control)
+HF_BOARDS = (
+    ("text_style_control", "text-overall-style_control", True),
+    ("vision_style_control", "vision-overall-style_control", True),
+    ("document_style_control", "document-overall-style_control", True),
+    ("search_style_control", "search-overall-style_control", True),
+    ("text_to_image", "text_to_image-overall-raw", False),
+    ("image_edit", "image_edit-overall-raw", False),
+    ("text_to_video", "text_to_video-overall-raw", False),
+    ("image_to_video", "image_to_video-overall-raw", False),
+    ("video_edit", "video_edit-overall-raw", False),
+    ("webdev", "webdev-overall-raw", False),
+    ("agent", "agent-overall-raw", False),
+)
 
 # lmarena carries a license string but no open-weights flag, so this is an
 # allowlist of the families whose weights are actually downloadable. anything
 # unmatched (including "Proprietary") is treated as closed.
-#
-# the question it answers is `can you fetch the weights`, not `is this OSI
-# open`. the image boards are where that distinction bites: krea 2 ships under a
-# community license and ideogram 4 under one called `Ideogram Open Model`,
-# neither of which is a free licence and both of which have public ggufs this
-# registry pins. reading them as closed hid two models the board scores.
 OPEN_LICENSES = ("mit", "apache", "gemma", "llama", "qwen", "deepseek", "nvidia open",
                  "openrail", "cc-by", "gpl", "bsd", "falcon", "mrl", "tongyi",
                  "krea-2-community", "ideogram open", "flux-non-commercial",
-                 "flux-1-dev-non-commercial", "minimax-h3-community")
-
-BOARD_PREFIX = "leaderboard-sets/public/leaderboards/"
-BOARD_SUFFIX = "/leaderboard-snapshots/latest"
+                 "flux-1-dev-non-commercial", "minimax-h3-community", "openmdw")
 
 
-def board_name(rec):
-    """`.../text-overall-style_control/...` -> `text-overall-style_control`."""
-    bid = rec.get("id") or ""
-    if bid.startswith(BOARD_PREFIX):
-        bid = bid[len(BOARD_PREFIX):]
-    if bid.endswith(BOARD_SUFFIX):
-        bid = bid[:-len(BOARD_SUFFIX)]
-    return bid
+def norm(s):
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
 
 
-def page(arena, max_age, refresh):
-    """The board records one arena's page embeds, as json lines."""
-    here = os.path.dirname(os.path.abspath(__file__))
-    cmd = [os.path.join(here, "rsc-extract"), URL % arena, "--key", "lmarena-" + arena,
-           "--match", '"leaderboardSlug":', "--max-age", str(max_age),
-           "--header", "User-Agent: " + UA]
+def fetch_page(config, offset, max_age, refresh):
+    """Fetch one page of overall rows from datasets-server via httpcache."""
+    q = urllib.parse.urlencode({
+        "dataset": DATASET,
+        "config": config,
+        "split": "latest",
+        "where": '"category"=\'overall\'',
+        "offset": offset,
+        "length": PAGE_SIZE,
+    })
+    url = "%s?%s" % (FILTER_API, q)
+    key = "lmarena-hf-%s-o%d" % (config, offset)
+    cmd = [os.path.join(HERE, "httpcache"), url, "--key", key,
+           "--max-age", str(max_age)]
     if refresh:
         cmd.append("--refresh")
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
-    return proc.stdout.splitlines() if proc.returncode == 0 else []
+    for attempt in range(2):
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+        if proc.returncode == 0 and proc.stdout:
+            try:
+                return json.loads(proc.stdout)
+            except ValueError:
+                return None
+        if attempt == 0:
+            time.sleep(1.5)
+    return None
 
 
-def collect(pages):
-    """{boards, models} merged over every page's records."""
+def fetch_board_rows(config, max_age, refresh):
+    """All `category='overall'` rows for one dataset config."""
+    rows, offset = [], 0
+    while True:
+        data = fetch_page(config, offset, max_age, refresh)
+        if not data:
+            return rows or None
+        batch = [x["row"] for x in (data.get("rows") or []) if isinstance(x, dict) and "row" in x]
+        rows.extend(batch)
+        total = data.get("num_rows_total") or 0
+        if len(rows) >= total or not batch:
+            break
+        offset += len(batch)
+    return rows
+
+
+def shape_entry(row):
+    """Shape one HF dataset row into the lmarena capture entry format."""
+    name = (row.get("model_name") or "").strip()
+    if not name:
+        return None
+    entry = {"modelDisplayName": name}
+    if row.get("organization"):
+        entry["modelOrganization"] = row["organization"]
+    if row.get("license"):
+        entry["license"] = row["license"]
+    if row.get("rank") is not None:
+        entry["rank"] = int(row["rank"])
+    if row.get("rating") is not None:
+        entry["rating"] = float(row["rating"])
+        if row.get("rating_lower") is not None:
+            entry["ratingLower"] = float(row["rating_lower"])
+        if row.get("rating_upper") is not None:
+            entry["ratingUpper"] = float(row["rating_upper"])
+        if row.get("vote_count") is not None:
+            entry["votes"] = int(row["vote_count"])
+    elif row.get("score") is not None:
+        entry["score"] = round(float(row["score"]), 4)
+        if row.get("score_ci_lower") is not None:
+            entry["scoreLower"] = round(float(row["score_ci_lower"]), 4)
+        if row.get("score_ci_upper") is not None:
+            entry["scoreUpper"] = round(float(row["score_ci_upper"]), 4)
+        if row.get("session_count") is not None:
+            entry["votes"] = int(row["session_count"])
+    return entry
+
+
+def collect_hf(by_board):
+    """{boards, models} from {board_name: (style_control, [rows])}."""
     boards, models = {}, {}
-    for lines in pages:
-        for line in lines:
-            rec = json.loads(line)
-            name, entries = board_name(rec), rec.get("entries") or []
-            if not name or not entries:
-                continue
-            boards[name] = dict(
-                total_votes=rec.get("totalVotes"), total_models=rec.get("totalModels"),
-                style_control=(rec.get("params") or {}).get("styleControl"),
-                entries=[{k: e[k] for k in ENTRY if e.get(k) is not None}
-                         for e in entries])
-            for e in entries:
-                m = e.get("modelDisplayName")
-                if m:
-                    models.setdefault(m, {}).update(
-                        organization=e.get("modelOrganization"), license=e.get("license"))
+    for bname, (sc, rows) in by_board.items():
+        if not rows:
+            continue
+        entries = [e for e in (shape_entry(r) for r in rows) if e]
+        if not entries:
+            continue
+        pub = next((r.get("leaderboard_publish_date") for r in rows
+                    if r.get("leaderboard_publish_date")), None)
+        votes = sum(e.get("votes") or 0 for e in entries)
+        board = {
+            "entries": entries,
+            "style_control": sc,
+            "total_models": len(entries),
+            "total_votes": votes or None,
+        }
+        if pub:
+            board["publish_date"] = pub
+        boards[bname] = board
+        for e in entries:
+            m = e["modelDisplayName"]
+            models.setdefault(m, {}).update(
+                organization=e.get("modelOrganization"), license=e.get("license"))
     for m in models.values():
         lic = (m.get("license") or "").lower()
         m["openWeights"] = any(t in lic for t in OPEN_LICENSES)
@@ -110,11 +173,12 @@ def collect(pages):
 def carry(before, now):
     """(capture, n): `now` keeping every board, entry and model `before` had.
 
-    An arena page that did not answer and a board lmarena retired look the
-    same from here, and either way the ratings it published stay quotable.
+    Entries match on normalized modelDisplayName so transitioning from kebab
+    slugs on lmarena.ai to display names in the HF dataset replaces rather than
+    duplicates the same model on a board.
     """
     boards, kept = capture.carry_groups(before.get("boards"), now["boards"], "entries",
-                                        key=lambda e: e.get("modelDisplayName"))
+                                        key=lambda e: norm(e.get("modelDisplayName")))
     models, _ = capture.carry(before.get("models"), now["models"])
     return {"boards": boards, "models": models}, kept
 
@@ -128,15 +192,16 @@ def main():
                     help="write even though the capture would hold fewer models")
     args = ap.parse_args()
 
-    pages = []
-    for arena in ARENAS:
-        lines = page(arena, args.max_age, args.refresh)
-        if not lines:
-            print("  %-16s no leaderboard on the page" % arena, file=sys.stderr)
-        pages.append(lines)
-    out = collect(pages)
+    by_board = {}
+    for cfg, bname, sc in HF_BOARDS:
+        rows = fetch_board_rows(cfg, args.max_age, args.refresh)
+        if not rows:
+            print("  %-24s no rows returned" % cfg, file=sys.stderr)
+            continue
+        by_board[bname] = (sc, rows)
+    out = collect_hf(by_board)
     if not out["boards"]:
-        sys.exit("no leaderboards found -- the page structure probably changed")
+        sys.exit("no leaderboards found -- the dataset endpoint may have changed")
     out, kept = carry(capture.previous(args.out), out)
     boards, models = out["boards"], out["models"]
     written, now, before = capture.write(args.out, out, lambda p: len(p["models"]),
@@ -149,8 +214,9 @@ def main():
     if kept:
         print(capture.carried(kept, "board entries"))
     for n in sorted(boards):
-        print("  %-32s %4d entries, %s votes" % (n, len(boards[n]["entries"]),
-                                                 boards[n]["total_votes"]))
+        print("  %-32s %4d entries, %s votes, pub=%s"
+              % (n, len(boards[n]["entries"]), boards[n].get("total_votes"),
+                 boards[n].get("publish_date") or "carried"))
 
 
 if __name__ == "__main__":

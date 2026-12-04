@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+
+"""Fetch Scale SEAL leaderboards into data/seal.json.
+
+    fetch-seal                       # all tracked SEAL boards
+    fetch-seal --board swe-atlas     # one board
+
+Scale SEAL publishes third-party agentic, coding and multi-turn instruction
+evaluations behind Next.js RSC payloads on labs.scale.com/leaderboard/<slug>.
+Four boards are captured:
+
+  swe-atlas                software engineering tasks across QnA, tests, refactoring
+  swe_bench_pro_public_v2  long-horizon repository bug fixing (full split)
+  multichallenge           multi-turn instruction following and memory (large + small)
+  mcp_atlas                tool use across MCP servers
+
+Entries carry the exact model string SEAL published alongside score, upper CI,
+rank, company and timestamp. Deprecated entries are skipped, and models a board
+later drops are kept through capture.carry.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+import capture
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = "data/seal.json"
+URL = "https://labs.scale.com/leaderboard/%s"
+UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/140.0.0.0 Safari/537.36")
+HARNESS_RE = re.compile(r"\s*\([^)]*\)\s*")
+EFFORT_RE = re.compile(r"\s+(?:x?high|max|medium|low|minimal|none)$", re.I)
+
+# (board slug, facet label, variant selection: str, list[str], or None for flat)
+BOARDS = {
+    "swe-atlas": {"label": "swe atlas", "variants": ["overall"]},
+    "swe_bench_pro_public_v2": {"label": "swe-bench pro v2", "variants": ["full"]},
+    "multichallenge": {"label": "multichallenge", "variants": ["large", "small"]},
+    "mcp_atlas": {"label": "mcp atlas", "variants": None},
+}
+
+
+def base_model(name):
+    """Strip SEAL harness parenthetical and trailing reasoning effort."""
+    s = HARNESS_RE.sub(" ", name or "").strip()
+    return EFFORT_RE.sub("", s).strip()
+
+
+def shape_entry(e, split=None):
+    out = {}
+    bm = base_model(e.get("model"))
+    if bm:
+        out["model"] = bm
+    if e.get("score") is not None:
+        out["score"] = round(float(e["score"]), 2)
+    if e.get("confidenceInterval_upper") is not None:
+        out["ci"] = round(float(e["confidenceInterval_upper"]), 2)
+    for dst, src in (("rank", "rank"), ("company", "company"),
+                     ("version", "version"), ("created_at", "createdAt")):
+        if e.get(src) not in (None, ""):
+            out[dst] = e[src]
+    if split:
+        out["split"] = split
+    return out
+
+
+def parse_board(rec, variant=None):
+    """{model: row} from a single SEAL leaderboardTitle RSC object."""
+    want = None if variant is None else ([variant] if isinstance(variant, str) else list(variant))
+    out = {}
+    for v in rec.get("variants") or []:
+        key = v.get("key")
+        if want is not None and key not in want:
+            continue
+        for e in v.get("entries") or []:
+            if e.get("deprecated"):
+                continue
+            name = (e.get("model") or "").strip()
+            if name and e.get("score") is not None:
+                out[name] = shape_entry(e, split=key)
+    return dict(sorted(out.items()))
+
+
+def parse_flat(recs):
+    """{model: row} from flat confidenceInterval_upper entry records."""
+    out = {}
+    for e in recs:
+        if e.get("deprecated"):
+            continue
+        name = (e.get("model") or "").strip()
+        if name and e.get("score") is not None:
+            out.setdefault(name, shape_entry(e))
+    return dict(sorted(out.items()))
+
+
+def fetch_board(slug, spec, max_age, refresh):
+    url = URL % slug
+    match = '"leaderboardTitle":' if spec["variants"] is not None else '"confidenceInterval_upper":'
+    cmd = [os.path.join(HERE, "rsc-extract"), url, "--key", "seal-" + slug,
+           "--match", match, "--max-age", str(max_age),
+           "--header", "User-Agent: " + UA]
+    if refresh:
+        cmd.append("--refresh")
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+    if proc.returncode:
+        print("!!! %s: rsc-extract exited %d" % (slug, proc.returncode), file=sys.stderr)
+        return None
+    recs = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+    if not recs:
+        print("!!! %s: no records found" % slug, file=sys.stderr)
+        return None
+    if spec["variants"] is not None:
+        return parse_board(recs[0], spec["variants"])
+    return parse_flat(recs)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--board", choices=sorted(BOARDS) + ["all"], default="all")
+    ap.add_argument("--out", default=OUT)
+    ap.add_argument("--max-age", type=int, default=24 * 3600)
+    ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--allow-shrink", action="store_true")
+    args = ap.parse_args()
+
+    want = sorted(BOARDS) if args.board == "all" else [args.board]
+    prev = capture.previous(args.out)
+    boards = dict(prev.get("boards") or {})
+    kept_total = 0
+    failed = []
+
+    for slug in want:
+        rows = fetch_board(slug, BOARDS[slug], args.max_age, args.refresh)
+        if rows is None:
+            failed.append(slug)
+            continue
+        old_rows = (boards.get(slug) or {}).get("models") or {}
+        merged, kept = capture.carry(old_rows, rows)
+        kept_total += kept
+        boards[slug] = {
+            "label": BOARDS[slug]["label"],
+            "url": URL % slug,
+            "models": dict(sorted(merged.items())),
+        }
+
+    if not boards:
+        sys.exit("!!! no SEAL boards captured")
+    payload = {"source": "https://labs.scale.com/leaderboard", "boards": dict(sorted(boards.items()))}
+    total = lambda p: sum(len(b.get("models") or {}) for b in (p.get("boards") or {}).values())
+    written, now, before = capture.write(args.out, payload, total,
+                                         allow_shrink=args.allow_shrink,
+                                         sort_keys=True, label="entries")
+    if not written:
+        sys.exit(capture.refused(args.out, now, before, "entries"))
+    print("wrote %s: %d boards, %d entries -- %s"
+          % (args.out, len(boards), now,
+             ", ".join("%s %d" % (k, len(v["models"])) for k, v in sorted(boards.items()))))
+    if kept_total:
+        print(capture.carried(kept_total))
+    if failed:
+        sys.exit("!!! %d SEAL board(s) failed: %s" % (len(failed), ", ".join(failed)))
+
+
+if __name__ == "__main__":
+    main()

@@ -2397,18 +2397,29 @@ impl Roster {
         res
     }
 
+    fn apply_bridge(p: f64, b: &Bridge) -> f64 {
+        let below = b.old.iter().filter(|&&x| x < p).count() as f64;
+        let eq_n = b.old.iter().filter(|&&x| x == p).count() as f64;
+        let q = (below + 0.5 * eq_n) / b.old.len() as f64;
+        let at = q * (b.now.len() - 1) as f64;
+        let lo = at.floor() as usize;
+        let hi = (lo + 1).min(b.now.len() - 1);
+        b.now[lo] + (at - lo as f64) * (b.now[hi] - b.now[lo])
+    }
+
     fn chain_pct(&mut self, m_idx: usize, exp: Option<&Rung>, key: &str) -> Option<f64> {
         let mut p = self.facet_pct(m_idx, exp, key)?;
+        let chain = self.chain_of(key);
+        if let Some(tail) = chain.last()
+            && tail != key
+            && let Some(direct) = self.bridges(key, tail)
+        {
+            return Some(Self::apply_bridge(p, &direct));
+        }
         let mut k = key.to_string();
         while let Some(next) = self.next_version(&k) {
             if let Some(b) = self.bridges(&k, &next) {
-                let below = b.old.iter().filter(|&&x| x < p).count() as f64;
-                let eq_n = b.old.iter().filter(|&&x| x == p).count() as f64;
-                let q = (below + 0.5 * eq_n) / b.old.len() as f64;
-                let at = q * (b.now.len() - 1) as f64;
-                let lo = at.floor() as usize;
-                let hi = (lo + 1).min(b.now.len() - 1);
-                p = b.now[lo] + (at - lo as f64) * (b.now[hi] - b.now[lo]);
+                p = Self::apply_bridge(p, &b);
             }
             k = next;
         }

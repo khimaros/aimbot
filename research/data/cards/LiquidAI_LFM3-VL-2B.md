@@ -1546,8 +1546,18 @@ On one NVIDIA B300, LFM3-VL-2B produces more than 12,000 tokens/s at 1,024 concu
 ## Citation
 <hr style="margin: -0.7em 0 1.2em 0; border: 0; border-top: 1px solid rgba(127, 127, 127, 0.3);" />
 
+
 ```bibtex
-@article{liquidAI2026LFM3,
+@article{liquidai2026lfm3,
+  title   = {LFM3 Technical Report},
+  author  = {Liquid AI},
+  journal = {arXiv preprint arXiv:2612.00514},
+  year    = {2026}
+}
+```
+
+```bibtex
+@article{liquidAI2026LFM3blog,
   author  = {Liquid AI},
   title   = {Introducing LFM3: Every Modality for Specialized Intelligence},
   journal = {Liquid AI Blog},

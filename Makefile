@@ -58,20 +58,25 @@ serve:
 	python -m http.server -d ./docs/
 .PHONY: serve
 
-lint: deps bin
-	./scripts/models-validate
-	./scripts/resolve-turns --check
-	./scripts/resolve-samplers --check
-	./scripts/resolve-runtime --check
-	./scripts/resolve-readout --check
-	cd research && ./fetch-quant-sweeps --check
-	./research/refresh-tables --check
-	cd research && ./analyze-usecase --check
-	cd research && ./analyze-usecase --check-citations
-	$(CARGO) fmt --check
-	$(CARGO) clippy --release --all-targets --quiet -- -D warnings
+# wasm target shared by lint and site so precommit never compiles it twice
+wasm:
 	$(CARGO) build --release --quiet -p aimbot-wasm --target wasm32-unknown-unknown
-	./scripts/build-viewer --check
+.PHONY: wasm
+
+lint: deps bin wasm
+	./scripts/run-parallel --jobs 6 \
+	  "./scripts/models-validate" \
+	  "./scripts/resolve-turns --check" \
+	  "./scripts/resolve-samplers --check" \
+	  "./scripts/resolve-runtime --check" \
+	  "./scripts/resolve-readout --check" \
+	  "research::./fetch-quant-sweeps --check" \
+	  "./research/refresh-tables --check" \
+	  "research::./analyze-usecase --check" \
+	  "research::./analyze-usecase --check-citations" \
+	  "./scripts/build-viewer --check" \
+	  "$(CARGO) fmt --check" \
+	  "$(CARGO) clippy --release --all-targets --quiet -- -D warnings"
 .PHONY: lint
 
 # the `aimbot` binary, with docs/runtime.json embedded as it is on disk now
@@ -153,22 +158,26 @@ usecase:
 	cd research && ./analyze-usecase
 .PHONY: usecase
 
-site:
-	$(CARGO) build --release --quiet -p aimbot-wasm --target wasm32-unknown-unknown
+site: wasm
 	./scripts/build-viewer
 .PHONY: site
 
+# run the independent test suites concurrently once binaries and docs are built
+test-suites:
+	./scripts/run-parallel --jobs 4 \
+	  "./tests/e2e" \
+	  "./tests/collectors" \
+	  "$(CARGO) test --release --quiet" \
+	  "./tests/generate" \
+	  "./tests/validate" \
+	  "./tests/cache" \
+	  "./tests/clients" \
+	  "./tests/query"
+.PHONY: test-suites
+
 # the page shipped, booted under node against the real data.json. it needs the
 # built docs/, so build them first rather than testing a stale copy.
-test-e2e: deps bin site
-	./tests/e2e
-	./tests/collectors
-	$(CARGO) test --release --quiet
-	./tests/generate
-	./tests/validate
-	./tests/cache
-	./tests/clients
-	./tests/query
+test-e2e: deps bin site test-suites
 .PHONY: test-e2e
 
 test: test-e2e
@@ -184,7 +193,9 @@ sweep-report:
 	./scripts/sweep --report
 .PHONY: sweep-report
 
-precommit: lint test-e2e
+# lint already built bin + wasm and verified docs/ via build-viewer --check, so
+# precommit runs test-suites directly without rebuilding bin and site a second time
+precommit: lint test-suites
 .PHONY: precommit
 
 clean: clean-build clean-deps

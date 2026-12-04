@@ -61,7 +61,10 @@ def cleanup(body_p, meta_p):
     """Drop curl's scratch files. Only the 200 path used to, so a cache that
     revalidated a lot accumulated one header dump per url and never swept."""
     for p in (body_p + ".new", meta_p + ".hdr"):
-        os.path.exists(p) and os.remove(p)
+        try:
+            os.remove(p)
+        except FileNotFoundError:
+            pass
 
 
 def emit(body_p, as_path):

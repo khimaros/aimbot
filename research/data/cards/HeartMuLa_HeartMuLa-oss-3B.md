@@ -21,9 +21,9 @@ tags:
 
 ### Model Description
 
-<!-- Provide a longer summary of what this model is. -->
+HeartMuLa-oss-3B is an open-source 3B-parameter music language model by MuLa Labs that generates full songs with vocals from lyrics and style tags.
 
-- **Developed by:** [HeartMuLa Team]
+- **Developed by:** MuLa Labs
 - **License:** [Apache 2.0]
 
 ### Model Sources

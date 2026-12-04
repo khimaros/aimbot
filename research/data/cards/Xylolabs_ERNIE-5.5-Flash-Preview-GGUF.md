@@ -24,7 +24,7 @@ tags:
 
 </div>
 
-GGUF files of Baidu's [ERNIE-5.5-Flash-Preview](https://huggingface.co/baidu/ERNIE-5.5-Flash-Preview) for llama.cpp, without the DSpark draft head.
+Baidu's [ERNIE-5.5-Flash-Preview](https://huggingface.co/baidu/ERNIE-5.5-Flash-Preview); GGUF files run with llama.cpp, without the DSpark draft head.
 
 Needs llama.cpp built from pull request [#31925](https://github.com/ggml-org/llama.cpp/pull/31925) (commit `7d9d5c35`).
 
@@ -38,6 +38,7 @@ Needs llama.cpp built from pull request [#31925](https://github.com/ggml-org/lla
 | `ERNIE-5.5-Flash-Preview-Q2_K.gguf` | 5 | 108.21 GB |
 | `ERNIE-5.5-Flash-Preview-IQ2_XXS.gguf` | 5 | 82.84 GB |
 | `ERNIE-5.5-Flash-Preview-IQ1_M.gguf` | 5 | 72.97 GB |
+| `ERNIE-5.5-Flash-Preview.imatrix` | 1 | 1.10 GB |
 
 ## How to run
 
@@ -60,15 +61,9 @@ Against the original weights.
 | IQ2_XXS | 82.84 GB | 0.781156 | 72.97% | 0.251677 | 84.04% | 0.370447 | 78.00% |
 | IQ1_M | 72.97 GB | 1.119074 | 66.62% | 0.404082 | 79.51% | 0.622966 | 70.45% |
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://huggingface.co/Xylolabs/ERNIE-5.5-Flash-Preview-GGUF/resolve/main/accuracy-mean-kl-dark.png">
-  <img src="https://huggingface.co/Xylolabs/ERNIE-5.5-Flash-Preview-GGUF/resolve/main/accuracy-mean-kl.png" alt="Mean KL divergence by quant file size">
-</picture>
+<img src="https://huggingface.co/Xylolabs/ERNIE-5.5-Flash-Preview-GGUF/resolve/main/accuracy-mean-kl-dark.png" alt="Mean KL divergence by quant file size">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://huggingface.co/Xylolabs/ERNIE-5.5-Flash-Preview-GGUF/resolve/main/accuracy-top1-dark.png">
-  <img src="https://huggingface.co/Xylolabs/ERNIE-5.5-Flash-Preview-GGUF/resolve/main/accuracy-top1.png" alt="Top-1 agreement by quant file size">
-</picture>
+<img src="https://huggingface.co/Xylolabs/ERNIE-5.5-Flash-Preview-GGUF/resolve/main/accuracy-top1-dark.png" alt="Top-1 agreement by quant file size">
 
 ## Which file for your hardware
 
@@ -93,6 +88,6 @@ Apache License 2.0 (`LICENSE`, from Baidu's release); we converted the weights t
 
 ## Updates
 
-- 2026-11-27: Added IQ1_M.
-- 2026-11-27: Added IQ3_XXS.
-- 2026-11-27: Added IQ2_XXS.
+- 2026-11-29: Added the importance matrix `ERNIE-5.5-Flash-Preview.imatrix` (1.10 GB) used for the IQ1_M to Q3_K_M levels.
+- 2026-11-29: Charts redrawn in the dark theme with fewer point labels.
+- 2026-11-28: Third-party files are labeled by their Hugging Face owner in the charts and CSV.

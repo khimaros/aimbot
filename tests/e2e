@@ -1257,13 +1257,12 @@ test('a sixth text board arrives without moving the ranking it overlaps', () => 
   eq(D.facet_meta['livebench.math'].unit, 'score',
      "percent correct, the way the board publishes it");
 
-  // and it is carried at NO weight. it is the sixth board over the coding, math
-  // and reasoning axes the composite already spends weight on, its rows are
-  // hosted endpoints rather than a harness run, and nothing has yet said what it
-  // adds -- so the default ranking cannot move when the capture lands
-  const w = Object.keys(D.weights).filter(k => k.startsWith('livebench'));
-  eq(w.length, 1, 'one livebench weighting: ' + w.join(','));
-  eq(D.weights[w[0]], 0, 'at zero');
+  // and it is carried at NO weight. both v1 and v2 ride at zero in the default
+  // composite so the balanced ranking cannot move when the capture lands
+  const w = Object.keys(D.weights).filter(k => k.startsWith('livebench.'));
+  eq(w.length, 1, 'one livebench v1 weighting: ' + w.join(','));
+  eq(D.weights[w[0]], 0, 'v1 at zero');
+  eq(D.weights['livebench2.*'], 0, 'v2 at zero');
 
   // the group they render under has to say what it is, since a column a reader
   // cannot ask the meaning of is a number with no source
@@ -2518,7 +2517,7 @@ const askedWeight = m => Object.keys(W).filter(k => W[k] && relevant(k) && asked
 
 test('a missing factor is shrunk toward the middle, never scored zero', () => {
   RESET();
-  const m = model('qwen3.5-27b');
+  const m = model('qwen3.6 27b');
   const s = scored(m);
   ok(s.have < s.want, 'this model is measured by only some of the factors');
   ok(s.value > 0, 'and still scores on the ones it has');
@@ -2957,9 +2956,11 @@ test('a missing coding factor is predicted from every coding board that ran the 
 // successor's scale, mapped through the models both ran.
 test('an old board version reads on its successor\'s scale', () => {
   RESET();
-  const [old, now] = ['aa4.terminalbench', 'aa5.terminalbench_v40'];
-  ok((D.config.successors || []).some(p => p[0] === old && p[1] === now),
-    'the config names the version chain');
+  const [old, mid, now] = ['aa4.terminalbench', 'aa5.terminalbench_v40', 'aa5.terminalbench_v41'];
+  ok((D.config.successors || []).some(p => p[0] === old && p[1] === mid),
+    'the config names the 2.1 -> 4.0 link');
+  ok((D.config.successors || []).some(p => p[0] === mid && p[1] === now),
+    'the config names the 4.0 -> 4.1 link');
   const both = D.models.filter(m => facetPct(m, old) !== null && facetPct(m, now) !== null);
   ok(both.length >= 8, 'enough models ran both to map one onto the other: ' + both.length);
   const mean = xs => xs.reduce((a, x) => a + x, 0) / xs.length;
@@ -2980,7 +2981,7 @@ test('an old board version reads on its successor\'s scale', () => {
 // any prediction it fills the composite and never the evidence.
 test('a model the current board ran is not charged for the retired one', () => {
   RESET();
-  const [old, now] = ['aa4.terminalbench', 'aa5.terminalbench_v40'];
+  const [old, now] = ['aa4.terminalbench', 'aa5.terminalbench_v41'];
   const m = D.models.find(x => x.kind === 'text' && !x.facets[old] && x.facets[now]
                                && scored(x).value !== null);
   ok(m, 'some text model carries only the current version');
