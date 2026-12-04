@@ -3777,6 +3777,27 @@
    ],
    "assessed_on": "2026-10-21"
   },
+  "Qwen/Qwen4-35B-A3B": {
+   "one_liner": "first open qwen4-series moe (35b/3b active plus a 20.5b lazy-loaded n-gram table) with native 1m context, image and video inputs, and built-in mtp; too new for external benchmarks.",
+   "use_for": [
+    "coding",
+    "agentic / tool use",
+    "long context",
+    "vision / multimodal"
+   ],
+   "avoid_for": [
+    "older llama.cpp builds (pre-b12969)"
+   ],
+   "notes": "released 2026-12-03 and not yet scored by any leaderboard in this registry, so quality rests on the vendor card rather than independent runs. it scales the qwen4exp hybrid gated deltanet and sparse attention design down from qwen3.8-flash-next to 35b weights (3b active per token), paired with a 20.5b per-layer n-gram table that llama.cpp lazy-loads from disk under --lazy-mode auto and a 1-layer mtp head bundled in unsloth and bartowski quants (separate mtp- sidecars in ggml-org). native context is 1m tokens with image and video inputs via mmproj, and thinking effort is graded across low, high (default) and xhigh plus off. requires llama.cpp b12969 or newer for the qwen4 pre-tokenizer and compact think and tool delimiters.",
+   "confidence": "low",
+   "evidence": [
+    "released 2026-12-03; no aa, gbench, lmarena, swe-rebench, epoch or livebench score yet",
+    "card: 35B with 3B active plus 20B n-gram embedding and 2B MTP, 1M native context, Apache 2.0",
+    "gguf headers: qwen4exp, 56.38B params (36.3% per_layer_token_embd), 912 tensors in unsloth/bartowski vs 882 in ggml-org (--no-mtp)",
+    "mainline llama.cpp PR 33626 (b12969) for qwen4 pre-tokenizer and chat template parser"
+   ],
+   "assessed_on": "2026-12-04"
+  },
   "ResembleAI/chatterbox": {
    "one_liner": "a cloning synthesiser the board rates below the middle and the forums treat as the reference everyone else is measured against.",
    "use_for": [

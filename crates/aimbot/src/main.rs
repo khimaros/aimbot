@@ -7,7 +7,7 @@
 mod cache;
 mod cleanup;
 mod clients;
-mod exec;
+mod links;
 mod prefetch;
 mod query;
 
@@ -57,8 +57,8 @@ host commands:
              prune unreferenced gguf repos, stale quants, and bad pointers
   clients  [--api-base URL | --config FILE] [--dry-run] [--prefix P] <files ...>
              sync pi, opencode, goose, qwen, and llm client configs
-  exec     [--fetch] [--verbose] [--] command [args ...]
-             resolve hf:// refs to local cache paths and exec command
+  link     [--config FILE | --swap FILE] [--data FILE] [--prune]
+             sync stable local model symlinks into the huggingface hub cache
 
 the host config is read from --config, else ~/.config/aimbot/models.yaml,
 else /etc/aimbot/models.yaml. the output goes to --out, else
@@ -607,7 +607,7 @@ fn main() -> ExitCode {
         Some("prefetch") => prefetch::run(&argv[1..]),
         Some("cleanup") => cleanup::run(&argv[1..]),
         Some("clients") => clients::run(&argv[1..]),
-        Some("exec") => exec::run(&argv[1..]).map(|()| 0),
+        Some("link") => links::run(&argv[1..]),
         Some("query") => query::run(&argv[1..]),
         Some("-h" | "--help") => {
             println!("{}", USAGE);

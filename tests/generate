@@ -148,7 +148,7 @@ def every_embedded_host_example_can_be_extended():
 
 
 @test
-def generated_macros_use_aimbot_exec_and_manifest_emits_served_entries():
+def generated_config_uses_direct_binaries_and_stable_model_links():
     with tempfile.TemporaryDirectory() as out:
         swap = os.path.join(out, "llama-swap.yaml")
         manifest = os.path.join(out, "manifest.json")
@@ -156,8 +156,15 @@ def generated_macros_use_aimbot_exec_and_manifest_emits_served_entries():
                      "--out", swap, "--manifest", manifest)
         eq(run.returncode, 0, "generate --manifest exits clean: %s" % run.stderr)
         text = open(swap).read()
-        eq("aimbot exec" in text, True, "macros use aimbot exec")
+        eq("aimbot exec" in text, False, "no aimbot exec wrapper in generated config")
+        eq("hf://" in text, False, "no hf:// URIs in generated config")
         eq("\n    hf-exec\n" not in text, True, "legacy hf-exec removed from macros")
+        eq('"models_dir": "/home/user/.cache/aimbot/models"' in text, True,
+           "emits models_dir macro from vars.home")
+        eq("--lora ${models_dir}/khimaros/unsloth-Qwen3.8-Flash-Next-hierophant-LoRA-GGUF/UD-IQ4_XS.gguf" in text,
+           True, "rewrites --lora hf:// to stable models_dir link")
+        eq("--vad-model ${models_dir}/ggml-org/whisper-vad/ggml-silero-v6.2.0.bin" in text,
+           True, "rewrites crispasr vad_model to stable models_dir link")
         import json
         m = json.load(open(manifest))
         eq(m["version"], 1, "manifest version 1")
@@ -165,6 +172,10 @@ def generated_macros_use_aimbot_exec_and_manifest_emits_served_entries():
         eq("qwen3.8-flash-next:UD-IQ4_XS" in by_id, True, "manifest lists served model")
         eq(by_id["qwen3.8-flash-next:UD-IQ4_XS"]["ctx"], 262144, "manifest records ctx")
         eq(len(by_id["qwen3.8-flash-next:UD-IQ4_XS"]["refs"]) > 0, True, "manifest records refs")
+
+        # aimbot exec subcommand is removed
+        ex = aimbot("exec", "true")
+        eq(ex.returncode != 0, True, "aimbot exec subcommand removed")
 
 
 @test
@@ -213,6 +224,35 @@ def unlisted_entries_emit_unlisted_and_are_skipped_by_refs():
            "unlisted model included when explicitly named: %s" % refs_named.stdout)
 
 
+def expand_swap_cmd(doc, served):
+    """expand a llama-swap model's cmd using global + per-model macros."""
+    macros = dict(doc.get("macros") or {})
+    entry = doc["models"][served]
+    macros.update(entry.get("macros") or {})
+    text = entry["cmd"]
+    for _ in range(8):
+        prev = text
+        for k, v in macros.items():
+            text = text.replace("${%s}" % k, str(v))
+        if text == prev:
+            break
+    return text.split()
+
+
+def expand_swap_meta(doc, served, field):
+    macros = dict(doc.get("macros") or {})
+    entry = doc["models"][served]
+    macros.update(entry.get("macros") or {})
+    val = str((entry.get("metadata") or {}).get(field, ""))
+    for k, v in macros.items():
+        val = val.replace("${%s}" % k, str(v))
+    return val
+
+
+def flag_values(tokens, flag):
+    return [tokens[i + 1] for i, t in enumerate(tokens) if t == flag and i + 1 < len(tokens)]
+
+
 @test
 def per_model_slots_emits_scaled_ctx_parallel_and_updates_kv_groups():
     import json
@@ -254,16 +294,22 @@ def per_model_slots_emits_scaled_ctx_parallel_and_updates_kv_groups():
         doc = yaml.safe_load(open(swap))
         m_two = doc["models"]["small:Q8_0"]
         eq(m_two["macros"]["ctx"], 262144, "per-slot ctx stays in macros for client max_tokens")
-        eq("--ctx-size 524288" in m_two["cmd"], True,
-           "2 slots scales --ctx-size to ctx * slots:\n%s" % m_two["cmd"])
-        eq("--parallel 2" in m_two["cmd"], True,
-           "slots override emits --parallel 2:\n%s" % m_two["cmd"])
+        eq(expand_swap_meta(doc, "small:Q8_0", "max_tokens"), "262144",
+           "default_metadata.max_tokens stays per-slot ctx")
+        toks_two = expand_swap_cmd(doc, "small:Q8_0")
+        eq(flag_values(toks_two, "--ctx-size"), ["524288"],
+           "expanded cmd has exactly one --ctx-size (ctx * slots): %s" % toks_two)
+        eq(flag_values(toks_two, "--parallel"), ["2"],
+           "expanded cmd has exactly one --parallel (slots): %s" % toks_two)
 
         m_one = doc["models"]["plain:Q8_0"]
-        eq("--ctx-size" in m_one["cmd"], False,
-           "default 1-slot entry omits redundant --ctx-size:\n%s" % m_one["cmd"])
-        eq("--parallel" in m_one["cmd"], False,
-           "default 1-slot entry omits redundant --parallel:\n%s" % m_one["cmd"])
+        eq(expand_swap_meta(doc, "plain:Q8_0", "max_tokens"), "32768",
+           "1-slot default_metadata.max_tokens is per-slot ctx")
+        toks_one = expand_swap_cmd(doc, "plain:Q8_0")
+        eq(flag_values(toks_one, "--ctx-size"), ["32768"],
+           "1-slot expanded cmd has exactly one --ctx-size: %s" % toks_one)
+        eq(flag_values(toks_one, "--parallel"), ["1"],
+           "1-slot expanded cmd has exactly one --parallel: %s" % toks_one)
 
         # served-name resident (`companion:Q8_0`, no alias) was subtracted from solo floor
         eq(m_two["macros"]["cache_ram"] >= m_one["macros"]["cache_ram"], True,
@@ -296,16 +342,73 @@ def per_model_slots_emits_scaled_ctx_parallel_and_updates_kv_groups():
         run2 = aimbot("generate", "--config", cfg2, "--out", swap2)
         eq(run2.returncode, 0, "generate with serve.slots=2 exits 0: %s" % run2.stderr)
         doc2 = yaml.safe_load(open(swap2))
-        inh = doc2["models"]["inherited:Q8_0"]
-        eq("--ctx-size 131072" in inh["cmd"], True,
-           "inherited 2-slot entry scales --ctx-size:\n%s" % inh["cmd"])
-        eq("--parallel" in inh["cmd"], False,
-           "inherited 2-slot entry uses macro --parallel 2:\n%s" % inh["cmd"])
-        sng = doc2["models"]["single:Q8_0"]
-        eq("--parallel 1" in sng["cmd"], True,
-           "slots: 1 override emits --parallel 1:\n%s" % sng["cmd"])
-        eq("--ctx-size" in sng["cmd"], False,
-           "slots: 1 override keeps macro --ctx-size ${ctx}:\n%s" % sng["cmd"])
+        toks_inh = expand_swap_cmd(doc2, "inherited:Q8_0")
+        eq(expand_swap_meta(doc2, "inherited:Q8_0", "max_tokens"), "65536",
+           "inherited 2-slot max_tokens stays per-slot ctx")
+        eq(flag_values(toks_inh, "--ctx-size"), ["131072"],
+           "inherited 2-slot expanded cmd has exactly one --ctx-size: %s" % toks_inh)
+        eq(flag_values(toks_inh, "--parallel"), ["2"],
+           "inherited 2-slot expanded cmd has exactly one --parallel: %s" % toks_inh)
+
+        toks_sng = expand_swap_cmd(doc2, "single:Q8_0")
+        eq(expand_swap_meta(doc2, "single:Q8_0", "max_tokens"), "65536",
+           "slots: 1 override max_tokens stays per-slot ctx")
+        eq(flag_values(toks_sng, "--ctx-size"), ["65536"],
+           "slots: 1 expanded cmd has exactly one --ctx-size: %s" % toks_sng)
+        eq(flag_values(toks_sng, "--parallel"), ["1"],
+           "slots: 1 expanded cmd has exactly one --parallel: %s" % toks_sng)
+
+
+@test
+def host_adapters_list_emits_lora_flags_and_defaults_to_entry_quant():
+    import json
+    with tempfile.TemporaryDirectory() as out:
+        cfg = os.path.join(out, "models.yaml")
+        swap = os.path.join(out, "llama-swap.yaml")
+        manifest = os.path.join(out, "manifest.json")
+        with open(cfg, "w") as f:
+            f.write(
+                "hardware: {ram_gib: 192, reserve_gib: 12}\n"
+                "engines:\n"
+                "  llama.cpp: {enabled: true}\n"
+                "selection:\n"
+                "  models:\n"
+                "    qwen3.8-flash-next-hierophant:UD-Q6_K_XL:\n"
+                "      model: Qwen/Qwen3.8-Flash-Next\n"
+                "      quant: UD-Q6_K_XL\n"
+                "      profile: thinking\n"
+                "      ctx: 262144\n"
+                "      adapters:\n"
+                "        - khimaros/unsloth-Qwen3.8-Flash-Next-hierophant-LoRA-GGUF\n"
+                "        - {repo: org/style-lora-GGUF, file: style-F16.gguf, scale: 0.75}\n"
+                "        - org/extra-lora-GGUF:Q8_0:0.5\n"
+            )
+        run = aimbot("generate", "--config", cfg, "--out", swap, "--manifest", manifest)
+        eq(run.returncode, 0, "generate with adapters list exits 0: %s" % run.stderr)
+        doc = yaml.safe_load(open(swap))
+        cmd = doc["models"]["qwen3.8-flash-next-hierophant:UD-Q6_K_XL"]["cmd"]
+        eq("--lora ${models_dir}/khimaros/unsloth-Qwen3.8-Flash-Next-hierophant-LoRA-GGUF/UD-Q6_K_XL.gguf" in cmd,
+           True, "bare adapter repo emits stable models_dir link:\n%s" % cmd)
+        eq("--lora-scaled ${models_dir}/org/style-lora-GGUF/style-F16.gguf:0.75" in cmd,
+           True, "mapping adapter with scale emits --lora-scaled models_dir link:\n%s" % cmd)
+        eq("--lora-scaled ${models_dir}/org/extra-lora-GGUF/Q8_0.gguf:0.5" in cmd,
+           True, "string adapter with fragment:scale emits --lora-scaled models_dir link:\n%s" % cmd)
+
+        refs = aimbot("refs", "--config", cfg)
+        eq(refs.returncode, 0, "refs exits 0: %s" % refs.stderr)
+        lines = set(refs.stdout.splitlines())
+        eq("khimaros/unsloth-Qwen3.8-Flash-Next-hierophant-LoRA-GGUF\tUD-Q6_K_XL" in lines,
+           True, "refs includes bare adapter with entry quant:\n%s" % refs.stdout)
+        eq("org/style-lora-GGUF\tstyle-F16.gguf" in lines,
+           True, "refs includes mapping adapter:\n%s" % refs.stdout)
+        eq("org/extra-lora-GGUF\tQ8_0" in lines,
+           True, "refs includes string adapter stripped of scale:\n%s" % refs.stdout)
+
+        by_id = {e["id"]: e for e in json.load(open(manifest))["models"]}
+        mrefs = {(r["repo"], r["fragment"])
+                 for r in by_id["qwen3.8-flash-next-hierophant:UD-Q6_K_XL"]["refs"]}
+        eq(("khimaros/unsloth-Qwen3.8-Flash-Next-hierophant-LoRA-GGUF", "UD-Q6_K_XL") in mrefs,
+           True, "manifest includes adapter ref: %s" % mrefs)
 
 
 def main():

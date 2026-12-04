@@ -9,6 +9,7 @@ use crate::engine::crispasr_fact;
 use crate::groups;
 use crate::hostmem::{companions_gib, entry_gib, item_slots, prompt_cache_gib};
 use crate::ladder::{self, Registry, qfile};
+use crate::links;
 use crate::py::{self, dumps, get, list, num, show, str_of, truthy};
 use crate::selection::{LLAMA_ENGINES, Selection, binary, profile};
 use serde_json::{Map, Value, json};
@@ -51,6 +52,9 @@ pub const IMAGE_FLAG: [(&str, &str); 7] = [
     ("sigmas", "--sigmas"),
 ];
 const IMAGE_SERVERS: [&str; 1] = ["sd-server"];
+const DEFAULT_CTX: i64 = 4096;
+const CTX_SIZE_MACRO: &str = "ctx_size";
+const SLOTS_MACRO: &str = "slots";
 const CACHE_RAM_MACRO: &str = "cache_ram";
 /// the thinking levels clients ask for, and a template's other words for them
 const PI_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -62,8 +66,8 @@ const GLOBALS: [(&str, &str); 4] = [
     ("start_port", "startPort"),
 ];
 
-/// the macro defaults and metadata every host shares, which an entry overrides
-const GENERIC_BASE: &str = r#"default_metadata: &default_metadata
+/// the metadata every host shares, which an entry's macros fill in
+const GENERIC_META: &str = r#"default_metadata: &default_metadata
   max_tokens: "${ctx}"
   modsi: "${modsi}"
   modso: "${modso}"
@@ -75,8 +79,9 @@ const GENERIC_BASE: &str = r#"default_metadata: &default_metadata
   registry: "${registry}"
 
 macros:
-  "ctx": 4096
-  "temp": 0.8
+"#;
+
+const GENERIC_MACROS_TAIL: &str = r#"  "temp": 0.8
   "min_p": 0.1
   "top_p": 0.9
   "top_k": 40
@@ -93,10 +98,12 @@ macros:
   "registry": ""
 "#;
 
-fn base_defaults() -> Map<String, Value> {
+fn base_defaults(serve_slots: i64) -> Map<String, Value> {
     let mut m = Map::new();
     for (k, v) in [
-        ("ctx", json!(4096)),
+        ("ctx", json!(DEFAULT_CTX)),
+        (CTX_SIZE_MACRO, json!(DEFAULT_CTX * serve_slots)),
+        (SLOTS_MACRO, json!(serve_slots)),
         ("temp", json!(0.8)),
         ("min_p", json!(0.1)),
         ("top_p", json!(0.9)),
@@ -137,7 +144,7 @@ fn expand(value: &str, vars: &Value) -> String {
 
 /// llama.cpp's argv for this host: samplers by macro, the rest from `serve`.
 fn llama_macro(engine: &Value, serve: &Value) -> Vec<String> {
-    let mut lines: Vec<String> = ["aimbot exec".to_string(), binary(engine, "llama-server")]
+    let mut lines: Vec<String> = [binary(engine, "llama-server")]
         .into_iter()
         .chain(
             [
@@ -155,13 +162,12 @@ fn llama_macro(engine: &Value, serve: &Value) -> Vec<String> {
     if get(serve, "offload").as_str().unwrap_or("all") == "all" {
         lines.push("--fit off".into());
     }
-    let slots = num(get(serve, "slots")).unwrap_or(1.0) as i64;
     lines.extend([
-        "--ctx-size ${ctx}".to_string(),
+        format!("--ctx-size ${{{}}}", CTX_SIZE_MACRO),
         "--n-gpu-layers all".into(),
         "--n-gpu-layers-draft all".into(),
-        format!("--parallel {}", slots),
-        "--cache-ram ${cache_ram}".into(),
+        format!("--parallel ${{{}}}", SLOTS_MACRO),
+        format!("--cache-ram ${{{}}}", CACHE_RAM_MACRO),
     ]);
     let kv = get(serve, "kv_type").as_str().unwrap_or("f16");
     if kv != "f16" {
@@ -176,7 +182,6 @@ fn llama_macro(engine: &Value, serve: &Value) -> Vec<String> {
 /// crispasr serves both directions from one binary, as two macros.
 fn crispasr_macros(engine: &Value, vars: &Value) -> Vec<(String, Vec<String>)> {
     let mut head = vec![
-        "aimbot exec".to_string(),
         binary(engine, "crispasr"),
         "--server".into(),
         "--port ${PORT}".into(),
@@ -187,7 +192,10 @@ fn crispasr_macros(engine: &Value, vars: &Value) -> Vec<(String, Vec<String>)> {
     let (asr, tts) = (get(engine, "asr"), get(engine, "tts"));
     let mut a = head.clone();
     if let Some(vad) = str_of(get(asr, "vad_model")).filter(|v| !v.is_empty()) {
-        a.extend(["--vad".to_string(), format!("--vad-model {}", vad)]);
+        a.extend([
+            "--vad".to_string(),
+            format!("--vad-model {}", links::rewrite_hf_uris(&expand(vad, vars))),
+        ]);
     }
     for (field, flag) in [
         ("diarize_method", "--diarize-method"),
@@ -195,7 +203,8 @@ fn crispasr_macros(engine: &Value, vars: &Value) -> Vec<(String, Vec<String>)> {
         ("diarize_embedder", "--diarize-embedder"),
     ] {
         if truthy(get(asr, field)) {
-            a.push(format!("{} {}", flag, expand(&show(get(asr, field)), vars)));
+            let val = links::rewrite_hf_uris(&expand(&show(get(asr, field)), vars));
+            a.push(format!("{} {}", flag, val));
         }
     }
     let mut t = head;
@@ -233,7 +242,7 @@ fn server_macros(cfg: &Value) -> Result<Vec<(String, Vec<String>)>, String> {
         }
         let extra: Vec<String> = list(get(engine, "args"))
             .iter()
-            .map(|a| expand(&show(a), vars))
+            .map(|a| links::rewrite_hf_uris(&expand(&show(a), vars)))
             .collect();
         let with = |mut argv: Vec<String>| {
             argv.extend(extra.iter().cloned());
@@ -252,17 +261,12 @@ fn server_macros(cfg: &Value) -> Result<Vec<(String, Vec<String>)>, String> {
             put(
                 "sd-server".into(),
                 with(vec![
-                    "aimbot exec".into(),
                     binary(engine, "sd-server"),
                     "--listen-port ${PORT}".into(),
                 ]),
             );
         } else if key == "audio.cpp" {
-            let mut argv = vec![
-                "aimbot exec".into(),
-                binary(engine, "audiocpp_server"),
-                "--port ${PORT}".into(),
-            ];
+            let mut argv = vec![binary(engine, "audiocpp_server"), "--port ${PORT}".into()];
             if let Some(b) = str_of(get(engine, "backend")).filter(|b| !b.is_empty()) {
                 argv.push(format!("--backend {}", b));
             }
@@ -278,7 +282,12 @@ fn server_macros(cfg: &Value) -> Result<Vec<(String, Vec<String>)>, String> {
 }
 
 /// the global settings, the shared defaults and every server macro.
-fn base_text(cfg: &Value, macros: &[(String, Vec<String>)]) -> Result<String, String> {
+fn base_text(
+    cfg: &Value,
+    macros: &[(String, Vec<String>)],
+    serve_slots: i64,
+    models_dir: &str,
+) -> Result<String, String> {
     let sm = get(cfg, "server_manager");
     let kind = get(sm, "kind").as_str().unwrap_or("llama-swap");
     if kind != "llama-swap" {
@@ -292,13 +301,28 @@ fn base_text(cfg: &Value, macros: &[(String, Vec<String>)]) -> Result<String, St
         .filter(|(new, _)| sm.get(*new).is_some())
         .map(|(new, old)| format!("{}: {}", old, dumps(get(sm, new))))
         .collect();
-    let mut out = lines.join("\n") + "\n\n" + GENERIC_BASE;
+    let mut out = format!(
+        "{}\n\n{}  \"ctx\": {}\n  \"{}\": {}\n  \"{}\": {}\n{}",
+        lines.join("\n"),
+        GENERIC_META,
+        DEFAULT_CTX,
+        CTX_SIZE_MACRO,
+        DEFAULT_CTX * serve_slots,
+        SLOTS_MACRO,
+        serve_slots,
+        GENERIC_MACROS_TAIL
+    );
     if let Some(home) = get(get(cfg, "vars"), "home")
         .as_str()
         .filter(|h| !h.is_empty())
     {
         out += &format!("  \"home\": {}\n", dumps(&json!(home)));
     }
+    out += &format!(
+        "  \"{}\": {}\n",
+        links::MODELS_DIR_MACRO,
+        dumps(&json!(models_dir))
+    );
     for (name, argv) in macros {
         out += &format!("\n  \"{}\": |\n", name);
         out += &argv
@@ -526,26 +550,44 @@ fn head_args(
         .collect())
 }
 
-/// the adapter this entry loads over its base's weights, or nothing.
+/// the adapters this entry loads over its weights (registry `adapter` + host `adapters`).
 fn lora_args(item: &Value, m: &Value, server: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
     let lora = get(m, "adapter");
-    if !truthy(lora) {
-        return Ok(vec![]);
-    }
-    if !LLAMA_SERVERS.contains(&server) {
-        return Err(format!(
-            "{}: its lora loads on llama-server, and {} takes none",
-            show(get(item, "model")),
-            server
+    if truthy(lora) {
+        if !LLAMA_SERVERS.contains(&server) {
+            return Err(format!(
+                "{}: its lora loads on llama-server, and {} takes none",
+                show(get(item, "model")),
+                server
+            ));
+        }
+        let scale = num(get(lora, "scale")).unwrap_or(1.0);
+        out.push(format!(
+            "--lora-scaled {}:{}",
+            links::swap_path(&show(get(lora, "repo")), &show(get(lora, "file"))),
+            py::g(scale)
         ));
     }
-    let scale = num(get(lora, "scale")).unwrap_or(1.0);
-    Ok(vec![format!(
-        "--lora-scaled hf://{}:{}:{}",
-        show(get(lora, "repo")),
-        show(get(lora, "file")),
-        py::g(scale)
-    )])
+    let default_quant = get(item, "quant").as_str().unwrap_or("");
+    let host_adapters = crate::selection::parse_adapters(get(item, "adapters"), default_quant)?;
+    if !host_adapters.is_empty() {
+        if !LLAMA_SERVERS.contains(&server) {
+            return Err(format!(
+                "{}: adapters load on llama-server, and {} takes none",
+                show(get(item, "model")),
+                server
+            ));
+        }
+        for a in host_adapters {
+            let path = links::swap_path(&a.repo, &a.fragment);
+            match a.scale {
+                Some(scale) => out.push(format!("--lora-scaled {}:{}", path, py::g(scale))),
+                None => out.push(format!("--lora {}", path)),
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// the generation flags an image profile sets, less any argv already sets.
@@ -710,7 +752,23 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
             macros.push((k.to_string(), v));
         }
     };
+    let server = get(item, "server")
+        .as_str()
+        .unwrap_or("llama-server")
+        .to_string();
+    let server_body = ctx.base.get(&server).and_then(Value::as_str).unwrap_or("");
     put("ctx", item.get("context").filter(|v| !v.is_null()).cloned());
+    if server_body.contains(&format!("${{{}}}", CTX_SIZE_MACRO)) {
+        let slots = num(get(item, "slots"))
+            .map(|s| s as i64)
+            .unwrap_or(ctx.sel.serve_slots)
+            .max(1);
+        let per_slot_ctx = num(get(item, "context"))
+            .map(|c| c as i64)
+            .unwrap_or(DEFAULT_CTX);
+        put(CTX_SIZE_MACRO, Some(json!(per_slot_ctx * slots)));
+        put(SLOTS_MACRO, Some(json!(slots)));
+    }
     for (field, macro_) in SAMPLER_MACRO {
         if let Some(v) = prof.get(field) {
             put(macro_, Some(v.clone()));
@@ -759,17 +817,16 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
         put("diarizes", Some(json!("native")));
     }
     put("registry", Some(json!(key)));
-    let server = get(item, "server")
-        .as_str()
-        .unwrap_or("llama-server")
-        .to_string();
     put(
         CACHE_RAM_MACRO,
         cache_ram_mib(ctx, item, &server, room).map(Value::from),
     );
 
     let mut cmd = vec![format!("${{{}}}", server)];
-    let mut args: Vec<String> = list(get(item, "args")).iter().map(show).collect();
+    let mut args: Vec<String> = list(get(item, "args"))
+        .iter()
+        .map(|a| links::rewrite_hf_uris(&show(a)))
+        .collect();
     let mut filters = None;
     if let Some(backend) = crispasr_fact(q, m, "backend").map(show)
         && BACKEND_SERVERS.contains(&server.as_str())
@@ -819,7 +876,7 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
     for w in &weights {
         let (f, r) = (
             flag(&show(get(w, "role"))).unwrap_or(""),
-            format!("hf://{}:{}", show(get(w, "repo")), qfile(w)),
+            links::swap_path(&show(get(w, "repo")), qfile(w)),
         );
         if !macro_pins(ctx, &server, f, &r, key)? {
             cmd.push(format!("{} {}", f, r));
@@ -861,20 +918,6 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
         }
     }
     if llama {
-        let slots = num(get(item, "slots"))
-            .map(|s| s as i64)
-            .unwrap_or(ctx.sel.serve_slots)
-            .max(1);
-        let per_slot_ctx = num(get(item, "context")).map(|c| c as i64).unwrap_or(4096);
-        let user_has = |flag: &str| args.iter().any(|a| head(a) == flag);
-        // llama-server's --ctx-size is total kv across --parallel slots, while
-        // macros.ctx holds per-slot context for client max_tokens metadata
-        if slots > 1 && !user_has("--ctx-size") {
-            cmd.push(format!("--ctx-size {}", per_slot_ctx * slots));
-        }
-        if slots != ctx.sel.serve_slots && !user_has("--parallel") {
-            cmd.push(format!("--parallel {}", slots));
-        }
         cmd.extend(rope_args(item, facts));
     }
     cmd.extend(lora_args(item, m, &server)?);
@@ -982,14 +1025,16 @@ pub fn generate(
     runtime: &Value,
 ) -> Result<String, String> {
     let macros = server_macros(cfg)?;
-    let base_text = base_text(cfg, &macros)?;
-    let mut base = base_defaults();
+    let models_dir = links::host_models_dir(cfg);
+    let base_text = base_text(cfg, &macros, sel.serve_slots, &models_dir)?;
+    let mut base = base_defaults(sel.serve_slots);
     if let Some(home) = get(get(cfg, "vars"), "home")
         .as_str()
         .filter(|h| !h.is_empty())
     {
         base.insert("home".into(), json!(home));
     }
+    base.insert(links::MODELS_DIR_MACRO.into(), json!(models_dir));
     for (name, argv) in &macros {
         base.insert(
             name.clone(),

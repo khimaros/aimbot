@@ -18,6 +18,127 @@ pub const LLAMA_ENGINES: [&str; 2] = ["llama.cpp", "unslothai/llama.cpp"];
 const DEFAULT_GROUP: &str = "default";
 /// a floor nothing reaches, so the first derivation puts nobody in `solo`
 const UNREACHABLE_GIB: f64 = 1e6;
+const ADAPTER_FIELDS: [&str; 4] = ["repo", "file", "quant", "scale"];
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterSpec {
+    pub repo: String,
+    pub fragment: String,
+    pub scale: Option<f64>,
+}
+
+fn parse_adapter_scale(val: &Value) -> Result<f64, String> {
+    let s = num(val).ok_or_else(|| format!("adapter scale {} must be a positive number", val))?;
+    if s.is_finite() && s > 0.0 {
+        Ok(s)
+    } else {
+        Err(format!("adapter scale {} must be positive", s))
+    }
+}
+
+fn check_adapter_frag(frag: &str, origin: &str) -> Result<String, String> {
+    if frag.is_empty() {
+        return Err(format!(
+            "adapter '{}' needs file/quant when entry sets no quant",
+            origin
+        ));
+    }
+    if frag.contains(':') || frag.contains(',') {
+        return Err(format!(
+            "adapter fragment '{}' must not contain ':' or ','",
+            frag
+        ));
+    }
+    Ok(frag.to_string())
+}
+
+fn parse_adapter_str(raw: &str, default_quant: &str) -> Result<AdapterSpec, String> {
+    let s = raw.trim().strip_prefix("hf://").unwrap_or(raw.trim());
+    let parts: Vec<&str> = s.split(':').collect();
+    if parts.len() > 3 || parts[0].is_empty() || !parts[0].contains('/') {
+        return Err(format!(
+            "adapter '{}' must be owner/repo[:fragment[:scale]]",
+            raw
+        ));
+    }
+    let frag = parts
+        .get(1)
+        .copied()
+        .filter(|f| !f.is_empty())
+        .unwrap_or(default_quant);
+    let fragment = check_adapter_frag(frag, raw)?;
+    let scale = match parts.get(2) {
+        Some(st) => {
+            let n: f64 = st
+                .parse()
+                .map_err(|_| format!("adapter scale '{}' must be a positive number", st))?;
+            if !n.is_finite() || n <= 0.0 {
+                return Err(format!("adapter scale '{}' must be positive", st));
+            }
+            Some(n)
+        }
+        None => None,
+    };
+    Ok(AdapterSpec {
+        repo: parts[0].to_string(),
+        fragment,
+        scale,
+    })
+}
+
+fn parse_adapter_item(v: &Value, default_quant: &str) -> Result<AdapterSpec, String> {
+    if let Some(raw) = v.as_str() {
+        return parse_adapter_str(raw, default_quant);
+    }
+    let Some(map) = v.as_object() else {
+        return Err(format!("adapter {} must be a string or mapping", v));
+    };
+    let unknown: Vec<&str> = map
+        .keys()
+        .map(String::as_str)
+        .filter(|k| !ADAPTER_FIELDS.contains(k))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!(
+            "unknown adapter field(s): {} (known: {})",
+            unknown.join(", "),
+            ADAPTER_FIELDS.join(", ")
+        ));
+    }
+    let repo = map
+        .get("repo")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|r| !r.is_empty() && r.contains('/'))
+        .ok_or_else(|| format!("adapter {} needs repo 'owner/name'", v))?;
+    let frag = map
+        .get("file")
+        .or_else(|| map.get("quant"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|f| !f.is_empty())
+        .unwrap_or(default_quant);
+    let fragment = check_adapter_frag(frag, repo)?;
+    let scale = map.get("scale").map(parse_adapter_scale).transpose()?;
+    Ok(AdapterSpec {
+        repo: repo.to_string(),
+        fragment,
+        scale,
+    })
+}
+
+/// parse a host entry's `adapters:` list, defaulting omitted fragments to `default_quant`.
+pub fn parse_adapters(raw: &Value, default_quant: &str) -> Result<Vec<AdapterSpec>, String> {
+    if raw.is_null() {
+        return Ok(vec![]);
+    }
+    let Some(arr) = raw.as_array() else {
+        return Err("adapters must be a list".into());
+    };
+    arr.iter()
+        .map(|item| parse_adapter_item(item, default_quant))
+        .collect()
+}
 
 /// parse a positive integer slot count from `serve.slots` or an entry's `slots`.
 pub fn parse_slots(v: &Value) -> Option<i64> {
@@ -226,6 +347,17 @@ fn select_entry(served: &str, e: &Value, model: &Value, cfg: &Value) -> Result<V
         .transpose()?;
     if LLAMA_ENGINES.contains(&key.as_str()) {
         out.insert("slots".into(), json!(entry_slots.unwrap_or(serve_slots)));
+    }
+    if let Some(raw_adapters) = e.get("adapters") {
+        let specs =
+            parse_adapters(raw_adapters, tag).map_err(|err| format!("{}: {}", served, err))?;
+        if !specs.is_empty() && !LLAMA_ENGINES.contains(&key.as_str()) {
+            return die(format!(
+                "{}: adapters only load on llama.cpp engines, not {}",
+                served, key
+            ));
+        }
+        out.insert("adapters".into(), raw_adapters.clone());
     }
     for (new, old) in [
         ("profile", "sampling"),

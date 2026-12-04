@@ -413,8 +413,28 @@ pub fn check(cfg: &Value, runtime: &Value, origin: &str) -> Report {
         } else {
             None
         };
-        if let Err(e) = selection::choose_engine(served, entry, m, &query, cfg) {
-            report.add(&where_, e);
+        let chosen_engine = match selection::choose_engine(served, entry, m, &query, cfg) {
+            Ok(e) => Some(e),
+            Err(e) => {
+                report.add(&where_, e);
+                None
+            }
+        };
+        if let Some(raw_adapters) = entry.get("adapters") {
+            match selection::parse_adapters(raw_adapters, &want_q) {
+                Ok(specs) => {
+                    if !specs.is_empty()
+                        && let Some(eng) = &chosen_engine
+                        && !selection::LLAMA_ENGINES.contains(&eng.as_str())
+                    {
+                        report.add(
+                            &where_,
+                            format!("adapters only load on llama.cpp engines, not {}", eng),
+                        );
+                    }
+                }
+                Err(msg) => report.add(&where_, msg),
+            }
         }
         if let Some(gmap) = groups {
             for g in list(get(entry, "groups")).iter().filter_map(Value::as_str) {

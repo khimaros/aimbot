@@ -327,21 +327,25 @@ def main():
     ap.add_argument("--out", default="data/llama-support.json")
     ap.add_argument("--max-age", type=int, default=MAX_AGE)
     ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--only-missing", action="store_true",
+                    help="skip repos already recorded in the existing capture")
     args = ap.parse_args()
 
     prev = capture.previous(args.out)
 
     named = gguf_repos(args.registry)
+    prev_repos = prev.get("repos") or {}
+    to_fetch = {r: b for r, b in named.items() if r not in prev_repos} if args.only_missing else named
     # what a file declares is a fact of the file: a header that did not read
     # this run keeps the architecture it had, and so does a repo the registry
     # stopped naming. the clone below is still what decides whether each loads
-    repos, _ = capture.carry(prev.get("repos") or {},
-                             architectures(named, args.max_age, args.refresh), mark=False)
+    repos, _ = capture.carry(prev_repos,
+                             architectures(to_fetch, args.max_age, args.refresh), mark=False)
     # every architecture a multi-file repo publishes, beside the one-per-repo
     # summary above. `repos` stays a scalar because resolve-runtime and
     # report_runtime read it that way; this is additive
     repo_archs, _ = capture.carry(prev.get("repo_archs") or {},
-                                  per_file_architectures(named, args.max_age, args.refresh),
+                                  per_file_architectures(to_fetch, args.max_age, args.refresh),
                                   mark=False)
     clone = find_clone(args.llama)
     if not clone:

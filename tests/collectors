@@ -10104,6 +10104,99 @@ def verdict_joins_by_the_weights_it_measured_at_the_headline_variant():
        "a model none of whose repos ran carries nothing")
 
 
+@test
+def httpcache_caches_negative_responses_within_max_age():
+    """a 404/401/403 is cached in .meta so --max-age skips repeated misses."""
+    key = "test-negative-cache"
+    purge(key)
+    tmp = tempfile.mkdtemp()
+    try:
+        base, stop = serve(tmp)
+        try:
+            def get(*flags):
+                return subprocess.run(
+                    [os.path.join(RESEARCH, "httpcache"), base + "/missing.txt",
+                     "--key", key] + list(flags),
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+            r = get("--max-age", "3600")
+            eq(r.returncode != 0, True, "first 404 fails: rc=%d" % r.returncode)
+
+            # create the file on the server; --max-age must still serve the cached miss
+            with open(os.path.join(tmp, "missing.txt"), "w") as f:
+                f.write("now present")
+            r = get("--max-age", "3600")
+            eq(r.returncode != 0, True, "cached 404 still fails within --max-age")
+            eq("negative" in r.stderr.lower() or "cache" in r.stderr.lower(), True,
+               "reports cached negative hit: %r" % r.stderr.strip()[:120])
+
+            # --refresh bypasses the negative cache and fetches the new body
+            r = get("--max-age", "3600", "--refresh")
+            eq(r.returncode, 0, "--refresh fetches after negative cache: %r" % r.stderr)
+            eq(r.stdout, "now present", "--refresh returns the live body")
+
+            # subsequent call serves the cached positive body
+            r = get("--max-age", "3600")
+            eq(r.returncode, 0, "subsequent call returns cached body")
+            eq(r.stdout, "now present", "body stays cached")
+        finally:
+            stop()
+    finally:
+        purge(key)
+        shutil.rmtree(tmp)
+
+
+@test
+def only_missing_skips_repos_already_in_capture():
+    """--only-missing fetches only repos absent from the existing capture."""
+    import time
+    tmp = tempfile.mkdtemp()
+    key_b = "hf-org_new-gguf"
+    purge(key_b)
+    try:
+        reg_p = os.path.join(tmp, "models.yaml")
+        out_p = os.path.join(tmp, "gguf-sizes.json")
+        del_p = os.path.join(tmp, "gguf-sizes-delisted.json")
+        with open(reg_p, "w") as f:
+            f.write(
+                "version: 1\n"
+                "models:\n"
+                "  org/Old:\n"
+                "    kind: text\n"
+                "    name: {short: old}\n"
+                "    repos: [org/old-gguf]\n"
+                "  org/New:\n"
+                "    kind: text\n"
+                "    name: {short: new}\n"
+                "    repos: [org/new-gguf]\n"
+            )
+        with open(out_p, "w") as f:
+            json.dump({"org/old-gguf": {"Q4_K_M": 1234}}, f)
+        # seed cache ONLY for org/new-gguf so any attempt to fetch org/old-gguf
+        # would fail or hit the network
+        body_p = os.path.join(RESEARCH, ".cache", key_b + ".body")
+        meta_p = os.path.join(RESEARCH, ".cache", key_b + ".meta")
+        os.makedirs(os.path.dirname(body_p), exist_ok=True)
+        with open(body_p, "w") as f:
+            json.dump([{"type": "file", "path": "new-Q8_0.gguf", "size": 5678}], f)
+        with open(meta_p, "w") as f:
+            json.dump({"url": "test", "fetched": int(time.time())}, f)
+        r = subprocess.run(
+            [os.path.join(RESEARCH, "fetch-gguf-sizes"),
+             "--registry", reg_p, "--out", out_p, "--delisted", del_p,
+             "--max-age", "3600", "--only-missing"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        eq(r.returncode, 0, "fetch-gguf-sizes --only-missing exits 0: %s" % r.stderr)
+        got = json.load(open(out_p))
+        eq(got.get("org/old-gguf"), {"Q4_K_M": 1234}, "existing repo kept untouched")
+        eq(got.get("org/new-gguf"), {"Q8_0": 5678}, "missing repo fetched and added")
+        eq("org/old-gguf" not in r.stderr, True,
+           "already-captured repo was not re-fetched: %r" % r.stderr)
+    finally:
+        purge(key_b)
+        shutil.rmtree(tmp)
+
+
 def main():
     bad = 0
     for fn in cases:

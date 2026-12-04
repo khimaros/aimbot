@@ -1,4 +1,4 @@
-//! native huggingface hub cache resolution for `aimbot exec`.
+//! native huggingface hub cache resolution for `aimbot locate` and `aimbot link`.
 //!
 //! reads the on-disk cache layout first (`models--owner--name/snapshots/<rev>`)
 //! so one dangling symlink elsewhere in a repo never causes `hf cache ls` to
@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 const HF_BIN: &str = "hf";
 const MMPROJ_GLOB: &str = "mmproj*";
@@ -360,32 +360,6 @@ pub fn includes_for(fragment: &str) -> Vec<String> {
     } else {
         vec![format!("*{}*", pat)]
     }
-}
-
-/// fetch a missing `owner/repo[:fragment]` ref by shelling out to `hf download`.
-pub fn fetch_ref(ref_str: &str, verbose: bool) -> Result<(), String> {
-    let (repo_base, quant) = match ref_str.split_once(':') {
-        Some((r, q)) => (r, q),
-        None => (ref_str, ""),
-    };
-    let mut cmd = Command::new(HF_BIN);
-    cmd.args(["download", repo_base]);
-    if !quant.is_empty() {
-        for inc in includes_for(quant) {
-            cmd.args(["--include", &inc]);
-        }
-    }
-    if !verbose {
-        cmd.stdout(Stdio::null()).stderr(Stdio::piped());
-    }
-    let out = cmd
-        .output()
-        .map_err(|e| format!("failed to run {}: {}", HF_BIN, e))?;
-    if !out.status.success() {
-        let msg = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("failed to fetch {}: {}", ref_str, msg.trim()));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

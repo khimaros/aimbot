@@ -484,6 +484,8 @@ def main():
     ap.add_argument("--out", default="data/model-facts.json")
     ap.add_argument("--max-age", type=int, default=MAX_AGE)
     ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--only-missing", action="store_true",
+                    help="skip repos already present in the existing capture")
     args = ap.parse_args()
 
     gguf_repos = {}
@@ -502,6 +504,8 @@ def main():
     out = {}
     disagreed = []
     for repo in repos:
+        if args.only_missing and repo in before:
+            continue
         cfg = as_json(get(RAW % (repo, "config.json"), slug(repo, "cfg"),
                           args.max_age, args.refresh))
         facts = shape_facts(cfg)

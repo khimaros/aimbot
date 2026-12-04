@@ -152,14 +152,22 @@ def main():
     ap.add_argument("--outdir", default=OUTDIR)
     ap.add_argument("--max-age", type=int, default=MAX_AGE)
     ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--only-missing", action="store_true",
+                    help="skip repos already indexed in the existing capture")
     args = ap.parse_args()
 
     os.makedirs(args.outdir, exist_ok=True)
+    prev = capture.previous(args.out)
+    known = {k.split("@", 1)[0] for k in prev}
     index, patched = {}, []
     for base, ggufs in repo_pairs(args):
-        by_hash = {}
+        by_hash = {e.get("name"): e["sha256"] for k, e in prev.items()
+                   if isinstance(e, dict) and e.get("kind") == "base"
+                   and k.split("@", 1)[0] == base and e.get("sha256")}
         for repo, kind, fetch in ([(base, "base", base_template)]
                                   + [(g, "gguf", gguf_template) for g in ggufs]):
+            if args.only_missing and repo in known:
+                continue
             source, got = fetch(repo, args.max_age, args.refresh)
             if not got:
                 print("  %-46s %s no template" % (repo, kind), file=sys.stderr)

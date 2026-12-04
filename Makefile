@@ -168,7 +168,6 @@ test-e2e: deps bin site
 	./tests/validate
 	./tests/cache
 	./tests/clients
-	./tests/exec
 	./tests/query
 .PHONY: test-e2e
 

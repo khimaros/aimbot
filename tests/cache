@@ -463,6 +463,125 @@ def cleanup_handles_non_gguf_managed_repos_human_sizes_and_unlisted_host_config(
            "host config cleanup leaves unrelated HF cache repo untouched:\n%s" % rms2)
 
 
+@test
+def link_prefetch_and_cleanup_manage_stable_model_symlinks():
+    whisper_repo = "ggerganov/whisper.cpp"
+    hierophant_repo = "khimaros/unsloth-Qwen3.8-Flash-Next-hierophant-LoRA-GGUF"
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        cache = tmp / "cache"
+        models_dir = tmp / "models"
+        snaps = build_cache(
+            cache,
+            {
+                MODEL_REPO: ["z-image-turbo-Q8_0.gguf"],
+                VAE_REPO: ["split_files/vae/ae.safetensors"],
+                hierophant_repo: ["Qwen3.8-Flash-Next-hierophant-UD-Q6_K_XL.gguf"],
+                whisper_repo: ["ggml-large-v3-turbo-q8_0.bin"],
+            },
+        )
+        swap = tmp / "swap.yaml"
+        swap.write_text(textwrap.dedent(f"""\
+            macros:
+              "models_dir": "{models_dir}"
+            models:
+              "img:Q8_0":
+                cmd: |
+                  sd-server
+                  --diffusion-model ${{models_dir}}/{MODEL_REPO}/Q8_0.gguf
+                  --vae ${{models_dir}}/{VAE_REPO}/split_files/vae/ae.safetensors
+              "lora:UD-Q6_K_XL":
+                cmd: |
+                  llama-server
+                  --lora-scaled ${{models_dir}}/{hierophant_repo}/UD-Q6_K_XL.gguf:0.75
+              "stt:Q8_0":
+                cmd: |
+                  crispasr
+                  --model ${{models_dir}}/{whisper_repo}/ggml-large-v3-turbo-q8_0.bin
+        """))
+
+        # fake hf that reports 0 downloads needed + lists cached repos for cleanup
+        rm_log = tmp / "rm.log"
+        cache_json = tmp / "cache.json"
+        cache_json.write_text(json.dumps([
+            {"repo_id": MODEL_REPO, "repo_type": "model", "size": "100.0M",
+             "snapshot_path": str(snaps[MODEL_REPO])},
+            {"repo_id": VAE_REPO, "repo_type": "model", "size": "50.0M",
+             "snapshot_path": str(snaps[VAE_REPO])},
+            {"repo_id": hierophant_repo, "repo_type": "model", "size": "159.0M",
+             "snapshot_path": str(snaps[hierophant_repo])},
+            {"repo_id": whisper_repo, "repo_type": "model", "size": "874.2M",
+             "snapshot_path": str(snaps[whisper_repo])},
+        ]))
+        hf = bindir / "hf"
+        hf.write_text(textwrap.dedent("""\
+            #!/usr/bin/env python3
+            import os, sys
+            if "--dry-run" in sys.argv:
+                print("[dry-run] Will download 0 files (out of 1) totalling 0 B.")
+                sys.exit(0)
+            if sys.argv[1:3] == ["cache", "ls"]:
+                sys.stdout.write(open(os.environ["HF_JSON"]).read())
+                sys.exit(0)
+            if sys.argv[1:3] == ["cache", "rm"]:
+                with open(os.environ["HF_RM_LOG"], "a") as f:
+                    f.write(" ".join(sys.argv[1:]) + "\\n")
+                sys.exit(0)
+            sys.exit(0)
+        """))
+        hf.chmod(0o755)
+        env = dict(os.environ, PATH="%s:%s" % (bindir, os.environ["PATH"]),
+                   HF_HUB_CACHE=str(cache), AIMBOT_MODELS_DIR=str(models_dir),
+                   HF_JSON=str(cache_json), HF_RM_LOG=str(rm_log))
+
+        # 1. refs parses ${models_dir}/... back to exact (repo, fragment) pairs
+        got_refs = set(aimbot(env, "refs", "--swap", str(swap)).stdout.splitlines())
+        eq("%s\tQ8_0" % MODEL_REPO in got_refs, True, "refs recovers quant tag from link: %s" % got_refs)
+        eq("%s\tsplit_files/vae/ae.safetensors" % VAE_REPO in got_refs, True,
+           "refs recovers subdir safetensors from link: %s" % got_refs)
+        eq("%s\tUD-Q6_K_XL" % hierophant_repo in got_refs, True,
+           "refs recovers lora quant tag stripped of scale: %s" % got_refs)
+        eq("%s\tggml-large-v3-turbo-q8_0.bin" % whisper_repo in got_refs, True,
+           "refs recovers .bin file from link: %s" % got_refs)
+
+        # 2. aimbot link creates all 4 symlinks offline pointing into the HF cache snapshots
+        lk = aimbot(env, "link", "--swap", str(swap))
+        eq(lk.returncode, 0, "aimbot link exits 0: %s" % lk.stderr)
+        expected_links = {
+            models_dir / MODEL_REPO / "Q8_0.gguf": snaps[MODEL_REPO] / "z-image-turbo-Q8_0.gguf",
+            models_dir / VAE_REPO / "split_files/vae/ae.safetensors": snaps[VAE_REPO] / "split_files/vae/ae.safetensors",
+            models_dir / hierophant_repo / "UD-Q6_K_XL.gguf": snaps[hierophant_repo] / "Qwen3.8-Flash-Next-hierophant-UD-Q6_K_XL.gguf",
+            models_dir / whisper_repo / "ggml-large-v3-turbo-q8_0.bin": snaps[whisper_repo] / "ggml-large-v3-turbo-q8_0.bin",
+        }
+        for link_p, target_p in expected_links.items():
+            eq(link_p.is_symlink(), True, "created symlink: %s" % link_p)
+            eq(link_p.resolve(), target_p.resolve(), "symlink points at cached file: %s" % link_p)
+
+        # 3. updating HF cache to rev2 and running `aimbot prefetch` re-points symlinks atomically
+        base = cache / ("models--" + MODEL_REPO.replace("/", "--"))
+        rev2 = base / "snapshots" / "rev2"
+        rev2.mkdir(parents=True)
+        blob2 = base / "blobs" / "blob_rev2"
+        blob2.write_bytes(b"new-gguf")
+        (rev2 / "z-image-turbo-Q8_0.gguf").symlink_to("../../blobs/blob_rev2")
+        (base / "refs" / "main").write_text("rev2\n")
+        pf = aimbot(env, "prefetch", "--swap", str(swap), "--yes")
+        eq(pf.returncode, 0, "prefetch exits 0 even with 0 downloads: %s" % pf.stderr)
+        eq((models_dir / MODEL_REPO / "Q8_0.gguf").resolve(), blob2.resolve(),
+           "prefetch refreshed symlink to rev2")
+
+        # 4. cleanup prunes unreferenced and dangling symlinks under models_dir
+        stale_link = models_dir / "old" / "Repo-GGUF" / "Q4_K_M.gguf"
+        stale_link.parent.mkdir(parents=True)
+        stale_link.symlink_to("/nonexistent/stale.gguf")
+        cl = aimbot(env, "cleanup", "--swap", str(swap), "--yes")
+        eq(cl.returncode, 0, "cleanup exits 0: %s" % cl.stderr)
+        eq(stale_link.is_symlink(), False, "cleanup removed stale symlink")
+        eq((models_dir / MODEL_REPO / "Q8_0.gguf").is_symlink(), True, "cleanup kept active symlink")
+
+
 def main():
     build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
                            cwd=ROOT)

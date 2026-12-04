@@ -4689,6 +4689,21 @@ test('lazy lookup tables reduce resident fit so qwen3.8 flash next Q8_0 fits 192
      'operate command emits --lazy-mode on for lazy lookup rung: ' + cmd);
   RESET();
 });
+
+test('shipped docs/aimbot.wasm carries no host home paths or username', () => {
+  const os = require('os');
+  const fs = require('fs');
+  const path = require('path');
+  const raw = fs.readFileSync(path.join(process.cwd(), 'docs', 'aimbot.wasm')).toString('latin1');
+  const home = os.homedir();
+  const user = os.userInfo().username;
+  eq(raw.includes(home), false, 'wasm must not embed host home directory: ' + home);
+  if (user && user.length >= 3) {
+    eq(raw.toLowerCase().includes(user.toLowerCase()), false,
+       'wasm must not embed host username: ' + user);
+  }
+  eq(/\/(home|Users)\//.test(raw), false, 'wasm must not embed /home/ or /Users/ paths');
+});
 """
 
 

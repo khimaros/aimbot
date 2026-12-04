@@ -39,6 +39,8 @@ import sys
 import time
 
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
+# client-error statuses cached in .meta so --max-age skips repeated misses
+NEGATIVE_CODES = frozenset(("401", "403", "404", "410"))
 
 
 def paths(url, key):
@@ -102,6 +104,11 @@ def main():
             emit(body_p, args.path)
             return
 
+    if not have and not args.refresh and args.max_age and meta.get("status"):
+        age = time.time() - meta.get("fetched", 0)
+        if age < args.max_age:
+            sys.exit("cache negative (%s, %ds old) %s" % (meta["status"], age, args.url[:70]))
+
     cmd = ["curl", "-sL", "--max-time", args.timeout, "-o", body_p + ".new",
            "-w", "%{http_code}", "-D", meta_p + ".hdr"]
     for h in args.header:
@@ -146,6 +153,9 @@ def main():
                   file=sys.stderr)
             emit(body_p, args.path)
             return
+        if code in NEGATIVE_CODES:
+            with open(meta_p, "w") as f:
+                json.dump({"url": args.url, "status": int(code), "fetched": int(time.time())}, f)
         sys.exit("fetch failed (%s) and no cache: %s" % (code, args.url))
 
     os.replace(body_p + ".new", body_p)

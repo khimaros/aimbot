@@ -2,6 +2,7 @@
 //! stale weight files, superseded revisions, and (`--repair`) bad pointers.
 
 use crate::cache;
+use crate::links;
 use crate::prefetch::format_size;
 use crate::{load_runtime, load_swap_doc};
 use serde_json::Value;
@@ -508,14 +509,22 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
         .filter(|(b, _)| !deleted_ids.contains(repo_name(b).as_str()))
         .collect();
 
+    let stale_links = links::find_stale_links(&doc);
     println!("managed repos to keep (fully): {}", full_keep.len());
     println!("managed repos with stale files to prune: {}", partial.len());
     println!("managed repos to delete: {}", full_delete.len());
+    if !stale_links.is_empty() {
+        println!("stale model symlinks to prune: {}", stale_links.len());
+    }
     if !orphans.is_empty() {
         let names: Vec<String> = orphans.iter().map(|b| repo_name(b)).collect();
         println!("\nkept, no ref names any revision of: {}", names.join(", "));
     }
-    if full_delete.is_empty() && partial.is_empty() && superseded.is_empty() {
+    if full_delete.is_empty()
+        && partial.is_empty()
+        && superseded.is_empty()
+        && stale_links.is_empty()
+    {
         println!("\nnothing to delete");
         return Ok(0);
     }
@@ -533,6 +542,12 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
                 let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
                 println!("  {}: {}", e.repo_id, name);
             }
+        }
+    }
+    if !stale_links.is_empty() {
+        println!("\nwould prune stale symlinks:");
+        for p in &stale_links {
+            println!("  {}", p.display());
         }
     }
     if dry_run || (!yes && !confirm("\nProceed with deletion? [Y/n]: ")) {
@@ -563,6 +578,11 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
                 let _ = fs::remove_file(&b);
             }
         }
+    }
+    let after_links = links::find_stale_links(&doc);
+    if !after_links.is_empty() {
+        let dir = links::models_dir_for(&doc);
+        links::remove_links_and_empty_dirs(&dir, &after_links);
     }
     Ok(0)
 }

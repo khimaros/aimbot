@@ -161,6 +161,57 @@ selection:
 
 
 @test
+def validate_checks_host_adapters_list():
+    good = """hardware: {ram_gib: 192, reserve_gib: 12}
+engines: {llama.cpp: {enabled: true}}
+selection:
+  groups: {default: {default: true, swap: true}}
+  models:
+    m:UD-Q6_K_XL:
+      model: Qwen/Qwen3.8-Flash-Next
+      quant: UD-Q6_K_XL
+      profile: thinking
+      ctx: 262144
+      adapters:
+        - khimaros/unsloth-Qwen3.8-Flash-Next-hierophant-LoRA-GGUF
+        - {repo: org/style-lora-GGUF, quant: Q8_0, scale: 0.8}
+"""
+    rg = validate_text(good, ("--json",))
+    eq(rg.returncode, 0, "valid adapters list passes: %s" % rg.stdout)
+
+    bad = """hardware: {ram_gib: 192, reserve_gib: 12}
+engines:
+  llama.cpp: {enabled: true}
+  crispasr: {enabled: true}
+selection:
+  groups: {default: {default: true, swap: true}}
+  models:
+    bad_scale:Q8_0:
+      model: Qwen/Qwen3.5-4B
+      quant: Q8_0
+      profile: tool-use
+      adapters:
+        - {repo: org/lora, scale: 0}
+    bad_repo:Q8_0:
+      model: Qwen/Qwen3.5-4B
+      quant: Q8_0
+      profile: tool-use
+      adapters:
+        - not-a-repo
+    bad_engine:Q8_0:
+      model: openai/whisper-large-v3-turbo
+      quant: Q8_0
+      adapters:
+        - org/lora
+"""
+    rb = validate_text(bad, ("--json",))
+    eq(rb.returncode, 1, "invalid adapters fail validate")
+    msgs = "\n".join(x["error"] for x in json.loads(rb.stdout))
+    for needle in ("scale", "not-a-repo", "llama"):
+        eq(needle in msgs, True, "expected %r in findings:\n%s" % (needle, msgs))
+
+
+@test
 def groups_lists_membership_and_checks_against_golden_yaml():
     r = aimbot("groups", "--config", str(FIXTURE))
     eq(r.returncode, 0, "groups exits clean: %s" % r.stderr)

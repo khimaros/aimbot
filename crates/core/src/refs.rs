@@ -3,6 +3,7 @@
 //! single source of truth shared by `aimbot refs`, `aimbot prefetch`, and
 //! `aimbot cleanup`. empty fragment set means whole-repo (unconstrained).
 
+use crate::links;
 use crate::py::{get, truthy};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,8 +88,23 @@ fn scan_hf_uris(tok: &str, out: &mut RefMap) {
     }
 }
 
+fn scan_link_paths(tok: &str, models_dir: Option<&str>, out: &mut RefMap) {
+    for item in tok.split(',') {
+        if let Some((repo, frag)) = links::parse_link_path(item, models_dir) {
+            let entry = out.entry(repo).or_default();
+            if !frag.is_empty() {
+                entry.insert(frag);
+            }
+        }
+    }
+}
+
 /// extract `(repo -> set(fragments))` from one expanded command string.
 pub fn parse_cmd(cmd: &str) -> RefMap {
+    parse_cmd_with_dir(cmd, None)
+}
+
+fn parse_cmd_with_dir(cmd: &str, models_dir: Option<&str>) -> RefMap {
     let clean = strip_comments(cmd);
     let tokens: Vec<&str> = clean.split_whitespace().collect();
     let mut out: RefMap = BTreeMap::new();
@@ -134,6 +150,7 @@ pub fn parse_cmd(cmd: &str) -> RefMap {
         if tok.contains(HF_SCHEME) {
             scan_hf_uris(tok, &mut out);
         }
+        scan_link_paths(tok, models_dir, &mut out);
     }
 
     if let Some(first) = repos_in_order.first() {
@@ -162,6 +179,7 @@ fn merge(into: &mut RefMap, src: RefMap) {
 /// returns `Err(missing_models)` when named models are not found in the config.
 pub fn from_swap(doc: &Value, filter: Option<&[String]>) -> Result<RefMap, Vec<String>> {
     let macros = get(doc, "macros").as_object().cloned().unwrap_or_default();
+    let models_dir = macros.get(links::MODELS_DIR_MACRO).and_then(Value::as_str);
     let all_models = get(doc, "models").as_object();
     if let Some(want) = filter {
         let missing: Vec<String> = want
@@ -183,32 +201,83 @@ pub fn from_swap(doc: &Value, filter: Option<&[String]>) -> Result<RefMap, Vec<S
             continue;
         }
         if let Some(cmd) = get(cfg, "cmd").as_str() {
-            merge(&mut refs, parse_cmd(&expand_macros(cmd, &macros)));
+            merge(
+                &mut refs,
+                parse_cmd_with_dir(&expand_macros(cmd, &macros), models_dir),
+            );
         }
     }
     if filter.is_none() {
         for val in macros.values() {
             if let Some(s) = val.as_str() {
-                merge(&mut refs, parse_cmd(&expand_macros(s, &macros)));
+                merge(
+                    &mut refs,
+                    parse_cmd_with_dir(&expand_macros(s, &macros), models_dir),
+                );
             }
         }
     }
     Ok(refs)
 }
 
-/// every huggingface repo named anywhere in a swap config, including `unlisted`
-/// entries and macros, so cleanup knows which non-gguf repos belong to aimbot.
-pub fn all_repos(doc: &Value) -> BTreeSet<String> {
+/// `(repo, fragment)` pairs referenced via stable `${models_dir}/...` paths in
+/// listed models and macros (the exact symlinks `aimbot link` / `prefetch` maintain).
+pub fn link_refs_from_swap(doc: &Value) -> BTreeSet<(String, String)> {
     let macros = get(doc, "macros").as_object().cloned().unwrap_or_default();
-    let mut refs = RefMap::new();
+    let models_dir = macros.get(links::MODELS_DIR_MACRO).and_then(Value::as_str);
+    let mut found = RefMap::new();
+    let mut scan_str = |text: &str| {
+        let clean = strip_comments(&expand_macros(text, &macros));
+        for tok in clean.split_whitespace() {
+            scan_link_paths(tok, models_dir, &mut found);
+        }
+    };
     for (_, cfg) in get(doc, "models").as_object().into_iter().flatten() {
+        if truthy(get(cfg, "unlisted")) {
+            continue;
+        }
         if let Some(cmd) = get(cfg, "cmd").as_str() {
-            merge(&mut refs, parse_cmd(&expand_macros(cmd, &macros)));
+            scan_str(cmd);
         }
     }
     for val in macros.values() {
         if let Some(s) = val.as_str() {
-            merge(&mut refs, parse_cmd(&expand_macros(s, &macros)));
+            scan_str(s);
+        }
+    }
+    let mut out = BTreeSet::new();
+    for (repo, frags) in found {
+        if frags.is_empty() {
+            out.insert((repo, String::new()));
+        } else {
+            for f in frags {
+                out.insert((repo.clone(), f));
+            }
+        }
+    }
+    out
+}
+
+/// every huggingface repo named anywhere in a swap config, including `unlisted`
+/// entries and macros, so cleanup knows which non-gguf repos belong to aimbot.
+pub fn all_repos(doc: &Value) -> BTreeSet<String> {
+    let macros = get(doc, "macros").as_object().cloned().unwrap_or_default();
+    let models_dir = macros.get(links::MODELS_DIR_MACRO).and_then(Value::as_str);
+    let mut refs = RefMap::new();
+    for (_, cfg) in get(doc, "models").as_object().into_iter().flatten() {
+        if let Some(cmd) = get(cfg, "cmd").as_str() {
+            merge(
+                &mut refs,
+                parse_cmd_with_dir(&expand_macros(cmd, &macros), models_dir),
+            );
+        }
+    }
+    for val in macros.values() {
+        if let Some(s) = val.as_str() {
+            merge(
+                &mut refs,
+                parse_cmd_with_dir(&expand_macros(s, &macros), models_dir),
+            );
         }
     }
     refs.into_keys().collect()

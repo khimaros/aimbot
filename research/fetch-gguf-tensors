@@ -282,6 +282,8 @@ def main():
     ap.add_argument("--max-age", type=int, default=sizes.MAX_AGE,
                     help="for the TREE listing; the headers themselves are immutable")
     ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--only-missing", action="store_true",
+                    help="skip repos that already have any rung in the existing capture")
     ap.add_argument("--allow-shrink", action="store_true")
     args = ap.parse_args()
 
@@ -303,6 +305,9 @@ def main():
     # with --refresh would have lost every rung that did not answer
     out = capture.previous(args.out)
     known = set() if args.reread or args.refresh else set(out)
+    known_repos = {k.split(":", 1)[0] for k in known} if args.only_missing else set()
+    if known_repos:
+        names = [r for r in names if r not in known_repos]
 
     failed, pinned = 0, sizes.pinned_files(args.registry)
     heads = sizes.drafter_repos(args.registry)
@@ -310,7 +315,7 @@ def main():
             for tag, paths in rungs(repo, args.max_age, args.refresh,
                                     pinned.get(repo, ()), repo in heads)]
     jobs += [j for j in package_rungs(capture.previous(args.audiocpp))
-             if not args.repo or j[0] in args.repo]
+             if (not args.repo or j[0] in args.repo) and j[0] not in known_repos]
     for repo, tag, paths in jobs:
         if "%s:%s" % (repo, tag) in known:
             continue

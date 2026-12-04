@@ -9,6 +9,7 @@ pub mod engine;
 pub mod groups;
 pub mod hostmem;
 pub mod ladder;
+pub mod links;
 pub mod py;
 pub mod refs;
 pub mod roster;

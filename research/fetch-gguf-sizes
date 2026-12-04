@@ -377,14 +377,18 @@ def main():
     ap.add_argument("--max-age", type=int, default=MAX_AGE,
                     help="skip revalidation entirely below this age; 0 always revalidates")
     ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--only-missing", action="store_true",
+                    help="skip repos already present in the existing capture")
     ap.add_argument("--allow-shrink", action="store_true",
                     help="write even when the result holds fewer records "
                          "than the capture on disk")
     args = ap.parse_args()
 
+    prev = capture.previous(args.out)
     out, pinned, heads = {}, pinned_files(args.registry), drafter_repos(args.registry)
     attempted = roster(args.registry)
-    for repo in attempted:
+    to_fetch = [r for r in attempted if r not in prev] if args.only_missing else attempted
+    for repo in to_fetch:
         q = quants(repo, args.max_age, args.refresh, pinned.get(repo, ()), repo in heads)
         if q is None:
             print("  %-52s unavailable" % repo, file=sys.stderr)
@@ -392,7 +396,7 @@ def main():
         out[repo] = {k: v for k, v in sorted(q.items(), key=lambda kv: kv[1])}
         print("  %-52s %d quants" % (repo, len(q)), file=sys.stderr)
 
-    out, gone = merge_sizes(capture.previous(args.out), out, set(attempted),
+    out, gone = merge_sizes(prev, out, set(attempted),
                             capture.previous(args.delisted))
     if gone:
         capture.write(args.delisted, gone, lambda g: sum(len(t) for t in g.values()))

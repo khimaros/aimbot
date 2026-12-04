@@ -593,7 +593,7 @@ target/release/aimbot refs --config host.yaml
 target/release/aimbot prefetch --config host.yaml --yes
 target/release/aimbot cleanup --config host.yaml --dry-run
 target/release/aimbot clients --api-base http://localhost:7860/v1 ~/.pi/agent/models.json
-target/release/aimbot exec sd-server --diffusion-model hf://unsloth/Z-Image-Turbo-GGUF:Q8_0
+target/release/aimbot link --config host.yaml --prune
 ```
 
 with no subcommand (or with `--flags` / `query`), `aimbot` queries the roster
@@ -611,9 +611,11 @@ the solo line. `extends:` names an example under `examples/` that the config is
 laid over. without `--config` it reads `~/.config/aimbot/models.yaml`, then
 `/etc/aimbot/models.yaml`, and without `--out` it writes
 `$XDG_STATE_HOME/aimbot/llama-swap.yaml`. passing `--manifest FILE` also emits
-a neutral json host manifest beside the llama-swap config, and generated server
-macros launch `hf://`-addressed runtimes (crispasr, stable-diffusion.cpp,
-tts.cpp, audio.cpp) through `aimbot exec`.
+a neutral json host manifest beside the llama-swap config. generated server
+macros invoke each server binary directly (no runtime wrapper), addressing
+local-path runtimes (crispasr, stable-diffusion.cpp, lora adapters) through
+stable `${models_dir}/<owner>/<repo>/<file>` symlinks pointing into the
+huggingface hub cache.
 
 a line without `engine:` runs on the engine the registry recommends for its
 rung: a release build of llama.cpp wherever one loads the file, unsloth's
@@ -643,10 +645,11 @@ the operational subcommands share the same registry and cache rules:
   from a live `/v1/models` endpoint (`--api-base`) or offline from a host
   config (`--config`), using atomic temp-file + rename writes so live file
   watchers never read a partial config.
-- `exec` rewrites `hf://owner/repo[:fragment[:scale]]` arguments (including
-  comma-separated lora lists and sharded ggufs) to local cache paths, writes
-  per-port json `--config` files under `$XDG_RUNTIME_DIR/aimbot` when launching
-  `audiocpp_server` with `--family`/`--model`, and execs in place.
+- `link` syncs deterministic symlinks under `${models_dir}` (default
+  `$XDG_CACHE_HOME/aimbot/models`, overrideable via `AIMBOT_MODELS_DIR` or
+  `vars.models_dir`) pointing at cached huggingface hub snapshot files so
+  servers launch directly without commit-hash churn; `prefetch` refreshes links
+  after downloading, and `cleanup` prunes stale or dangling links.
 
 `tests/fixtures/host/golden.yaml` holds `aimbot generate` to its expected
 output byte for byte, and `tests/query` checks the rust query cli against
@@ -683,9 +686,10 @@ an adapter entry is not a row of the dashboard or of MODELS.md: it has no
 measurement of its own, every score being its base's. `docs/data.json` ships
 it in `adapters[]` beside `models[]`, in the same shape, with the file sized
 like a drafter (`adapter.{bytes, gib}`) and `repos` narrowed to the `built_on`
-rung. that list is for llama-tools, which loads the file with
-`--lora-scaled hf://<repo>:<file>:<scale>` through hf-exec, since llama-server
-takes a lora only as a local path.
+rung. `aimbot generate` loads the file with
+`--lora-scaled ${models_dir}/<repo>/<file>:<scale>` (and host entries can also
+attach per-entry `adapters:` lists whose bare `owner/repo` entries default to
+the entry's `quant`).
 
 ## the viewer
 

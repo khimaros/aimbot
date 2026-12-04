@@ -2,6 +2,7 @@
 //! config, swap config, or ad-hoc `owner/repo[:tag]` specs via `hf download`.
 
 use crate::cache;
+use crate::links;
 use crate::load_swap_doc;
 use std::collections::BTreeSet;
 use std::io::{self, IsTerminal, Write};
@@ -150,6 +151,7 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
     let (adhoc, names): (Vec<String>, Vec<String>) =
         positional.into_iter().partition(|a| a.contains('/'));
     let mut jobs: Vec<(String, Vec<String>)> = Vec::new();
+    let mut doc_opt = None;
     if adhoc.is_empty() || !names.is_empty() {
         let doc = load_swap_doc(config, swap, data.as_deref())?;
         let filter = (!names.is_empty()).then_some(names.as_slice());
@@ -170,6 +172,7 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
             };
             jobs.push((repo, inc));
         }
+        doc_opt = Some(doc);
     }
     for spec in adhoc {
         let (repo, tag) = spec.split_once(':').unwrap_or((&spec, ""));
@@ -220,6 +223,15 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
     }
     if to_fetch.is_empty() {
         println!("\nNothing to fetch");
+        if let Some(doc) = &doc_opt {
+            let (updated, _, missing) = links::sync_links(doc)?;
+            if updated > 0 {
+                println!(">>> updated {} model symlink(s)", updated);
+            }
+            for m in &missing {
+                eprintln!("!!! {}", m);
+            }
+        }
         return Ok(0);
     }
     let total_bytes: u64 = to_fetch.iter().map(|(_, _, _, s)| *s).sum();
@@ -245,6 +257,15 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
                 failed += 1;
                 eprintln!("!!! {}", e);
             }
+        }
+    }
+    if let Some(doc) = &doc_opt {
+        let (updated, _, missing) = links::sync_links(doc)?;
+        if updated > 0 {
+            println!(">>> updated {} model symlink(s)", updated);
+        }
+        for m in &missing {
+            eprintln!("!!! {}", m);
         }
     }
     Ok(if failed > 0 { 1 } else { 0 })

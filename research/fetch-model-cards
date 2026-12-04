@@ -563,6 +563,8 @@ def main():
     ap.add_argument("--out", default="data/model-cards.json")
     ap.add_argument("--max-age", type=int, default=MAX_AGE)
     ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--only-missing", action="store_true",
+                    help="skip models already captured whose card files exist on disk")
     ap.add_argument("--allow-shrink", action="store_true",
                     help="write even when the result holds fewer records "
                          "than the capture on disk")
@@ -605,6 +607,11 @@ def main():
     for repo, m in reg.items():
         if "/" not in repo:
             continue
+        if args.only_missing and repo in before:
+            have_q = all(os.path.exists(os.path.join(cards_dir, "%s.md" % q.replace("/", "_")))
+                         for q in rungs.repo_names(m))
+            if have_q:
+                continue
         text = get(RAW % repo, "card-%s" % repo.replace("/", "_"),
                    args.max_age, args.refresh)
         keep(repo, text)
