@@ -3082,7 +3082,7 @@ test('a short measured curve defers to the fitted one below its range', () => {
   ok(m, 'a model published by one quantizer, which is what a sweep can rank');
   // its lowest arm sits above the fit, because the fallback is capped at that
   // arm: fewer bits never keep more than the sweep measured
-  const sweep = {points: [[5, 0.99], [16, 1]], kind: 'score', metric: 'synthetic',
+  const sweep = {points: [[5, 0.99], [8, 0.997], [16, 1]], kind: 'score', metric: 'synthetic',
                  quant_repo: quantChoices(m)[0].repo, discounts: true};
   D.retention.measured[m.repo] = [sweep];
   clearScores();
@@ -3090,11 +3090,14 @@ test('a short measured curve defers to the fitted one below its range', () => {
     const own = curveFor(m);
     eq(own.kind, 'measured', m.short + ' uses its own curve');
     const lo = own.points[0][0], fit = m.fit_curve;
-    const below = lo - 1, inside = (lo + own.points[own.points.length - 1][0]) / 2;
+    const below = lo - 1, inside = (lo + own.points[1][0]) / 2;
     ok(below > 0, 'there is room under the measured range');
-    // inside its range the measurement wins
+    // inside its measured segments linear interpolation wins
     near(retention(inside, m), interpAt(own.points, inside), 1e-9,
       'inside the measured range the measurement is used');
+    // across a wide upper gap to bf16, the parametric upper tail stays above linear
+    ok(retention(10.5, m) > interpAt(own.points, 10.5),
+      'upper tail to bf16 follows parametric decay rather than dragging Q8 below fit');
     // below it, the fitted curve -- and NOT the measured curve's floor
     near(retention(below, m), interpAt(fit, below), 1e-9,
       'below the measured range the fitted curve is used');
@@ -3563,7 +3566,9 @@ test('the fitted quant is the largest that clears vram, cap and floor', () => {
 test('speed columns come and go with the setting behind them', () => {
   RESET();
   ok(!shown().includes('tg') && !shown().includes('pp'), 'both are off to begin with');
-  ok(!html('#head').includes('t/s'), 'and neither is in the header');
+  ok(!html('#head').includes('tg t/s') && !html('#head').includes('pp t/s'),
+     'and neither is in the header');
+  ok(shown().includes('perf'), 'aggregate perf is on by default');
   hidden.delete('tg'); hidden.delete('pp');
   drawTable();
   ok(shown().includes('tg') && shown().includes('pp'),
@@ -3572,8 +3577,10 @@ test('speed columns come and go with the setting behind them', () => {
   setHardware({bandwidth: 0});
   ok(!shown().includes('tg'), 'clearing the bandwidth takes tg away again');
   ok(shown().includes('pp'), 'and leaves pp, which reads the other setting');
+  ok(shown().includes('perf'), 'perf stays while compute is still set');
   setHardware({flops: 0});
   ok(!shown().includes('pp'), 'clearing compute takes pp too');
+  ok(!shown().includes('perf'), 'clearing both hides perf too');
   RESET();
 });
 
@@ -3843,8 +3850,12 @@ test('the trained window is kept apart from what rope extends it to', () => {
 test('a model with no published active count gets no speed estimate', () => {
   RESET();
   setHardware({bandwidth: 256, flops: 60});
-  const m = model('ornith 1.0 35b');
-  eq(activeB(m), undefined, 'ornith publishes no active parameter count');
+  const base = model('ornith 1.0 35b');
+  const m = Object.assign(Object.create(base), {
+    facts: {...base.facts, experts: 256, params_active_b: undefined},
+    params: {...base.params, advertised_active_b: undefined},
+  });
+  eq(activeB(m), undefined, 'a sparse MoE with no active count stays undefined');
   eq(tgTps(m), null, 'so there is no generation estimate');
   eq(ppTps(m), null, 'and no prefill estimate');
   RESET();
@@ -4704,6 +4715,132 @@ test('shipped docs/aimbot.wasm carries no host home paths or username', () => {
        'wasm must not embed host username: ' + user);
   }
   eq(/\/(home|Users)\//.test(raw), false, 'wasm must not embed /home/ or /Users/ paths');
+});
+
+// curve discounting audit: MoE effective size must fall back to advertised active
+// parameters (and exclude lookup tables), Q8_0 on small models must stay near
+// lossless, reasoning evals (hle/gpqa/critpt/livebench.reasoning) must carry
+// reasoning sensitivity, and saturated 4-bench sweeps must not discount hard evals.
+test('curve discounting uses MoE advertised active size, near-lossless Q8_0, and reasoning sensitivity', () => {
+  RESET();
+  const glm = model('glm-5.3-flash');
+  ok(glm.n_eff > 60 && glm.n_eff < 95,
+     'glm-5.3-flash (321b/18b) uses geometric n_eff ~76b, not total 321b: got ' + glm.n_eff);
+  const dsv41 = model('deepseek v4.1 flash');
+  ok(dsv41.n_eff > 80 && dsv41.n_eff < 115,
+     'deepseek v4.1 flash excludes engram lookup and uses active 16b for n_eff: got ' + dsv41.n_eff);
+  const small = model('lfm3 1.7b');
+  const nobody = {repo: 'nobody/none', quant: 'Q8_0', bpw: 8.5};
+  ok(retention(8.5, small, nobody) >= 0.99,
+     'small model at Q8_0 (8.5 bpw) keeps >= 99%: got ' + retention(8.5, small, nobody));
+  eq((D.retention.sensitivity || {})['aa5.hle_diamond'], 1.2,
+     'aa5.hle_diamond carries reasoning sensitivity (1.2)');
+  eq((D.retention.sensitivity || {})['aa4.gpqa'], 1.2,
+     'aa4.gpqa carries reasoning sensitivity (1.2)');
+  ok(scaledFacet('livebench.reasoning') && scaledFacet('livebench2.reasoning'),
+     'livebench reasoning facets are quant-discounted');
+  const q4 = model('qwen4 35b a3b');
+  const iq1m = quantChoices(q4).find(q => q.repo === 'unsloth/Qwen4-35B-A3B-GGUF' && q.quant === 'UD-IQ1_M');
+  ok(iq1m, 'qwen4 35b a3b has unsloth UD-IQ1_M');
+  ok(retention(retentionBpw(q4, iq1m), q4, iq1m) < 0.85,
+     'qwen4 35b a3b UD-IQ1_M (core 2.41 bpw, kld 0.246) must not claim 98% retention: got '
+     + retention(retentionBpw(q4, iq1m), q4, iq1m));
+  RESET();
+});
+
+// text models with published active params (card/config/base) or single-expert
+// dense configs (experts === 1) must compute activeB, ppTps, and tgTps.
+test('every text model with card/config/base params reports activeB, pp and tg t/s', () => {
+  RESET();
+  filters.engines = new Set();
+  setHardware({...DEFAULT_HARDWARE, budget: 0, bandwidth: 256, flops: 60});
+  const mustHave = [
+    'kolibri 1.1', 'raon 1 mini', 'naive n0.5 flash', 'flint v1.1',
+    'laguna m.1', 'hy4 flash', 'inkling 2 mini', 'jamba reasoning 3b',
+    'ornith 1.0 35b', 'mistral large 4',
+  ];
+  mustHave.forEach(name => {
+    const m = model(name);
+    ok(m, 'found model ' + name);
+    ok(activeB(m) > 0, m.short + ' has activeB > 0, got ' + activeB(m));
+    ok(ppTps(m) > 0, m.short + ' has ppTps > 0, got ' + ppTps(m));
+    const tg = tgTps(m);
+    ok(tg && tg.empty > 0, m.short + ' has tgTps.empty > 0, got ' + JSON.stringify(tg));
+  });
+  RESET();
+});
+
+// non-unified RAM, runtime-grounded offload preferences, fitMode dropdown, and
+// multi-tier speed / default-visible aggregate perf metric.
+test('non-unified RAM and runtime-grounded offload tiers fit MoEs and respect selected runtimes', () => {
+  RESET();
+  // 24 GiB VRAM + 128 GiB System RAM desktop
+  setHardware({...DEFAULT_HARDWARE, budget: 24, reserve: 4, sram: 128, minCtx: 32768,
+               bandwidth: 1008, sramBw: 90, nvmeBw: 7, flops: 165,
+               fitMode: 'vram', offload: ['lookup', 'experts', 'components']});
+  const glm = model('glm-5.3-flash');
+  const ripple = model('ripple 65b');
+  ok(!fitsBudget(glm), 'glm-5.3-flash does not fit 24g vram-only');
+  // switch to hybrid (competent partial offload: MoE experts -> sys ram, engram -> nvme)
+  setHardware({fitMode: 'hybrid'});
+  ok(fitsBudget(glm), 'glm-5.3-flash (MoE, rf=0.95) fits 24g vram + 128g ram in hybrid mode');
+  const pg = placement(glm, activeQuant(glm));
+  ok(pg && pg.ramGib > 50 && pg.tier === 'hybrid',
+     'glm-5.3-flash places routed experts in system ram: ' + JSON.stringify(pg));
+  // dense model with floor=q4 (~38g) cannot fit 20g vram and has no experts -> excluded from hybrid
+  setHardware({floor: 'q4'});
+  ok(!fitsBudget(ripple), 'dense ripple 65b at q4+ is excluded from competent hybrid mode');
+  // switching to any-ram with layers offload enabled lets dense split across vram+ram
+  setHardware({fitMode: 'any-ram', offload: ['lookup', 'experts', 'layers', 'components']});
+  ok(fitsBudget(ripple), 'dense ripple 65b fits in any-ram mode when layers offload is enabled');
+  const pr = placement(ripple, activeQuant(ripple));
+  ok(pr && pr.ramGib > 0 && pr.tier === 'split',
+     'dense ripple 65b uses layer split placement: ' + JSON.stringify(pr));
+  // operate command emits real llama.cpp offload flags
+  const glmCmd = snippets(glm).find(s => s.label.startsWith('llama-server')).text;
+  ok(glmCmd.includes('--cpu-moe') || glmCmd.includes('--n-cpu-moe'),
+     'llama-server command emits --cpu-moe or --n-cpu-moe for offloaded MoE: ' + glmCmd);
+  // runtime grounding: selecting ONLY vllm disables llama.cpp lookup (--lazy-mode) & experts (--cpu-moe)
+  const qfn = model('qwen3.8 flash next');
+  filters.engines = new Set(['vllm']);
+  setHardware({budget: 128, reserve: 12, sram: 0, fitMode: 'vram', floor: 'none',
+               offload: ['lookup', 'experts', 'layers', 'components']});
+  const qVllm = activeQuant(qfn);
+  const pVllm = qVllm && placement(qfn, qVllm);
+  ok(!pVllm || pVllm.nvmeGib === 0,
+     'under vllm alone, lookup offload (--lazy-mode) is not applied: ' + JSON.stringify(pVllm));
+  RESET();
+});
+
+test('aggregate perf metric is visible by default and responds to vram, sram, and nvme speeds', () => {
+  RESET();
+  ok(shown().includes('perf'), 'perf column is visible by default');
+  eq(DEFAULT_HIDDEN.includes('perf'), false, 'perf is not in DEFAULT_HIDDEN');
+  const m = model('qwen4 35b a3b');
+  const p = perfEstimate(m);
+  ok(p && p.tps > 0 && p.ttft > 0 && p.gen > 0,
+     'perfEstimate returns positive turn throughput and breakdown: ' + JSON.stringify(p));
+  // offloaded MoE decode/perf scales with system RAM bandwidth
+  setHardware({...DEFAULT_HARDWARE, budget: 24, reserve: 4, sram: 128, minCtx: 32768,
+               bandwidth: 1008, sramBw: 50, nvmeBw: 7, flops: 165,
+               fitMode: 'hybrid', offload: ['lookup', 'experts', 'components']});
+  const glm = model('glm-5.3-flash');
+  const slowPerf = perfEstimate(glm).tps;
+  const slowTg = tgTps(glm).empty;
+  setHardware({sramBw: 180});
+  const fastPerf = perfEstimate(glm).tps;
+  const fastTg = tgTps(glm).empty;
+  ok(fastTg > slowTg * 1.5 && fastPerf > slowPerf * 1.3,
+     'faster system ram bandwidth (180 vs 50 gb/s) lifts offloaded MoE tg and perf: '
+     + slowTg.toFixed(1) + ' -> ' + fastTg.toFixed(1) + ' / ' + slowPerf.toFixed(1) + ' -> ' + fastPerf.toFixed(1));
+  // wasm parity on offloaded state + perf sort
+  sort = {k: 'perf', dir: -1};
+  const wasmRanked = rankedRows();
+  const jsRanked = sorted(expand(visible()));
+  eq(JSON.stringify(wasmRanked.map(x => x.repo)),
+     JSON.stringify(jsRanked.map(x => x.repo)),
+     'wasm rankedRows matches js when sorted by perf in hybrid mode');
+  RESET();
 });
 """
 

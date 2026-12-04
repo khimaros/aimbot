@@ -603,7 +603,7 @@ def main():
                     help="print {normalized name: short} for every roster model, as json")
     args = ap.parse_args()
 
-    doc = yaml.safe_load(open(args.registry))
+    doc = yaml.load(open(args.registry), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     reg = doc.get("models") or {}
     if args.names:
         # research/analyze-catalog labels requants with this, so that a model

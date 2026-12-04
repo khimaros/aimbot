@@ -152,6 +152,13 @@ def json_parity_across_default_all_weights_raw_and_ladder():
         "24gib box",
     )
     assert_json_parity(
+        ["--ram", "24", "--reserve", "4", "--sram", "128", "--ctx", "32768",
+         "--fit", "hybrid", "--sram-bw", "90", "--nvme-bw", "7", "--sort", "perf"],
+        {"ram": 24, "reserve": 4, "sram": 128, "ctx": 32768,
+         "fitMode": "hybrid", "sramBw": 90, "nvmeBw": 7, "sort": "perf"},
+        "24gib vram + 128gib sram hybrid perf",
+    )
+    assert_json_parity(
         ["--ram", "0", "--grep", "qwen3.8 27b"],
         {"ram": 0, "grep": "qwen3.8 27b"},
         "no budget",

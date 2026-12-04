@@ -387,7 +387,7 @@ def main():
 
     if not os.path.exists(args.probes):
         sys.exit("no %s -- run research/analyze-chat-templates --json first" % args.probes)
-    reg = yaml.safe_load(open(args.registry)).get("models") or {}
+    reg = yaml.load(open(args.registry), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)).get("models") or {}
     probes = json.load(open(args.probes))
     resolved = resolve(reg, probes)
 

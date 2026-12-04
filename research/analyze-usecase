@@ -1052,9 +1052,12 @@ def build(bt, registry):
         # parameters have no derived counterpart at all, because config.json
         # says how many EXPERTS route per token and not how big they are.
         entry = aa.get(ids.get("aa")) or {}
+        cparams = (cards.get(repo) or {}).get("params") or {}
         params = {k: v for k, v in
-                  (("advertised_total_b", entry.get("totalParameters")),
-                   ("advertised_active_b", entry.get("activeParameters")))
+                  (("advertised_total_b",
+                    entry.get("totalParameters") or cparams.get("params_total_b")),
+                   ("advertised_active_b",
+                    entry.get("activeParameters") or cparams.get("params_active_b")))
                   if v is not None}
         models[repo] = {"name": short, "kind": m.get("kind", "text"),
                         "params": params,

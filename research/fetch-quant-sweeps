@@ -360,7 +360,7 @@ def main():
     args = ap.parse_args()
 
     import yaml
-    reg = yaml.safe_load(open(args.registry)).get("models") or {}
+    reg = yaml.load(open(args.registry), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)).get("models") or {}
     facts = {}
     try:
         with open(os.path.join(HERE, "data", "model-facts.json")) as f:

@@ -119,7 +119,7 @@ def main():
     except (IOError, ValueError):
         sys.exit("!!! no %s -- run research/fetch-llama-support" % args.support)
 
-    reg = (yaml.safe_load(open(args.registry)) or {}).get("models") or {}
+    reg = (yaml.load(open(args.registry), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}).get("models") or {}
     blocks, skipped, stale = {}, [], []
     for repo, m in reg.items():
         # `runtime:` answers "which llama.cpp release loads this", so the kinds it

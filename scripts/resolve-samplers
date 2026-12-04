@@ -157,7 +157,7 @@ def main():
 
     with open(args.registry) as f:
         text = f.read()
-    models = yaml.safe_load(text) or {}
+    models = yaml.load(text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}
     wanted = resolve(models, load(os.path.join(DATA, "model-cards.json")),
                      load(os.path.join(DATA, "model-facts.json")),
                      load(os.path.join(DATA, "sdcpp-recipes.json")))

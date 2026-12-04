@@ -529,9 +529,40 @@ def hub_evals(repo, max_age, refresh):
         return None
 
 
+# explicit parameter counts stated in card tables or opening prose (e.g.
+# `| Active parameters / token | 3.46B |`, `23B activated`, `15.5B active`).
+# anchored on word boundaries so hex hashes and unrelated tokens never match.
+CARD_ACTIVE_TABLE = re.compile(
+    r"(?:active|activated)\s+parameters?(?:\s*/\s*token|\s+per\s+token)?"
+    r"[^|\n]{0,20}\|\s*(?:~|approx\.?|approximately\s+)?(\d+(?:\.\d+)?)\s*B\b", re.I)
+CARD_ACTIVE_PROSE = re.compile(
+    r"(?:\b(\d+(?:\.\d+)?)\s*B\s+(?:active|activated)\b"
+    r"|\b(?:active|activated)\s+parameters?\s*(?:per\s+token\s*)?(?:of|:|\bis\b)\s*"
+    r"(?:~|approx\.?|approximately\s+)?(\d+(?:\.\d+)?)\s*B\b)", re.I)
+CARD_TOTAL_TABLE = re.compile(
+    r"\btotal\s+parameters?[^|\n]{0,15}\|\s*(?:~|approx\.?|approximately\s+)?(\d+(?:\.\d+)?)\s*B\b", re.I)
+
+
+def card_params(text):
+    """Total and active parameter counts (in billions) explicitly stated on a card."""
+    body, _ = strip_frontmatter(text)
+    out = {}
+    m = CARD_ACTIVE_TABLE.search(body)
+    if m:
+        out["params_active_b"] = float(m.group(1))
+    else:
+        m = CARD_ACTIVE_PROSE.search(body)
+        if m:
+            out["params_active_b"] = float(m.group(1) or m.group(2))
+    mt = CARD_TOTAL_TABLE.search(body)
+    if mt:
+        out["params_total_b"] = float(mt.group(1))
+    return out
+
+
 # what a record reads off the card body, and what each is with no card
 CARD_FIELDS = {"claimed": {}, "others": {}, "unmatched": [], "samplers": [],
-               "summary": "", "highlights": []}
+               "summary": "", "highlights": [], "params": {}}
 
 
 def card_entry(prev, text, hub, repo, names, evals=None):
@@ -555,7 +586,7 @@ def card_entry(prev, text, hub, repo, names, evals=None):
         claimed, others, unmatched = parse_tables(p.tables + markdown_tables(text), repo, names)
         out.update(claimed=claimed, others=others, unmatched=unmatched[:20],
                    samplers=sampler_sets(text), summary=summary(text),
-                   highlights=highlights(text))
+                   highlights=highlights(text), params=card_params(text))
     else:
         out.update({k: prev.get(k, empty) for k, empty in CARD_FIELDS.items()})
     out["evals"] = prev.get("evals", []) if evals is None else evals

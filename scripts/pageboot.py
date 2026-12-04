@@ -87,7 +87,7 @@ def registry_models():
     """How many models the registry carries, counted from the registry."""
     import yaml
     reg = os.path.join(ROOT, "registry", "models.yaml")
-    return len(yaml.safe_load(open(reg)).get("models") or {})
+    return len(yaml.load(open(reg), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)).get("models") or {})
 
 
 def page_script():

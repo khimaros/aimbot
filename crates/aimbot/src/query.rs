@@ -99,6 +99,29 @@ fn parse_args(argv: &[String]) -> Result<QueryArgs, String> {
                         .map_err(|_| format!("--ram '{}' is not a number", raw))?,
                 );
             }
+            "--sram" => {
+                let raw = val(flag)?;
+                args.settings.sram = Some(
+                    raw.parse::<f64>()
+                        .map_err(|_| format!("--sram '{}' is not a number", raw))?,
+                );
+            }
+            "--sram-bw" => {
+                let raw = val(flag)?;
+                args.settings.sram_bw = Some(
+                    raw.parse::<f64>()
+                        .map_err(|_| format!("--sram-bw '{}' is not a number", raw))?,
+                );
+            }
+            "--nvme-bw" => {
+                let raw = val(flag)?;
+                args.settings.nvme_bw = Some(
+                    raw.parse::<f64>()
+                        .map_err(|_| format!("--nvme-bw '{}' is not a number", raw))?,
+                );
+            }
+            "--fit" => args.settings.fit_mode = Some(val(flag)?),
+            "--offload" => args.settings.offload = Some(split_csv(&val(flag)?)),
             "--reserve" => {
                 let raw = val(flag)?;
                 args.settings.reserve = Some(
@@ -171,6 +194,8 @@ fn check_vocab(args: &QueryArgs, vocab: &Value) -> Vec<String> {
     let caps = keys_of("caps");
     let floors = keys_of("floors");
     let presets = keys_of("presets");
+    let fit_modes = keys_of("fit_modes");
+    let offloads = keys_of("offloads");
 
     let mut bad = Vec::new();
     let mut check_many = |label: &str, given: &[String], known: &[String]| {
@@ -191,6 +216,9 @@ fn check_vocab(args: &QueryArgs, vocab: &Value) -> Vec<String> {
     check_many("engine", &args.settings.engines, &engines);
     check_many("license", &args.settings.licenses, &lics);
     check_many("publisher", &args.settings.publishers, &pubs);
+    if let Some(off) = &args.settings.offload {
+        check_many("offload", off, &offloads);
+    }
     if let Some(s) = &args.settings.sort
         && !cols.contains(s)
     {
@@ -226,6 +254,15 @@ fn check_vocab(args: &QueryArgs, vocab: &Value) -> Vec<String> {
             presets.join(", ")
         ));
     }
+    if let Some(fm) = &args.settings.fit_mode
+        && !fit_modes.contains(fm)
+    {
+        bad.push(format!(
+            "fit mode '{}' is not one of: {}",
+            fm,
+            fit_modes.join(", ")
+        ));
+    }
     bad
 }
 
@@ -257,7 +294,14 @@ fn show_list(vocab: &Value) {
         }
         println!();
     }
-    for name in ["engines", "publishers", "caps", "floors"] {
+    for name in [
+        "engines",
+        "publishers",
+        "caps",
+        "floors",
+        "fit_modes",
+        "offloads",
+    ] {
         let items: Vec<&str> = vocab
             .get(name)
             .and_then(Value::as_array)

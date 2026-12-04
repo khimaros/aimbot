@@ -97,7 +97,7 @@ def main():
     except (IOError, ValueError):
         sys.exit("!!! no %s -- run research/fetch-author-configs" % args.configs)
 
-    reg = (yaml.safe_load(open(args.registry)) or {}).get("models") or {}
+    reg = (yaml.load(open(args.registry), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}).get("models") or {}
     blocks, stale, review = {}, [], []
     for repo, m in reg.items():
         if m.get("kind") != "decision":

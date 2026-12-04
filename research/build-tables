@@ -131,18 +131,23 @@ THIRD_PARTY = ("eff_scicode", "eff_terminalbench", "gbench", "lmarena", "swerebe
 #
 #   R(bpw, n_eff) = 1 / (1 + CURVE_C * n_eff^(-CURVE_ALPHA) * (bpw - CURVE_B0)^(-CURVE_P))
 #
-# calibrated to the pooled 8b / 32b / 400b sweeps (unsloth, quesma, prism, ISTA,
-# byteshape, red hat) and precision-scaling laws (Kumar et al., Ouyang et al.):
-#   - sparse MoEs use geometric effective size sqrt(params_total_b * params_active_b)
-#     so small-active MoEs do not inherit dense 400b quantization resilience
+# calibrated to the pooled 2b / 8b / 28b / 70b / 80b+ sweeps (unsloth, quesma,
+# prism, red hat 500k evals, llama.cpp kld sweeps) and precision-scaling laws
+# (Kumar et al., Ouyang et al.):
+#   - sparse MoEs use geometric effective size sqrt(params_core_b * params_active_b)
+#     with lookup/engram/PLE tables excluded so small-active MoEs do not inherit
+#     dense 400b quantization resilience
+#   - cubic bit exponent (3.0) and inverse-sqrt size scaling (0.50) keep Q8_0
+#     near-lossless even on 1.7b-8b models while preserving the 3-bit drop and
+#     the sub-2-bpw cliff
 #   - below the lowest empirically measured bpw (1.80 for <=64b, 1.60 for larger),
 #     retention continues decaying toward zero instead of clamping flat
-CURVE_B0 = 1.30
-CURVE_P = 2.3
-CURVE_ALPHA = 0.56
-CURVE_C = 3.5
+CURVE_B0 = 1.10
+CURVE_P = 3.0
+CURVE_ALPHA = 0.50
+CURVE_C = 5.0
 CURVE_PARAMS = {"b0": CURVE_B0, "p": CURVE_P, "alpha": CURVE_ALPHA, "c": CURVE_C}
-CURVE_GRID = (1.80, 2.00, 2.25, 2.50, 2.80, 3.10, 3.50, 4.00, 4.80, 6.00, 8.00, 16.0)
+CURVE_GRID = (1.80, 2.00, 2.25, 2.50, 2.80, 3.10, 3.50, 4.00, 4.80, 6.00, 8.00, 9.00, 11.0, 16.0)
 CURVE_GRID_LARGE = (1.60,) + CURVE_GRID
 CURVE_LARGE_NEFF = 64.0
 # what a model whose parameter count nobody published reads
@@ -209,8 +214,9 @@ def registry_models():
     if _REGISTRY is None:
         import yaml
         here = os.path.dirname(os.path.abspath(__file__))
-        doc = yaml.safe_load(open(os.path.join(here, "..", "registry",
-                                               "models.yaml"))) or {}
+        doc = yaml.load(open(os.path.join(here, "..", "registry",
+                                          "models.yaml")),
+                        Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}
         _REGISTRY = doc.get("models") or {}
     return _REGISTRY
 
@@ -338,7 +344,7 @@ def registry():
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "..", "registry", "models.yaml")
         try:
-            _REGISTRY = (yaml.safe_load(open(path)) or {}).get("models") or {}
+            _REGISTRY = (yaml.load(open(path), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}).get("models") or {}
         except (IOError, ImportError):
             _REGISTRY = {}
     return _REGISTRY

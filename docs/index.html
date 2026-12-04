@@ -313,11 +313,29 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
     </label>
     <datalist id="reserve-list"></datalist>
     <label class="numbox">
+      <span class="bk">sys ram</span>
+      <input id="sram" list="sram-list" inputmode="decimal" autocomplete="off" aria-label="system ram gib" data-help="available host system ram for non-unified systems (0 = unified vram-only; used when offloading experts, layers, or encoders)">
+      <span class="bu">gib</span>
+    </label>
+    <datalist id="sram-list"></datalist>
+    <label class="numbox">
       <span class="bk">bw</span>
-      <input id="bw" list="bw-list" inputmode="decimal" autocomplete="off" aria-label="memory bandwidth gb/s" data-help="peak memory bandwidth for decode speed estimates (tg t/s)">
+      <input id="bw" list="bw-list" inputmode="decimal" autocomplete="off" aria-label="vram bandwidth gb/s" data-help="peak vram memory bandwidth for decode speed estimates (tg t/s)">
       <span class="bu">gb/s</span>
     </label>
     <datalist id="bw-list"></datalist>
+    <label class="numbox">
+      <span class="bk">ram bw</span>
+      <input id="sram-bw" list="sram-bw-list" inputmode="decimal" autocomplete="off" aria-label="system ram bandwidth gb/s" data-help="host system ram bandwidth for offloaded experts or layers (ddr4/ddr5)">
+      <span class="bu">gb/s</span>
+    </label>
+    <datalist id="sram-bw-list"></datalist>
+    <label class="numbox">
+      <span class="bk">nvme</span>
+      <input id="nvme-bw" list="nvme-bw-list" inputmode="decimal" autocomplete="off" aria-label="nvme bandwidth gb/s" data-help="nvme read bandwidth when paging lazy engram or per-layer lookup tables off disk">
+      <span class="bu">gb/s</span>
+    </label>
+    <datalist id="nvme-bw-list"></datalist>
     <label class="numbox">
       <span class="bk">flops</span>
       <input id="flops" list="flops-list" inputmode="decimal" autocomplete="off" aria-label="compute tflops" data-help="peak dense fp16 compute for prefill speed estimates (pp t/s)">
@@ -342,6 +360,8 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
     </span>
     <datalist id="floor-list"></datalist>
     <datalist id="cap-list"></datalist>
+    <select id="fit-mode" aria-label="memory fit mode" data-help="which memory tiers a model may use to fit: vram only, competent partial offload (MoE experts / nvme lookup / diffusion encoders), or general layer split"></select>
+    <span class="ms" id="offload-ms" data-help="which weight parts may offload from vram to nvme or system ram (grounded in the selected runtimes)"></span>
     <span id="kinds" class="chips"></span>
     <button id="ladder-btn" aria-pressed="true" data-help="on, one row per model at its best fitting quant. off, one row per quant rung">best quant</button>
     <button class="rst" id="reset-limit" aria-label="reset limit"></button>
@@ -579,9 +599,9 @@ const proseText = parts => !parts ? ''
 // a dense model the total it already has. never larger than the total, which
 // is what comparing a counted 29.78b against an advertised 30b produced.
 function activeB(m) {
-  const total = m.facts.params_total_b;
+  const total = m.facts.params_total_b ?? m.params.advertised_total_b;
   const a = m.facts.params_active_b ?? m.params.advertised_active_b
-    ?? (m.facts.experts ? undefined : total);
+    ?? ((m.facts.experts || 0) > 1 ? undefined : total);
   if (a === undefined) return undefined;
   return total ? Math.min(a, total) : a;
 }
@@ -612,15 +632,151 @@ let effective = true;
 // lookup tables over 4 gib (llama.cpp's TENSOR_READ_LAZY threshold) are paged
 // lazily off disk under `--lazy-mode on` instead of pinned in vram.
 let lazy = true;
-const lazyGib = q => lazy && q && q.lookupGib ? q.lookupGib : 0;
-const residentGib = q => q && q.gib ? Math.max(0, q.gib - lazyGib(q)) : q && q.gib;
-let budget = null;                  // gib of memory, or null
+// non-unified system ram (gib; 0 = unified memory / vram-only), fit tier
+// ('vram' | 'hybrid' | 'any-ram' | 'all'), and enabled offload mechanisms
+// (grounded in what the selected runtimes actually support).
+let sram = 0;
+let fitMode = 'vram';
+let offload = new Set(['lookup', 'experts', 'components']);
+let DEFAULT_OFFLOAD = ['lookup', 'experts', 'components'];
+const FIT_MODES = [
+  {k: 'vram', t: 'fits vram',
+   help: 'weights (minus enabled nvme lookup tables), kv cache and drafter must fit in vram'},
+  {k: 'hybrid', t: 'fits vram + ram (competent)',
+   help: 'fits vram, or offloads sparse MoE experts / diffusion encoders to system ram under a runtime that supports it'},
+  {k: 'any-ram', t: 'fits vram + ram (all)',
+   help: 'allows general partial layer offloading to system ram for any model that fits vram + system ram'},
+  {k: 'all', t: 'show all (ignore fit)',
+   help: 'do not filter out models that exceed memory'},
+];
+const OFFLOAD_KINDS = [
+  {k: 'lookup', t: 'engram / lookup -> nvme',
+   help: 'page large (>4 gib) engram and per-layer embedding lookup tables off nvme (--lazy-mode on)'},
+  {k: 'experts', t: 'MoE experts -> sys ram',
+   help: 'keep attention and shared layers in vram while offloading sparse routed experts to system ram (--n-cpu-moe / --cpu-moe)'},
+  {k: 'layers', t: 'partial layers -> sys ram',
+   help: 'split transformer layers across vram and system ram (-ngl / --cpu-offload-gb)'},
+  {k: 'components', t: 'encoders / vae -> sys ram',
+   help: 'offload diffusion text encoders and vae components to system ram (--offload-to-cpu)'},
+];
+const runtimeOffloads = eng => {
+  const rt = (RUNTIMES || []).find(r => r.k === eng);
+  return (rt && rt.offload) || [];
+};
+function rungSelectedEngines(m, q) {
+  if (!m || !q) return [];
+  const all = [...rungEngines(m, q, crispasrNamed(m))];
+  if (filters.engines.size) {
+    const picked = all.filter(e => filters.engines.has(e));
+    if (picked.length) return picked;
+  }
+  return all.length ? all : (m.engines || []);
+}
+const runtimeSupportsOffload = (m, q, kind) =>
+  !m || !q ? (RUNTIMES || []).some(r => (!filters.engines.size || filters.engines.has(r.k))
+                                        && (r.offload || []).includes(kind))
+           : rungSelectedEngines(m, q).some(e => runtimeOffloads(e).includes(kind));
+function canOffload(m, q, kind) {
+  if (!offload.has(kind)) return false;
+  if (kind === 'lookup' && !lazy) return false;
+  if (!runtimeSupportsOffload(m, q, kind)) return false;
+  if (kind === 'experts') return (m && (m.facts.experts || 0) > 1);
+  if (kind === 'components') return !!(m && (m.kind === 'image' || m.kind === 'video'));
+  return true;
+}
+function routedFrac(m) {
+  if (!m || !((m.facts.experts || 0) > 1)) return 0;
+  if (m.facts.routed_frac > 0) return Math.min(0.98, m.facts.routed_frac);
+  const tot = m.facts.params_total_b ?? m.params.advertised_total_b;
+  const act = activeB(m);
+  if (tot && act && act < tot) return Math.min(0.98, Math.max(0, (tot - act) / tot));
+  return 0;
+}
+const lazyGib = (q, m) => q && q.lookupGib
+  && (m ? canOffload(m, q, 'lookup') : (lazy && offload.has('lookup')))
+  ? q.lookupGib : 0;
+const residentGib = (q, m) => q && q.gib ? Math.max(0, q.gib - lazyGib(q, m)) : q && q.gib;
+let budget = null;                  // gib of vram, or null
 // weights are not the whole resident set: the kv cache grows with context and
 // the compute buffers are not free either. what is left after that reserve is
 // what a quant has to fit in, which is why build-tables budgets 105 of a 128gb
 // box rather than 128.
 let reserve = 0;
 const usable = () => budget === null ? null : Math.max(0, budget - reserve);
+
+// memory placement of one rung across vram, system ram, and nvme, grounded in
+// the user's offload choices and what the selected runtimes actually support.
+function placement(m, q, vramRoomOverride) {
+  const out = {fits: false, tier: 'none', vramGib: 0, ramGib: 0, nvmeGib: 0,
+               expsRamFrac: 0, layersRamFrac: 0, nCpuMoe: 0, cpuMoe: false,
+               ngl: null, cpuOffloadGb: 0, offloadToCpu: false};
+  if (!q || !q.gib) return out;
+  const nvmeGib = lazyGib(q, m);
+  const wGib = Math.max(0, q.gib - nvmeGib);
+  out.nvmeGib = nvmeGib;
+  if (!budget) {
+    out.fits = true;
+    out.vramGib = wGib;
+    out.tier = nvmeGib > 0 ? 'vram+nvme' : 'vram';
+    return out;
+  }
+  const vramRoom = vramRoomOverride !== undefined
+    ? vramRoomOverride : usable() - kvGib(m, wantCtx(m)) - draftGib(m, q);
+  if (wGib <= vramRoom) {
+    out.fits = true;
+    out.vramGib = wGib;
+    out.tier = nvmeGib > 0 ? 'vram+nvme' : 'vram';
+    return out;
+  }
+  const sramRoom = sram > 0 ? sram : 0;
+  const allowHybrid = fitMode !== 'vram';
+  if (sramRoom > 0 && allowHybrid && vramRoom > 0) {
+    const spill = wGib - vramRoom;
+    // 1. sparse MoE routed experts -> system ram (--n-cpu-moe / --cpu-moe)
+    if (canOffload(m, q, 'experts')) {
+      const rf = routedFrac(m);
+      const expsGib = wGib * rf;
+      const coreGib = wGib - expsGib;
+      if (rf > 0 && coreGib <= vramRoom && spill <= expsGib && spill <= sramRoom) {
+        const frac = spill / expsGib;
+        const nMoe = m.facts.moe_layers || m.facts.layers || 0;
+        out.fits = true;
+        out.tier = 'hybrid';
+        out.vramGib = vramRoom;
+        out.ramGib = spill;
+        out.expsRamFrac = frac;
+        out.cpuMoe = frac >= 0.98;
+        out.nCpuMoe = nMoe > 0 ? Math.min(nMoe, Math.max(1, Math.ceil(frac * nMoe))) : 0;
+        return out;
+      }
+    }
+    // 2. diffusion text encoder / vae -> system ram (--offload-to-cpu)
+    if (canOffload(m, q, 'components') && spill <= sramRoom) {
+      out.fits = true;
+      out.tier = 'hybrid';
+      out.vramGib = vramRoom;
+      out.ramGib = spill;
+      out.offloadToCpu = true;
+      return out;
+    }
+    // 3. general layer split -> system ram (-ngl / --cpu-offload-gb)
+    if ((fitMode === 'any-ram' || fitMode === 'all') && canOffload(m, q, 'layers')
+        && spill <= sramRoom && vramRoom >= 1.0) {
+      const frac = spill / wGib;
+      const layers = m.facts.layers || 0;
+      out.fits = true;
+      out.tier = 'split';
+      out.vramGib = vramRoom;
+      out.ramGib = spill;
+      out.layersRamFrac = frac;
+      out.ngl = layers > 0 ? Math.max(0, Math.floor((1 - frac) * layers)) : 0;
+      out.cpuOffloadGb = Math.ceil(spill);
+      return out;
+    }
+  }
+  out.vramGib = wGib;
+  return out;
+}
 
 // the quant ladder's ceiling and floor, and every other default, come from
 // `registry/dashboard.yaml` through `docs/data.json`. they are judgements --
@@ -683,7 +839,8 @@ const capBits = () => {
 };
 
 function affordable(m, all, room) {
-  const fits = all.filter(c => c.gib && residentGib(c) <= room);
+  const fits = all.filter(c => c.gib && (room === Infinity
+    ? true : placement(m, c, room).fits));
   if (!laddered(m)) {
     // a PREFERENCE, so it yields rather than emptying the list: pyannote
     // publishes one f32 file and nothing else, and a ceiling that hid it would
@@ -829,7 +986,9 @@ const wantCtx = m => m.facts.context_native
 function fitContext(m) {
   const q = activeQuant(m), a = m.facts.attn, native = m.facts.context_native;
   if (!budget || !q || !q.gib || !a || !native) return null;
-  const room = (usable() - residentGib(q) - draftGib(m, q)) * (1024 ** 3);
+  const p = placement(m, q);
+  const vramUsed = p.ramGib > 0 ? p.vramGib : residentGib(q, m);
+  const room = (usable() - vramUsed - draftGib(m, q)) * (1024 ** 3);
   if (room <= 0) return 0;
   const perTok = kvPerToken(a);
   const windowed = a.window ? a.other_layers * a.window * perTok : 0;
@@ -843,9 +1002,12 @@ function fitContext(m) {
 // that repo publishes. what the repo is (its role, the crispasr backend that
 // reads it, whether its build drafts) rides on each of its rungs, and what the
 // registry writes about one file rides on that rung alone.
+let choicesOf = new WeakMap();
 function quantChoices(m) {
+  const repos = m.repos;
+  if (repos && choicesOf.has(repos)) return choicesOf.get(repos);
   const seen = new Map();
-  (m.repos || []).forEach(r => (r.available || []).forEach(a => {
+  (repos || []).forEach(r => (r.available || []).forEach(a => {
     const key = r.repo + ':' + a.quant;
     if (seen.has(key)) return;
     // `file` is what to fetch, `quant` is what to call it. they differ where
@@ -870,7 +1032,9 @@ function quantChoices(m) {
                    // references and all -- for the page that links them
                    note: a.note ? proseText(a.note) : undefined, noteParts: a.note});
   }));
-  return [...seen.values()];
+  const out = [...seen.values()];
+  if (repos) choicesOf.set(repos, out);
+  return out;
 }
 
 // whether a rung can draft at all. the capability is a property of the GGUF
@@ -907,7 +1071,24 @@ function bestOf(m, all) {
   return fits.length ? byQuality(fits, m)[0] : null;
 }
 
-const bestRung = m => bestOf(m, rungPool(m));
+let bestRungState = null;
+let bestRungCache = new WeakMap();
+function rungStateKey() {
+  return budget + '|' + reserve + '|' + sram + '|' + fitMode + '|' + minCtx + '|' + cap + '|'
+    + floor + '|' + lazy + '|' + [...offload].sort().join(',') + '|'
+    + [...filters.engines].sort().join(',');
+}
+function bestRung(m) {
+  const sk = rungStateKey();
+  if (sk !== bestRungState) {
+    bestRungState = sk;
+    bestRungCache = new WeakMap();
+  }
+  if (bestRungCache.has(m)) return bestRungCache.get(m);
+  const q = bestOf(m, rungPool(m));
+  bestRungCache.set(m, q);
+  return q;
+}
 
 // --- speculative decoding ----------------------------------------------------
 //
@@ -1032,7 +1213,7 @@ function smallestRung(m) {
   // a repo that publishes no sizes has not failed to be small, and the lowest
   // rung by type is the answer that does not invent a measurement
   if (!sized.length) return byQuality(all, m).slice(-1)[0] || null;
-  return sized.reduce((a, b) => (residentGib(b) < residentGib(a) ? b : a));
+  return sized.reduce((a, b) => (residentGib(b, m) < residentGib(a, m) ? b : a));
 }
 // an entry with no quants at all -- onnx-only weights the roster carries to say
 // what it is MISSING -- has no size to weigh, and answering "does it fit" with
@@ -1114,37 +1295,144 @@ function expand(models) {
 // promise. 256 gb/s of strix halo through this arrives at the 160 gb/s
 // build-tables measures.
 let BW_EFFICIENCY = 0;
+let SRAM_EFFICIENCY = 0.55;
+let NVME_EFFICIENCY = 0.50;
 let FLOPS_EFFICIENCY = 0;
 let BANDWIDTHS = [];
+let SRAM_BANDWIDTHS = [];
+let NVME_BANDWIDTHS = [];
 let FLOPSES = [];
 let bandwidth = 0;
+let sramBw = 90;
+let nvmeBw = 7;
 let flops = 0;
 let allQuants = false;             // one row per model, or one per rung offered
+
+// standard interactive turn shape for the aggregate `perf` metric: 4k prompt +
+// 512 generated tokens at 16k working context (capped to each model's window).
+const PERF_PROMPT = 4096;
+const PERF_GEN = 512;
+const PERF_WORK_CTX = 16384;
+// effective nvme lookup transfer+latency equivalent per decode token (~0.57 ms
+// at gen4 7 gb/s * 0.50 efficiency) when lazy tables are paged off disk.
+const NVME_LOOKUP_GB = 0.002;
+const PREFILL_RAM_BATCH = 64;
+
+// share of per-token active weight bytes resident in system ram under the
+// current placement (routed expert offload or general layer split).
+function activeRamShare(m, q, p) {
+  if (!p || !(p.ramGib > 0)) return 0;
+  if (p.expsRamFrac > 0) {
+    const a = activeB(m);
+    const rf = routedFrac(m);
+    if (!a || !rf) return p.expsRamFrac;
+    const rawTot = m.facts.params_total_b ?? m.params.advertised_total_b ?? a;
+    const coreTot = rawTot * (1 - (q.lookup || 0));
+    const activeExps = (coreTot > a && (m.facts.experts || 0) > 1 && m.facts.experts_active)
+      ? Math.min(a, coreTot * rf * (m.facts.experts_active / m.facts.experts))
+      : a * rf;
+    return Math.min(1, Math.max(0, (activeExps / a) * p.expsRamFrac));
+  }
+  if (p.layersRamFrac > 0) return Math.min(1, Math.max(0, p.layersRamFrac));
+  return 0;
+}
+
+// decode tokens/sec at a given context length across vram, system ram, and nvme
+// tiers. reduces identically to `y * eff / (weights + kv)` when vram-resident.
+function tgAt(m, q, ctx) {
+  const a = activeB(m);
+  const bpw = q && (rungBpw(q) || q.realBpw);
+  if (!bandwidth || !q || !bpw || a === undefined) return null;
+  const p = placement(m, q);
+  const vramEff = bandwidth * 1e9 * BW_EFFICIENCY;
+  const totalBytes = a * 1e9 * bpw / 8;
+  const ramShare = activeRamShare(m, q, p);
+  const vramBytes = totalBytes * (1 - ramShare);
+  const ramBytes = totalBytes * ramShare;
+  const kvBytes = ctx > 0 ? kvGib(m, ctx) * (1024 ** 3) : 0;
+  let t = (vramBytes + kvBytes) / vramEff;
+  if (ramBytes > 0) {
+    const sramEff = (sramBw || 90) * 1e9 * SRAM_EFFICIENCY;
+    t += ramBytes / sramEff;
+  }
+  if (p.nvmeGib > 0) {
+    const nvmeEff = (nvmeBw || 7) * 1e9 * NVME_EFFICIENCY;
+    if (nvmeEff > 0) t += (NVME_LOOKUP_GB * 1e9) / nvmeEff;
+  }
+  const y = draftYield(m, q);
+  return t > 0 ? y / t : null;
+}
 
 // two bounds rather than one number. decode reads the active weights every
 // step, and the whole cache with them -- which starts empty and ends up the
 // bigger half for a model that skimped on gqa. `empty` is the figure everyone
 // quotes; `full` is what it decays to with the context you asked for resident.
-// ling 3.0 flash is the case that makes the difference worth printing: 42 full
-// attention layers at 32 kv heads is 84 gib of cache at 128k, against 5 gib of
-// active weights.
 function tgTps(m) {
-  const q = activeQuant(m), a = activeB(m);
-  if (!bandwidth || !q || !q.bpw || a === undefined) return null;
-  const eff = bandwidth * 1e9 * BW_EFFICIENCY;
-  const weights = a * 1e9 * q.bpw / 8;
-  const y = draftYield(m, q);
-  return {empty: y * eff / weights,
-          full: y * eff / (weights + kvGib(m, wantCtx(m)) * (1024 ** 3)),
-          draft: y};
+  const q = activeQuant(m);
+  if (!q) return null;
+  const empty = tgAt(m, q, 0);
+  if (empty === null) return null;
+  const full = tgAt(m, q, wantCtx(m)) ?? empty;
+  return {empty, full, draft: draftYield(m, q), tier: placement(m, q).tier};
 }
 
-// prefill is two flops per active weight per token and ignores attention's
-// quadratic term, so it reads optimistic on a long prompt. it does not depend
-// on the quant: llama.cpp dequantizes to compute either way.
-function ppTps(m) {
+// prefill tokens/sec at a given prompt length (0 = linear-only bound; >0 adds
+// quadratic attention flops over full/windowed layers and cpu ram weight stream).
+function ppAt(m, q, promptCtx) {
   const a = activeB(m);
-  return flops && a !== undefined ? flops * 1e12 * FLOPS_EFFICIENCY / (2 * a * 1e9) : null;
+  if (!flops || a === undefined) return null;
+  const computeEff = flops * 1e12 * FLOPS_EFFICIENCY;
+  let attnFlops = 0;
+  if (promptCtx > 0 && m.facts.attn && m.facts.hidden) {
+    const g = m.facts.attn;
+    const fullAttn = (g.full_layers || 0) * promptCtx;
+    const winAttn = g.window ? (g.other_layers || 0) * Math.min(promptCtx, g.window) : 0;
+    attnFlops = 2 * m.facts.hidden * (fullAttn + winAttn);
+  }
+  let t = (2 * a * 1e9 + attnFlops) / computeEff;
+  const p = q ? placement(m, q) : null;
+  const ramShare = q ? activeRamShare(m, q, p) : 0;
+  if (ramShare > 0) {
+    const bpw = rungBpw(q) || q.realBpw || 4;
+    const ramBytes = (a * 1e9 * bpw / 8) * ramShare;
+    const sramEff = (sramBw || 90) * 1e9 * SRAM_EFFICIENCY;
+    t += (ramBytes / sramEff) / PREFILL_RAM_BATCH;
+  }
+  return t > 0 ? 1 / t : null;
+}
+
+function ppTps(m) {
+  return ppAt(m, activeQuant(m), 0);
+}
+
+// aggregate computational performance: effective wall-clock output tokens/sec
+// for a standard interactive turn (4k prompt prefill + 512 reply at 16k working
+// context, capped to the model's window), accounting for attention geometry,
+// kv cache bandwidth, speculative draft yield, and vram/ram/nvme offloading.
+function perfEstimate(m) {
+  const q = activeQuant(m);
+  const a = activeB(m);
+  if (a === undefined || (!bandwidth && !flops)) return null;
+  const capCtx = m.facts.context_native || minCtx || PERF_WORK_CTX;
+  const promptTok = Math.min(PERF_PROMPT, capCtx);
+  const workCtx = Math.min(PERF_WORK_CTX, wantCtx(m) || capCtx);
+  const tgWork = q && bandwidth ? tgAt(m, q, workCtx) : null;
+  const ppPrompt = flops ? ppAt(m, q, promptTok) : null;
+  if (tgWork === null && ppPrompt === null) return null;
+  let tpsVal, ttft = 0, gen = 0;
+  if (tgWork !== null && ppPrompt !== null) {
+    ttft = promptTok / ppPrompt;
+    gen = PERF_GEN / tgWork;
+    tpsVal = PERF_GEN / (ttft + gen);
+  } else if (tgWork !== null) {
+    gen = PERF_GEN / tgWork;
+    tpsVal = tgWork;
+  } else {
+    ttft = promptTok / ppPrompt;
+    tpsVal = ppPrompt / 16;
+  }
+  return {tps: tpsVal, ttft, gen, tgWork, ppPrompt,
+          promptTok, workCtx, tier: q ? placement(m, q).tier : 'vram'};
 }
 
 // the curve for ONE RUNG -- the one scored, unless a caller names another: the
@@ -1241,8 +1529,26 @@ function interpolate(c, bpw) {
 // whose sweep kept 0.655 at 2.2) and fewer bits never keep more
 const readFit = (pts, nEff, bpw) => bpw < pts[0][0]
   ? Math.min(retentionParam(bpw, nEff), pts[0][1]) : interpolate(pts, bpw);
+// when a measured curve jumps from its highest quantized arm directly to the
+// bf16 anchor (e.g. 5.09 -> 16.0 bpw), linear interpolation drags Q6_K/Q8_0
+// below the fitted curve; shape that upper tail with the parametric decay ratio
+// so it passes through both endpoints and matches empirical Q6/Q8 recovery.
+function readMeasured(pts, nEff, bpw) {
+  if (pts.length >= 2) {
+    const [x0, y0] = pts[pts.length - 2];
+    const [x1, y1] = pts[pts.length - 1];
+    if (bpw > x0 && bpw < x1 && x1 >= 15 && y1 >= 0.9999 && x0 < 12) {
+      const f0 = retentionParam(x0, nEff), f = retentionParam(bpw, nEff);
+      if (f0 < 1 && f >= f0) {
+        return Math.min(1, Math.max(y0, 1 - (1 - y0) * (1 - f) / (1 - f0)));
+      }
+    }
+  }
+  return interpolate(pts, bpw);
+}
 const readCurve = (c, bpw) => c.kind === 'measured' && bpw < c.points[0][0]
   ? Math.min(readFit(c.fit, c.nEff, bpw), c.points[0][1])
+  : c.kind === 'measured' ? readMeasured(c.points, c.nEff, bpw)
   : c.kind === 'fitted' ? readFit(c.points, c.nEff, bpw) : interpolate(c.points, bpw);
 const retention = (bpw, m, q = activeQuant(m)) => readCurve(curveFor(m, q), bpw);
 
@@ -1268,12 +1574,10 @@ function rungKeeps(m) {
 }
 const modelRetention = m => effective ? rungKeeps(m) ?? 1 : 1;
 
-// whether the rung being served sits below everything the curve measured, where
-// `retention` returns the lowest fitted point forever rather than continuing to
-// fall. the fitted curve stops at quesma's qwen3.8 27b arm at 1.80 bpw, which
-// scored at chance, and nothing has been measured under it: a 1.67 bpw rung
-// reads as keeping that arm's 28%, which is an upper bound rather than a
-// prediction.
+// whether the rung being served sits below the curve's lowest empirically
+// measured anchor, where `readFit` extrapolates smoothly down the parametric
+// tail (`retentionParam`) rather than interpolating measured points. the fitted
+// curve stops at quesma's qwen3.8 27b arm at 1.80 bpw (1.60 for large models).
 function belowCurve(m, q = m && activeQuant(m)) {
   if (!m || m.native_low_bpw) return false;
   return !!(q && rungBpw(q) && retentionBpw(m, q) < curveFor(m, q).points[0][0]);
@@ -1328,24 +1632,28 @@ let pctCache = null;
 function facetPctRaw(m, key) {
   const f = m.facets[key];
   if (!effective || !scaledFacet(key)) return f.pct;
-  if (!pctCache) {
-    pctCache = {};
-    const all = new Set();
-    D.models.forEach(x => Object.keys(x.facets).forEach(k => all.add(k)));
-    all.forEach(k => {
-      if (!scaledFacet(k)) return;
-      pctCache[k] = D.models.filter(x => x.facets[k]).map(x => facetValue(x, k));
-    });
+  if (!pctCache) pctCache = {};
+  let pop = pctCache[key];
+  if (!pop) {
+    pop = [];
+    for (let i = 0; i < D.models.length; i++) {
+      const x = D.models[i];
+      if (x.facets[key]) pop.push(facetValue(x, key));
+    }
+    pctCache[key] = pop;
   }
-  const pop = pctCache[key] || [];
   if (pop.length < 2) return null;
   const v = facetValue(m, key);
   // the same plotting position analyze-usecase computes for the raw values --
   // half the ties counted -- or effective mode would rank a cohort by one rule
   // and raw mode by another, and only one of them would give the bottom of a
   // three-model cohort a number that is not zero
-  return Math.round(100 * (pop.filter(x => x < v).length
-    + 0.5 * pop.filter(x => x === v).length) / pop.length);
+  let below = 0, ties = 0;
+  for (let i = 0; i < pop.length; i++) {
+    if (pop[i] < v) below++;
+    else if (pop[i] === v) ties++;
+  }
+  return Math.round(100 * (below + 0.5 * ties) / pop.length);
 }
 
 function facetPct(m, key) {
@@ -1759,20 +2067,22 @@ const COLUMNS = [
        + `<span class="sub"> ${esc(quantAuthor(q))}</span></td>`;
    }},
   {k: 'size', t: 'gib', num: true,
-   get: m => readQuant(m) ? residentGib(readQuant(m)) + draftGib(m, readQuant(m)) : -1,
-   help: 'resident weight size in gib before kv cache (-l excludes lazy lookup table, +d includes drafter)',
+   get: m => readQuant(m) ? residentGib(readQuant(m), m) + draftGib(m, readQuant(m)) : -1,
+   help: 'resident weight size in gib before kv cache (-l excludes lazy lookup table, +d includes drafter, +ram shows system ram spill)',
    cell: m => {
      const q = readQuant(m);
      if (!q || q.gib === undefined) return '<td class="n"><span class="faint">-</span></td>';
-     const d = draftGib(m, q), l = lazyGib(q), res = residentGib(q) + d;
+     const d = draftGib(m, q), p = placement(m, q), l = p.nvmeGib, res = residentGib(q, m) + d;
      const parts = [];
-     if (l || d) parts.push(`${gib(q.gib)} weights`);
+     if (l || d || p.ramGib > 0) parts.push(`${gib(q.gib)} weights`);
+     if (p.ramGib > 0) parts.push(`(${gib(p.vramGib)} vram + ${gib(p.ramGib)} sys ram)`);
      if (l) parts.push(`- ${gib(l)} lazy table (--lazy-mode on)`);
      if (d) parts.push(`+ ${gib(d)} for ${esc(m.speculative.draft.file)}, the ${esc(draftKind(m))} head`);
      return `<td class="n${!activeQuant(m) ? ' warn' : ''}"${parts.length ? ` title="${parts.join(' ')}"` : ''}>`
        + `${gib(res)}`
        + (d ? '<span class="sub"> +d</span>' : '')
-       + (l ? '<span class="sub"> -l</span>' : '') + '</td>';
+       + (l ? '<span class="sub"> -l</span>' : '')
+       + (p.ramGib > 0 ? '<span class="sub"> +ram</span>' : '') + '</td>';
    }},
   {k: 'kv', t: 'kv gib', num: true, get: m => kvGib(m, wantCtx(m)),
    help: 'f16 kv cache size in gib at the configured context length',
@@ -1803,6 +2113,21 @@ const COLUMNS = [
   {k: 'bpw', t: 'bpw', num: true, get: m => (readQuant(m) || {}).bpw ?? -1,
    help: 'average bits per weight of the selected quant file',
    cell: m => `<td class="n dim">${num((readQuant(m) || {}).bpw, 2) || '-'}</td>`},
+  {k: 'perf', t: 'perf', num: true, get: m => (perfEstimate(m) || {}).tps ?? -1,
+   help: 'effective turn throughput (~t/s for a 4k prompt + 512 reply at working context) combining prefill, kv-aware decode, drafting, and vram/ram/nvme offloading',
+   cell: m => {
+     const p = perfEstimate(m);
+     if (!p) return noEstimate(bandwidth || flops, 'set bandwidth or compute under hardware');
+     const badge = p.tier === 'hybrid' || p.tier === 'split' ? ' ram'
+       : p.tier === 'vram+nvme' ? ' nvme' : '';
+     const tip = `~${tps(p.tps)} t/s effective (${ctxLabel(p.promptTok)} prompt ${num(p.ttft, 1)}s`
+       + ` + ${PERF_GEN} reply ${num(p.gen, 1)}s @ ${ctxLabel(p.workCtx)} ctx`
+       + (p.tgWork ? `; decode ${tps(p.tgWork)} t/s` : '')
+       + (p.ppPrompt ? `, prefill ${tps(p.ppPrompt)} t/s` : '')
+       + `; ${p.tier})`;
+     return `<td class="n dim" title="${esc(tip)}">~${tps(p.tps)}`
+       + (badge ? `<span class="sub">${badge}</span>` : '') + '</td>';
+   }},
   {k: 'tg', t: 'tg t/s', num: true, get: m => (tgTps(m) || {}).empty ?? -1,
    help: 'estimated decode speed in tokens/sec from bandwidth, active weights, and speculative yield (second figure at full context)',
    cell: m => {
@@ -1937,7 +2262,7 @@ const col = k => COLUMNS.find(c => c.k === k);
 // a column of `-` reads as missing data rather than as a setting you have not
 // made, so the two estimates come and go with the hardware figure behind them
 // instead of being one more thing to find under the gear
-const NEEDS = {tg: () => !!bandwidth, pp: () => !!flops};
+const NEEDS = {tg: () => !!bandwidth, pp: () => !!flops, perf: () => !!(bandwidth || flops)};
 const available = k => !NEEDS[k] || NEEDS[k]();
 const shown = () => order.filter(k => !hidden.has(k) && available(k));
 
@@ -2183,7 +2508,8 @@ function sorted(rows) {
 // snapshot of mutable view state for the wasm roster engine.
 const rosterState = () => ({
   weights: W,
-  budget, reserve, minCtx, cap, floor, bandwidth, flops, effective, lazy, allQuants,
+  budget, reserve, sram, fitMode, offload: [...offload],
+  minCtx, cap, floor, bandwidth, sramBw, nvmeBw, flops, effective, lazy, allQuants,
   sort, order, hidden: [...hidden],
   filters: {
     q: filters.q,
@@ -2235,13 +2561,18 @@ function applyConfig(cfg) {
   cap = cfg.hardware.cap;
   floor = cfg.hardware.floor;
   BW_EFFICIENCY = cfg.speed.bandwidth_efficiency;
+  SRAM_EFFICIENCY = cfg.speed.sram_efficiency ?? 0.55;
+  NVME_EFFICIENCY = cfg.speed.nvme_efficiency ?? 0.50;
   FLOPS_EFFICIENCY = cfg.speed.flops_efficiency;
   KV_BYTES = cfg.speed.kv_bytes;
   BANDWIDTHS = cfg.speed.bandwidths.map(b => [b.value, b.label]);
+  SRAM_BANDWIDTHS = (cfg.speed.sram_bandwidths || []).map(b => [b.value, b.label]);
+  NVME_BANDWIDTHS = (cfg.speed.nvme_bandwidths || []).map(b => [b.value, b.label]);
   FLOPSES = cfg.speed.flopses.map(f => [f.value, f.label]);
+  DEFAULT_OFFLOAD = [...(cfg.hardware.offload || ['lookup', 'experts', 'components'])].sort();
   DEFAULT_ORDER = cfg.columns.order;
   DEFAULT_HIDDEN = cfg.columns.hidden;
-  DEFAULT_HARDWARE = cfg.hardware;
+  DEFAULT_HARDWARE = {...cfg.hardware, offload: DEFAULT_OFFLOAD};
   DEFAULT_FLAGS = cfg.filters.flags;
   DEFAULT_MODALITIES = cfg.filters.modalities;
   DEFAULT_MODALITY = cfg.filters.modalities[0];
@@ -2286,19 +2617,27 @@ function loadRoster(payload) {
              minParams: null, maxParams: null};
   budget = DEFAULT_HARDWARE.budget;
   reserve = DEFAULT_HARDWARE.reserve;
+  sram = DEFAULT_HARDWARE.sram || 0;
+  fitMode = DEFAULT_HARDWARE.fitMode || 'vram';
+  offload = new Set(DEFAULT_OFFLOAD);
   minCtx = DEFAULT_HARDWARE.minCtx;
   cap = DEFAULT_HARDWARE.cap;
   floor = DEFAULT_HARDWARE.floor;
   bandwidth = DEFAULT_HARDWARE.bandwidth;
+  sramBw = DEFAULT_HARDWARE.sramBw || 90;
+  nvmeBw = DEFAULT_HARDWARE.nvmeBw || 7;
   flops = DEFAULT_HARDWARE.flops;
   effective = true;
-  lazy = true;
+  lazy = offload.has('lookup');
   allQuants = false;
   scaledSet = null;
   codeSet = null;
   evidenceOf = null;
   pctCache = null;
   kindFacets = null;
+  choicesOf = new WeakMap();
+  bestRungState = null;
+  bestRungCache = new WeakMap();
   clearScores();
   if (typeof CORE !== 'undefined' && CORE && CORE.rosterLoad) {
     CORE.rosterLoad(payload);
@@ -2315,13 +2654,28 @@ function applySettings(o) {
   // which is what its own `#ram` control does with it
   if (o.ram !== undefined && o.ram !== null) budget = o.ram > 0 ? o.ram : null;
   if (o.reserve !== undefined && o.reserve !== null) reserve = o.reserve;
+  if (o.sram !== undefined && o.sram !== null) sram = Math.max(0, o.sram);
+  if (o.fitMode) {
+    fitMode = o.fitMode;
+    if (fitMode === 'all') filters.flags.delete('fits');
+    else filters.flags.add('fits');
+  }
+  if (o.offload && Array.isArray(o.offload)) {
+    offload = new Set(o.offload);
+    lazy = offload.has('lookup');
+  }
   if (o.ctx !== undefined && o.ctx !== null) minCtx = o.ctx;
   if (o.cap) cap = o.cap;
   if (o.floor) floor = o.floor;
   if (o.bandwidth !== undefined && o.bandwidth !== null) bandwidth = o.bandwidth;
+  if (o.sramBw !== undefined && o.sramBw !== null) sramBw = o.sramBw;
+  if (o.nvmeBw !== undefined && o.nvmeBw !== null) nvmeBw = o.nvmeBw;
   if (o.flops !== undefined && o.flops !== null) flops = o.flops;
   if (o.raw !== undefined) effective = !o.raw;
-  if (o.lazy !== undefined && o.lazy !== null) lazy = !!o.lazy;
+  if (o.lazy !== undefined && o.lazy !== null) {
+    lazy = !!o.lazy;
+    if (lazy) offload.add('lookup'); else offload.delete('lookup');
+  }
   if (o.ladder !== undefined) allQuants = !!o.ladder;
   // the page opens with filters already on, so naming one REPLACES that
   // default and `all` drops the four of them
@@ -2361,6 +2715,8 @@ const vocabulary = () => ({
   engines: [...new Set(D.models.flatMap(m => m.engines || []))].sort(),
   publishers: [...new Set(D.models.map(m => m.publisher))].sort(),
   caps: CAPS.map(c => c[0]), floors: FLOORS.map(c => c[0]),
+  fit_modes: FIT_MODES.map(m => m.k),
+  offloads: OFFLOAD_KINDS.map(o => o.k),
   licenses: (D.licenses || []).map(t => ({k: t.k, t: t.label || t.k,
                                           help: t.help || ''})),
 });
@@ -2423,8 +2779,9 @@ const filterCounts = () => {
 };
 
 // the current hardware, for a caller that wants to print what it answered under
-const hardware = () => ({budget, reserve, minCtx, cap, floor, effective, lazy,
-                         bandwidth, flops});
+const hardware = () => ({budget, reserve, sram, fitMode, offload: [...offload].sort(),
+                         minCtx, cap, floor, effective, lazy,
+                         bandwidth, sramBw, nvmeBw, flops});
 
 // under node this is a module; inlined into the page it is not, and the page
 // reads every one of these as a plain global from the same scope.
@@ -2782,8 +3139,42 @@ function drawPublishers() {
             summarize(items, filters.pubs, 'any publisher', 'publishers'));
 }
 
+function drawOffload() {
+  const el = document.querySelector('#offload-ms');
+  if (!el) return;
+  const open = openMenu === 'offload-ms';
+  const activeRts = (RUNTIMES || []).filter(r => !filters.engines.size || filters.engines.has(r.k));
+  const supported = k => activeRts.filter(r => (r.offload || []).includes(k)).map(r => r.k);
+  const items = OFFLOAD_KINDS.map(it => {
+    const rts = supported(it.k);
+    return {...it, rts, ok: rts.length > 0};
+  });
+  const on = items.filter(it => it.ok && offload.has(it.k));
+  const summary = !on.length ? 'no offload' : on.length === 1 ? 'offload: ' + on[0].k
+    : `offload (${on.length})`;
+  el.innerHTML = `<button class="ms-btn" aria-expanded="${open}">${esc(summary)}</button>`
+    + `<div class="ms-menu${open ? ' open' : ''}">`
+    + items.map(it =>
+      `<button data-offload="${esc(it.k)}" aria-pressed="${it.ok && offload.has(it.k)}"`
+      + (it.ok ? '' : ' style="opacity:0.45"') + `>${esc(it.t)}`
+      + ` <span class="faint">${it.ok ? esc(it.rts.join(', ')) : 'unsupported by selected runtimes'}</span>`
+      + '</button>').join('') + '</div>';
+  el.onclick = e => { hideTip(); e.stopPropagation(); };
+  const btn = el.querySelector('.ms-btn');
+  if (btn) btn.onclick = () => { openMenu = open ? null : 'offload-ms'; drawFilterMenus(); };
+  el.querySelectorAll('[data-offload]').forEach(b => {
+    b.onclick = () => {
+      const k = b.getAttribute('data-offload');
+      const next = new Set(offload);
+      next.has(k) ? next.delete(k) : next.add(k);
+      setHardware({offload: [...next]});
+      drawFilterMenus();
+    };
+  });
+}
+
 const drawFilterMenus = () => {
-  drawModalities(); drawEngines(); drawLicenses(); drawPublishers();
+  drawModalities(); drawEngines(); drawLicenses(); drawPublishers(); drawOffload();
 };
 
 // a menu that stays open while you pick has to close on a click that is not a
@@ -3094,13 +3485,14 @@ function methodology() {
     + ' never scoring a missing measurement as a zero -- an unmeasured effect is'
     + ' not no effect, and inventing the correction is worse than admitting it'
     + ' is unknown.</p>'
-    + '<p>size is the largest effect in that evidence, so there is one curve per'
-    + ' size and each model reads a blend of the two either side of it, on log'
-    + ' parameters. at 3.1 bits per weight a model near 8b keeps about 0.77 of its'
-    + ' coding score, near 32b 0.90 and from 400b up 0.96; at 2 bits 0.61, 0.72 and'
-    + ' 0.85. above 4.5 bits every size keeps 0.97 or more. the quantization tab'
-    + ' draws the curve a model is read on, and names the size it was blended'
-    + ' for.</p>'
+    + '<p>size is the largest effect in that evidence, so the fitted curve is a'
+    + ' continuous precision-scaling law over bits per weight and effective size'
+    + ' (geometric mean of core transformer and active parameters for sparse'
+    + ' MoEs, with lookup tables excluded). at 3.1 bits per weight a model near'
+    + ' 8b keeps about 0.82 of its coding score, near 32b 0.90 and from 400b up'
+    + ' 0.97; above 4.8 bits 8b+ models keep 0.97 or more, and Q8_0 stays above'
+    + ' 0.99 even at 2b. the quantization tab draws the curve a model is read on,'
+    + ' and names the effective size it was fitted for.</p>'
     + '<p>what to hold against it: under two bits there is one benchmark arm for'
     + ' the smaller sizes, quesma\'s qwen3.8 27b at chance on gpqa, so 0.28 there is'
     + ' an upper bound, and the large curve\'s low end rests on four models that'
@@ -3824,7 +4216,8 @@ function quantTable(m, repo, pick) {
        + ' of them are a mix">layers</th>' : '')
     + '</tr></thead><tbody>'
     + rows.map(c => {
-      const over = budget && c.gib && residentGib(c) > usable();
+      const p = placement(m, c);
+      const over = budget && c.gib && !p.fits;
       // a size beside a rung reads as an offer, so a rung mainline has no type
       // for says so ON ITS NAME. a column of its own printed `mainline` nine
       // rows in ten to say something about the tenth
@@ -3906,7 +4299,10 @@ const curveLabel = (c, m) => c.kind === 'measured'
   ? `<b>measured on these files</b> &middot; ${esc(c.src.metric)}`
     + ` &middot; ${esc(c.src.quant_repo || '')}`
   : c.kind === 'median' ? 'the median of every measured sweep'
-  : `fitted for ${m.facts.params_total_b ? num(m.facts.params_total_b, 1) + 'b parameters'
+  : `fitted for ${m.n_eff && m.facts.params_total_b
+      ? (Math.abs(m.n_eff - m.facts.params_total_b) > 0.5
+          ? `${num(m.n_eff, 1)}b effective (${num(m.facts.params_total_b, 1)}b total)`
+          : `${num(m.facts.params_total_b, 1)}b parameters`)
       : 'a model of no published size, the 32b curve'} &middot; ${esc(c.src.source || '')}`;
 const curveRef = c => c.kind === 'measured' && c.src.ref ? refMark(c.src.ref)
   : refMark({source: c.kind + ' retention curve', file: c.src.file,
@@ -4537,7 +4933,7 @@ function pickedProfile(m) {
 // the operate command is built in rust (`crates/core/src/command.rs`) via wasm
 // so the page and the host binary share one argv builder.
 const llamaServer = (m, pick, profileName) =>
-  CORE.command(m, {k: 'llama.cpp'}, pick, profileName, {lazy}).text;
+  CORE.command(m, {k: 'llama.cpp'}, pick, profileName, roleFlags('llama.cpp', m, pick)).text;
 
 // pi's thinking enum, ascending. a template level outside it cannot be asked
 // for, so it is not advertised. LEVEL_ALIAS is the reverse direction from the
@@ -4642,14 +5038,28 @@ function verdictConfig(m, pick) {
 const withNotes = (notes, argv) => notes.concat([argv.join(' \\\n  ')]).join('\n');
 
 // which flag a component of each role travels under, out of the runtime's own
-// entry in registry/dashboard.yaml rather than spelled here.
-const roleFlags = k => {
-  const base = ((D.config.runtimes || []).find(r => r.k === k) || {}).roles || {};
-  return k === 'llama.cpp' || k === 'unslothai/llama.cpp' ? {...base, lazy} : base;
+// entry in registry/dashboard.yaml rather than spelled here, plus active
+// runtime-supported offload flags derived from `placement(m, pick)`.
+const roleFlags = (k, m, pick) => {
+  const base = {...(((D.config.runtimes || []).find(r => r.k === k) || {}).roles || {})};
+  const p = m && pick ? placement(m, pick) : null;
+  if (k === 'llama.cpp' || k === 'unslothai/llama.cpp') {
+    base.lazy = lazy && offload.has('lookup');
+    if (p && p.ramGib > 0) {
+      if (p.cpuMoe) base.cpu_moe = true;
+      else if (p.nCpuMoe > 0) base.n_cpu_moe = p.nCpuMoe;
+      else if (p.ngl !== null && p.ngl !== undefined) base.ngl = p.ngl;
+    }
+  } else if (k === 'vllm') {
+    if (p && p.cpuOffloadGb > 0) base.cpu_offload_gb = p.cpuOffloadGb;
+  } else if (k === 'stable-diffusion.cpp') {
+    if (p && p.offloadToCpu) base.offload_to_cpu = true;
+  }
+  return base;
 };
 
 const otherRuntime = (m, rt, pick, profile) =>
-  CORE.command(m, rt, pick, profile, roleFlags(rt.k));
+  CORE.command(m, rt, pick, profile, roleFlags(rt.k, m, pick));
 
 // one runtime at a time. four commands stacked up made the reader scroll past
 // three they had not asked for to reach the one they had.
@@ -4657,7 +5067,7 @@ function snippets(m) {
   const rt = pickedRuntime(m), pick = pickedQuant(m), profile = pickedProfile(m);
   const out = [];
   if (!rt.k) return out;
-  out.push(CORE.command(m, rt, pick, profile, roleFlags(rt.k)));
+  out.push(CORE.command(m, rt, pick, profile, roleFlags(rt.k, m, pick)));
   if (servesLlama(rt)) {
     const verdict = verdictConfig(m, pick);
     if (verdict) out.push(verdict);
@@ -4702,8 +5112,17 @@ function drawChrome() {
     drawModal();
   };
 
+  const fm = document.querySelector('#fit-mode');
+  if (fm) {
+    fm.innerHTML = FIT_MODES.map(f =>
+      `<option value="${f.k}"${f.k === (filters.flags.has('fits') ? fitMode : 'all') ? ' selected' : ''}>${esc(f.t)}</option>`).join('');
+    fm.onchange = e => {
+      setHardware({fitMode: e.target.value});
+      saveFilters();
+    };
+  }
   document.querySelector('#kinds').innerHTML =
-    FLAGS.filter(f => f.shown !== false).map(f =>
+    FLAGS.filter(f => f.shown !== false && f.k !== 'fits').map(f =>
       `<button data-flag="${f.k}" data-help="${esc(f.help || '')}"`
       + ` aria-pressed="${filters.flags.has(f.k)}">${f.t}</button>`).join('');
   document.querySelectorAll('[data-flag]').forEach(b => {
@@ -4721,7 +5140,13 @@ function drawChrome() {
     `<option value="${g}" label="${g ? g + ' gib' : 'any'}"></option>`).join('');
   document.querySelector('#reserve-list').innerHTML = RESERVE_PRESETS.map(g =>
     `<option value="${g}" label="${g ? g + ' gib' : 'none'}"></option>`).join('');
+  document.querySelector('#sram-list').innerHTML = SRAM_PRESETS.map(g =>
+    `<option value="${g}" label="${g ? g + ' gib' : 'unified (vram only)'}"></option>`).join('');
   document.querySelector('#bw-list').innerHTML = BANDWIDTHS.map(([v, label]) =>
+    `<option value="${v}" label="${esc(label)}"></option>`).join('');
+  document.querySelector('#sram-bw-list').innerHTML = SRAM_BANDWIDTHS.map(([v, label]) =>
+    `<option value="${v}" label="${esc(label)}"></option>`).join('');
+  document.querySelector('#nvme-bw-list').innerHTML = NVME_BANDWIDTHS.map(([v, label]) =>
     `<option value="${v}" label="${esc(label)}"></option>`).join('');
   document.querySelector('#flops-list').innerHTML = FLOPSES.map(([v, label]) =>
     `<option value="${v}" label="${esc(label)}"></option>`).join('');
@@ -5029,30 +5454,51 @@ ladderBtn().onclick = () => setLadder(!allQuants);
 // one setter for the whole hardware row: each control names the one key it
 // owns, so adding a setting is a line here and a line in the markup rather than
 // a wider positional signature at six call sites.
-const HW_GET = {budget: () => budget, reserve: () => reserve, cap: () => cap,
-                minCtx: () => minCtx, floor: () => floor,
-                bandwidth: () => bandwidth, flops: () => flops};
+const HW_GET = {budget: () => budget, reserve: () => reserve, sram: () => sram,
+                fitMode: () => fitMode, offload: () => [...offload].sort(),
+                cap: () => cap, minCtx: () => minCtx, floor: () => floor,
+                bandwidth: () => bandwidth, sramBw: () => sramBw,
+                nvmeBw: () => nvmeBw, flops: () => flops};
 const HW_SET = {
   budget: v => { budget = v > 0 ? v : null; },
-  reserve: v => { reserve = v; }, cap: v => { cap = v; },
+  reserve: v => { reserve = v; },
+  sram: v => { sram = v > 0 ? v : 0; },
+  fitMode: v => {
+    fitMode = v || 'vram';
+    if (fitMode === 'all') filters.flags.delete('fits');
+    else filters.flags.add('fits');
+  },
+  offload: v => {
+    offload = new Set(Array.isArray(v) ? v : DEFAULT_OFFLOAD);
+    lazy = offload.has('lookup');
+  },
+  cap: v => { cap = v; },
   minCtx: v => { minCtx = v; }, floor: v => { floor = v; },
-  bandwidth: v => { bandwidth = v; }, flops: v => { flops = v; },
+  bandwidth: v => { bandwidth = v; },
+  sramBw: v => { sramBw = v > 0 ? v : 90; },
+  nvmeBw: v => { nvmeBw = v > 0 ? v : 7; },
+  flops: v => { flops = v; },
 };
 
 function setHardware(patch) {
   Object.entries(patch).forEach(([k, v]) => {
+    if (!HW_SET[k]) return;
     HW_SET[k](v);
     store.set(k, HW_GET[k]());
   });
   pctCache = null;
   clearScores();
   syncNumericInputs();
+  const fm = document.querySelector('#fit-mode');
+  if (fm) fm.value = filters.flags.has('fits') ? fitMode : 'all';
+  drawOffload();
   drawColumns();
   drawTable();
   if (openRepo) drawModal(true);
 }
 
 const RAM_PRESETS = [0, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 512];
+const SRAM_PRESETS = [0, 32, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
 const RESERVE_PRESETS = [0, 1, 2, 4, 8, 12, 16, 24];
 const CTX_PRESETS = [0, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576];
 
@@ -5110,7 +5556,13 @@ const NUM_BOXES = [
    parse: s => parseNum(s, 'any')},
   {sel: '#reserve', key: 'reserve', fmt: () => String(reserve),
    parse: s => parseNum(s, 'none')},
+  {sel: '#sram', key: 'sram', fmt: () => sram ? String(sram) : 'unified',
+   parse: s => parseNum(s, 'unified')},
   {sel: '#bw', key: 'bandwidth', fmt: () => bandwidth ? String(bandwidth) : 'off',
+   parse: s => parseNum(s, 'off')},
+  {sel: '#sram-bw', key: 'sramBw', fmt: () => String(sramBw),
+   parse: s => parseNum(s, 'off')},
+  {sel: '#nvme-bw', key: 'nvmeBw', fmt: () => String(nvmeBw),
    parse: s => parseNum(s, 'off')},
   {sel: '#flops', key: 'flops', fmt: () => flops ? String(flops) : 'off',
    parse: s => parseNum(s, 'off')},
@@ -5227,23 +5679,25 @@ const RESET_ICON = '<svg class="icon" viewBox="0 0 16 16" width="14" height="14"
   + '<path d="M2 2.4v3.6h3.6"/>'
   + '<circle cx="8.2" cy="8.2" r="1.05" fill="currentColor" stroke="none"/></svg>';
 
-const HARDWARE_KEYS = ['budget', 'reserve', 'bandwidth', 'flops'];
-const LIMIT_KEYS = ['minCtx', 'floor', 'cap'];
+const HARDWARE_KEYS = ['budget', 'reserve', 'sram', 'bandwidth', 'sramBw', 'nvmeBw', 'flops'];
+const LIMIT_KEYS = ['minCtx', 'floor', 'cap', 'fitMode', 'offload'];
+const hwEq = (a, b) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a)
+  === JSON.stringify(Array.isArray(b) ? [...b].sort() : b);
 const nonFitsFlags = ks => new Set([...ks].filter(k => k !== 'fits'));
 
 const SECTIONS = {
   hardware: {
     label: 'hardware',
-    about: 'vram, reserve, bandwidth and compute',
-    at: () => HARDWARE_KEYS.every(k => HW_GET[k]() === DEFAULT_HARDWARE[k]),
+    about: 'vram, reserve, system ram, bandwidths and compute',
+    at: () => HARDWARE_KEYS.every(k => hwEq(HW_GET[k](), DEFAULT_HARDWARE[k])),
     back: () => setHardware(Object.fromEntries(
       HARDWARE_KEYS.map(k => [k, DEFAULT_HARDWARE[k]]))),
     keys: () => HARDWARE_KEYS,
   },
   limit: {
     label: 'limit',
-    about: 'context, quant bpw range, `fits vram` and `best quant`',
-    at: () => LIMIT_KEYS.every(k => HW_GET[k]() === DEFAULT_HARDWARE[k])
+    about: 'context, quant bpw range, memory fit mode, offload and `best quant`',
+    at: () => LIMIT_KEYS.every(k => hwEq(HW_GET[k](), DEFAULT_HARDWARE[k]))
       && filters.flags.has('fits') === DEFAULT_FLAGS.includes('fits')
       && !allQuants,
     back: () => {

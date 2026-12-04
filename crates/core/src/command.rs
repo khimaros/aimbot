@@ -129,6 +129,17 @@ fn llama_command(m: &Value, pick: Option<&Value>, profile: &str, role_flags: &Va
     if lazy_enabled && has_lazy_table {
         cmd.push(crate::hostmem::LAZY_ARG.to_string());
     }
+    if role_flags.get("cpu_moe") == Some(&Value::Bool(true)) {
+        cmd.push("--cpu-moe".into());
+    } else if let Some(n) = role_flags.get("n_cpu_moe").and_then(Value::as_i64)
+        && n > 0
+    {
+        cmd.push(format!("--n-cpu-moe {}", n));
+    } else if let Some(ngl) = role_flags.get("ngl").and_then(Value::as_i64)
+        && ngl >= 0
+    {
+        cmd.push(format!("-ngl {}", ngl));
+    }
     let notes: Vec<String> = list(get(m, "components"))
         .iter()
         .map(component_note)
@@ -255,6 +266,9 @@ fn sd_command(m: &Value, profile: &str, role_flags: &Value, ref_str: &str) -> Va
         })
         .collect();
     let mut cmd = vec!["sd".into(), format!("--diffusion-model {}", ref_str)];
+    if role_flags.get("offload_to_cpu") == Some(&Value::Bool(true)) {
+        cmd.push("--offload-to-cpu".into());
+    }
     cmd.extend(args);
     cmd.extend(missing);
     cmd.extend(img_args);
@@ -489,6 +503,11 @@ pub fn build(
             if truthy(ctx) {
                 cmd.push(format!("--max-model-len {}", js_show(ctx)));
             }
+            if let Some(gb) = role_flags.get("cpu_offload_gb").and_then(Value::as_i64)
+                && gb > 0
+            {
+                cmd.push(format!("--cpu-offload-gb {}", gb));
+            }
             json!({
                 "label": "vllm serve, the base weights rather than a gguf",
                 "text": cmd.join(" \\\n  "),
@@ -529,5 +548,53 @@ mod tests {
         assert!(text.contains("--spec-type draft-dspark"));
         assert!(text.contains("--temp 1\n") || text.contains("--temp 1 "));
         assert!(text.ends_with("--jinja"));
+    }
+
+    #[test]
+    fn runtime_commands_emit_grounded_offload_flags() {
+        let m = json!({
+            "repo": "p/M",
+            "repos": [],
+            "facts": {"context_native": 131072},
+            "sampling": {"tool-use": {}},
+        });
+        let pick = json!({"repo": "u/M-GGUF", "quant": "Q4_K_M"});
+        let moe = build(
+            &m,
+            &json!({"k": "llama.cpp"}),
+            Some(&pick),
+            "tool-use",
+            &json!({"n_cpu_moe": 24}),
+        );
+        assert!(moe["text"].as_str().unwrap().contains("--n-cpu-moe 24"));
+        let all_moe = build(
+            &m,
+            &json!({"k": "llama.cpp"}),
+            Some(&pick),
+            "tool-use",
+            &json!({"cpu_moe": true}),
+        );
+        assert!(all_moe["text"].as_str().unwrap().contains("--cpu-moe"));
+        let vllm = build(
+            &m,
+            &json!({"k": "vllm"}),
+            None,
+            "",
+            &json!({"cpu_offload_gb": 32}),
+        );
+        assert!(
+            vllm["text"]
+                .as_str()
+                .unwrap()
+                .contains("--cpu-offload-gb 32")
+        );
+        let sd = build(
+            &m,
+            &json!({"k": "stable-diffusion.cpp"}),
+            Some(&pick),
+            "",
+            &json!({"offload_to_cpu": true}),
+        );
+        assert!(sd["text"].as_str().unwrap().contains("--offload-to-cpu"));
     }
 }

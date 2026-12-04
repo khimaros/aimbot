@@ -5257,15 +5257,17 @@ def a_config_with_no_language_model_claims_no_input():
 def the_retention_curve_follows_model_size():
     """parametric precision-scaling curve over bits per weight and effective size.
 
-    calibrated to pooled coding and agentic sweeps at 3.1 bpw (~0.78 near 8b,
-    ~0.89 near 32b, ~0.97 near 400b), using geometric effective size for sparse
-    MoEs and decaying smoothly toward zero below 2 bpw.
+    calibrated to pooled coding and agentic sweeps at 3.1 bpw (~0.82 near 8b,
+    ~0.91 near 32b, ~0.97 near 400b), near-lossless Q8_0 across sizes, using
+    geometric effective size for sparse MoEs and decaying smoothly below 2 bpw.
     """
     bt = load_script("build_tables", os.path.join(RESEARCH, "build-tables"))
     near = lambda a, b, tol, what: eq(abs(a - b) <= tol, True, "%s: got %.3f want %.3f" % (what, a, b))
-    near(bt.retention(3.1, 8), 0.78, 0.03, "8b at 3.1 bpw")
-    near(bt.retention(3.1, 32), 0.89, 0.02, "32b at 3.1 bpw")
+    near(bt.retention(3.1, 8), 0.82, 0.03, "8b at 3.1 bpw")
+    near(bt.retention(3.1, 32), 0.91, 0.02, "32b at 3.1 bpw")
     near(bt.retention(3.1, 400), 0.97, 0.02, "400b at 3.1 bpw")
+    eq(bt.retention(8.5, 1.7) >= 0.99, True,
+       "1.7b Q8_0 stays >= 0.99: %.4f" % bt.retention(8.5, 1.7))
     eq(bt.retention(3.1, None), bt.retention(3.1, 32), "unknown size reads the middle curve")
     mid = bt.retention(3.1, 100)
     eq(bt.retention(3.1, 32) < mid < bt.retention(3.1, 400), True,

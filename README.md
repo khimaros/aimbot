@@ -583,7 +583,8 @@ queries run straight out of the binary without node or python.
 make bin
 target/release/aimbot --list
 target/release/aimbot --ram 24 --reserve 2 --ctx 32768 --limit 10
-target/release/aimbot --grep qwen --columns short,quant,size,score --json
+target/release/aimbot --ram 24 --reserve 4 --sram 128 --fit hybrid --sram-bw 90 --nvme-bw 7 --sort perf
+target/release/aimbot --grep qwen --columns short,quant,size,perf,score --json
 target/release/aimbot generate --config host.yaml --out llama-swap.yaml --manifest host-manifest.json
 target/release/aimbot validate --config host.yaml
 target/release/aimbot groups --config host.yaml --check llama-swap.yaml
@@ -946,6 +947,19 @@ either, which is why build-tables budgets 105 gib of a 128gb box rather than
 128. a repo publishing no file sizes reads as unknown rather than as too big,
 because that is a measurement this corpus does not have.
 
+on discrete-gpu hosts, `sys ram` adds host memory beside vram, and the `fit`
+dropdown switches between `fits vram` (vram only), `fits vram+ram` (offload
+lookup tables, routed MoE experts, or diffusion components while keeping hot
+layers in vram), `fits any ram` (also spill dense layers into system ram), and
+`all`. the `offload` multi-select chooses which parts may leave vram (`lookup`,
+`experts`, `layers`, `components`) and grounds each kind in what the selected
+runtimes actually implement: llama.cpp supports lookup (`--lazy-mode on`),
+experts (`--n-cpu-moe` / `--cpu-moe`), and layers (`-ngl`); vllm supports
+layers (`--cpu-offload-gb`); stable-diffusion.cpp supports components
+(`--offload-to-cpu`). any rung spilling past vram carries a `+ram` badge in
+`size`, and the operate tab emits the matching offload flag for the selected
+runtime.
+
 **an empty table names the filters that emptied it.** "nothing matches" is
 true and useless, so the empty cell runs the account the terminal prints: every
 filter that is on, with how many models it hides measured ALONE against the
@@ -1103,17 +1117,21 @@ fit uses the extended number, since that is what llama.cpp serves out of the
 gguf without a flag, and puts both in front of the reader rather than deciding
 for them.
 
-**how fast it will be.** `tg t/s` for generation and `pp t/s` for prefill are
-off by default and live under the columns control. bandwidth and compute are two hardware
-settings because they are two limits -- generating a token reads every active
-weight, prefilling multiplies through them -- and the spec sheet figures are
-discounted to what a box does rather than what it claims. switching a column on
-without the figure behind it still shows nothing; the setting gates the column
-either way. the numbers are
-arithmetic on facts the registry already holds and nothing here has timed these
-models, so they are worth a comparison between rows and an order of magnitude,
-not a promise. generation is printed twice where the kv cache costs more than
-15% of it.
+**how fast it will be.** `perf` is on by default beside `score` and estimates
+effective throughput (`~t/s`) over a standard interactive turn (4k prompt
+prefill plus 512 generated tokens at 16k working context), combining prefill
+time and decode time into one comparable figure across dense, MoE, and
+speculative architectures. `tg t/s` for generation and `pp t/s` for prefill
+live under the columns control. vram bandwidth, compute (`tflops`), system ram
+bandwidth (`ram bw`), and storage read bandwidth (`nvme`) are separate hardware
+settings because they govern distinct bottlenecks: generating a token reads
+active weights from vram plus any offloaded weights from system ram and lookup
+tables from storage, while prefill adds quadratic attention cost over the
+working context and stalls on ram-resident weights. spec sheet figures are
+discounted to what a box delivers rather than what it claims, and the numbers
+are arithmetic on registry facts rather than timed runs, so they are for
+comparing rows and checking order of magnitude. generation is printed twice
+where the kv cache costs more than 15% of it.
 
 **generation counts speculative decoding, but only where drafting is free to
 read.** drafting proposes n tokens and the target verifies them in one pass,
@@ -1180,21 +1198,19 @@ bits per weight AND the model's size. the curves are imported rather than
 restated -- build-viewer ships each model the curve build-tables computes for
 it -- so the page and MODELS.md cannot disagree about what effective means.
 
-they are fitted to every published sweep of coding and agentic benchmarks that a
-search on 2026-11-11 turned up: unsloth's own documentation, 25 papers, and the
-gguf ecosystem (aider, quesma, byteshape, ISTA, turboderp, kaitchup, red hat,
-intel and others), weight-only quants against a base run in the same harness,
-each model counted once per bit range and the result made non-decreasing in
-bits. size is the largest effect in that data: at 3.1 bpw a model near 8b keeps
-about 0.77, near 32b 0.90 and from 400b up 0.96, and at 2 bpw 0.61, 0.72 and
-0.85. so there are three curves and a model reads the blend of the two either
-side of it on log parameters, so a 19b and a 21b model do not read cliffs
-apart; a model of no published size reads the 32b curve. the curve before this
-was one 671b model's aider sweep, applied to every size, and its arms sat a
-quarter to a third of a bit too low: unsloth's UD-IQ1_M of deepseek v3.1 is 206
-gb, 2.46 bpw, where the curve placed it at 2.21. under two bits the two smaller
-curves still stop at quesma's qwen3.8 27b arm, UD-IQ1_S at 1.80 bpw at chance on
-gpqa, so at most 0.28 kept.
+they are fitted to published sweeps of coding, reasoning, and agentic
+benchmarks (unsloth's own documentation, 25 papers, and the gguf ecosystem:
+aider, quesma, prism, byteshape, ISTA, turboderp, kaitchup, red hat, intel, and
+llama.cpp KLD sweeps), weight-only quants against a base run in the same
+harness. the parametric curve is `1 - (c / n_eff^alpha) * (b0 / b)^p` with
+`b0 = 1.10, p = 3.0, alpha = 0.50, c = 5.0`, where `n_eff` is effective core
+parameter size (`sqrt(active_b * total_b)` for MoEs, excluding lookup/PLE
+tables). that keeps Q8_0 at or above 99% across sizes while matching empirical
+4-bit and 3-bit drops (at 3.1 bpw, roughly 0.82 near 8b, 0.89 near 28b, and
+0.97 at 500b) and the sub-2-bpw collapse (roughly 0.27 at 1.8 bpw for 28b).
+measured sweeps use monotone fits and follow the parametric decay across sparse
+upper-tail gaps to BF16 so a measured 8-bit rung is never dragged below an
+unmeasured fitted one.
 
 three facets sit outside it. sentiment is people talking rather than a score
 and decode speed goes UP when you quantize, so the penalty does not describe

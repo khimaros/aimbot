@@ -33,9 +33,14 @@ except ImportError:
     sys.exit("!!! pyyaml not found")
 
 
+YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
 def load(path):
     with open(path) as f:
-        return yaml.safe_load(f)
+        if path.endswith(".json"):
+            return json.load(f)
+        return yaml.load(f, Loader=YAML_LOADER)
 
 
 class Findings:

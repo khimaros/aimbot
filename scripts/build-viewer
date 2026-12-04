@@ -227,14 +227,19 @@ QUANT_EVIDENCE = [
      ["aa4.lcr", "aa5.mlcr"]),
 
     ("reasoning", True, 1.2,
-     "hard math, proof, and multi-step reasoning accumulate error on "
-     "path-forking tokens faster than code edits (exponent 1.2)",
-     ["epoch.arc_agi", "epoch.arc_agi_2", "epoch.chess_puzzles",
+     "hard math, science, proof, and multi-step reasoning accumulate error on "
+     "path-forking tokens faster than code edits (exponent 1.2); 4-choice gpqa "
+     "decays toward 0.25 chance",
+     ["aa4.critpt", "aa4.gpqa", "aa4.hle",
+      "aa5.critpt_hard", "aa5.hle_diamond",
+      "epoch.arc_agi", "epoch.arc_agi_2", "epoch.chess_puzzles", "epoch.critpt",
       "epoch.frontiermath", "epoch.frontiermath_tier_4",
       "epoch.frontiermath_tiers_1_3_v2", "epoch.frontiermath_tier_4_v2",
-      "epoch.frontiermath_erdos", "epoch.dtbench",
+      "epoch.frontiermath_erdos", "epoch.dtbench", "epoch.gpqa_diamond", "epoch.hle",
       "epoch.mystery_game_puzzles", "epoch.otis_mock_aime_2024_2025",
-      "epoch.proofbench", "card.aime"]),
+      "epoch.proofbench",
+      "livebench.math", "livebench.reasoning", "livebench2.reasoning",
+      "card.aime", "card.critpt", "card.gpqa", "card.hle"]),
 
     ("longrun", True, 1.1,
      "long-horizon and multi-step agentic work drifts faster under quantization "
@@ -248,7 +253,8 @@ QUANT_EVIDENCE = [
       "epoch.gdp_pdf", "epoch.lech_mazur_writing", "epoch.metr_time_horizons",
       "epoch.forecastbench", "epoch.posttrainbench",
       "epoch.rli", "epoch.surface_evolver_bench",
-      "epoch.weirdml", "epoch.weirdml_v3", "card.gdpval"]),
+      "epoch.weirdml", "epoch.weirdml_v3",
+      "livebench2.research", "card.gdpval"]),
 
     ("tools", True, 1.0,
      "tool calling outside software follows the same multi-step agentic loop "
@@ -260,19 +266,18 @@ QUANT_EVIDENCE = [
     ("recall", True, 0.9,
      "knowledge recall and qa degrade slightly milder at 4-bit than reasoning "
      "(exponent 0.9) before dropping below 3-bit; omniscience_index is anchored "
-     "to its -100 floor and 4-choice gpqa decays toward 0.25 chance",
-     ["aa4.critpt", "aa4.gpqa", "aa4.hle", "aa4.non_hallucination",
-      "aa4.omniscience", "aa4.omniscience_index",
-      "aa5.critpt_hard", "aa5.hle_diamond", "aa5.non_hallucination",
-      "aa5.omniscience", "aa5.omniscience_index",
-      "epoch.critpt", "epoch.gpqa_diamond", "epoch.hle",
+     "to its -100 floor",
+     ["aa4.non_hallucination", "aa4.omniscience", "aa4.omniscience_index",
+      "aa5.non_hallucination", "aa5.omniscience", "aa5.omniscience_index",
       "epoch.simpleqa_verified", "epoch.simplebench",
-      "card.critpt", "card.gpqa", "card.hle", "card.mmlu", "card.mmlu_pro"]),
+      "livebench.data", "livebench.language", "livebench2.data",
+      "card.mmlu", "card.mmlu_pro"]),
 
     ("following", True, 0.85,
      "instruction following degrades milder at 4-bit than multi-step reasoning "
      "(exponent 0.85) before dropping below 3-bit",
-     ["aa4.ifbench", "seal.multichallenge", "card.ifbench", "card.ifeval"]),
+     ["aa4.ifbench", "livebench.if", "seal.multichallenge",
+      "card.ifbench", "card.ifeval"]),
 
     ("rubric", False, 0.0,
      "expert-rated prose quality or unbounded profit scales with no meaningful "
@@ -280,15 +285,17 @@ QUANT_EVIDENCE = [
      ["epoch.lmca", "epoch.vending_bench_2"]),
 
     ("vision", False, 0.0,
-     "vision. the sweep quantized a text model's weights and never touched a "
-     "vision tower, which is often left at full precision anyway",
+     "vision and multimodal UI tasks. the sweep quantized a text model's weights "
+     "and never touched a vision tower, which is often left at full precision anyway",
      ["aa4.mmmu_pro", "card.mmmu", "card.mmmu_pro",
-      "epoch.furniture_assembly", "epoch.geobench"]),
+      "epoch.furniture_assembly", "epoch.geobench",
+      "livebench2.browser", "livebench2.design"]),
 
     ("composite", False, 0.0,
      "a composite of the others, so discounting it would apply the curve "
      "again on top of components it does not cover",
-     ["aa4.intelligence", "aa5.intelligence"]),
+     ["aa4.intelligence", "aa5.intelligence",
+      "livebench.score", "livebench2.score"]),
 
     ("elo", False, 0.0,
      "an elo. a retention multiplier means `keep this fraction of the measured "
@@ -329,14 +336,6 @@ QUANT_EVIDENCE = [
      "video generation, a diffusion stack like the image one, rated by two "
      "arenas of voters, and no sweep here has measured what a quant costs it",
      ["aa-t2v.elo", "lmarena-t2v.rating"]),
-
-    ("livebench", False, 0.0,
-     "graded tasks with published answer keys, scored against hosted endpoints of "
-     "open-weight models rather than a local checkpoint",
-     ["livebench.score", "livebench.reasoning", "livebench.math",
-      "livebench.data", "livebench.language", "livebench.if",
-      "livebench2.score", "livebench2.reasoning", "livebench2.browser",
-      "livebench2.data", "livebench2.research", "livebench2.design"]),
 
     ("jevbench", False, 0.0,
      "typed decisions, read off option-letter logits in one forward pass. every "
@@ -993,7 +992,7 @@ def interp(points, x):
 def load_yaml(path):
     import yaml
     with open(path) as f:
-        return yaml.safe_load(f) or {}
+        return yaml.load(f, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}
 
 
 def load_json(name):
@@ -1658,9 +1657,31 @@ def base_block(model, card, keys):
 
 
 def build_model(repo, model, ctx):
-    facts = ctx["facts"].get(repo) or {}
+    facts = dict(ctx["facts"].get(repo) or {})
     use = (ctx["usecase"].get("models") or {}).get(repo) or {}
     card = ctx["cards"].get(repo) or {}
+    base = base_block(model, card, ctx["registry_keys"])
+    base_repo = (base or {}).get("repo")
+    base_facts = (ctx["facts"].get(base_repo) or {}) if base_repo else {}
+    base_params = (((ctx["usecase"].get("models") or {}).get(base_repo) or {}).get("params") or {}) if base_repo else {}
+    use_params = dict(use.get("params") or {})
+    # inherit total/active parameter counts from the base model when a
+    # derivative (abliterated, fine-tuned, gguf-only) omits them
+    if not facts.get("params_total_b"):
+        bt_tot = (use_params.get("advertised_total_b")
+                  or base_facts.get("params_total_b")
+                  or base_params.get("advertised_total_b"))
+        if bt_tot:
+            facts["params_total_b"] = bt_tot
+    if not facts.get("params_active_b") and not use_params.get("advertised_active_b"):
+        bt_act = (base_facts.get("params_active_b")
+                  or base_params.get("advertised_active_b"))
+        if bt_act:
+            use_params["advertised_active_b"] = bt_act
+    if not facts.get("experts") and base_facts.get("experts"):
+        facts["experts"] = base_facts["experts"]
+        if base_facts.get("experts_active") and not facts.get("experts_active"):
+            facts["experts_active"] = base_facts["experts_active"]
     rows, _ = repo_rows(model, ctx["sizes"], ctx["known_quants"],
                         ctx["voices"], ctx.setdefault("unnamed", []),
                         ctx["tensors"], repo)
@@ -1673,12 +1694,48 @@ def build_model(repo, model, ctx):
                 row["engines_not"] = ["audio.cpp"]
         rows = merge_rows(rows, ac.pop("rows"))
     lora = adapter(model, ctx["sizes"])
-    rows = off_mainline(with_bpw(built_on(rows, lora), facts.get("params_total_b")),
+    total_b = facts.get("params_total_b") or use_params.get("advertised_total_b")
+    rows = off_mainline(with_bpw(built_on(rows, lora), total_b),
                         ctx["unsloth"])
     gufo = gufo_block(repo, model, ctx["gufo"])
     if gufo:
         gufo["rungs"] = gufo_rungs(gufo, rows)
     name = model.get("name") or {}
+    # strip lookup/engram/PLE rows so core_total_b describes the multiplied
+    # transformer weights (matching core_bpw), and derive config-based active
+    # parameters + routed expert fraction for sparse MoEs when no vendor active
+    # count was published (e.g. ornith, deepseek vision exp).
+    lookups = [a["lookup"] for r in rows for a in (r.get("available") or [])
+               if a.get("lookup") and 0 < a["lookup"] < 1]
+    core_total_b = total_b
+    if total_b and lookups:
+        med_lookup = sorted(lookups)[len(lookups) // 2]
+        core_total_b = total_b * (1.0 - med_lookup)
+    routed_b = facts.get("routed_params_b")
+    if routed_b and core_total_b and routed_b > core_total_b * 0.99:
+        routed_b = routed_b * (2.0 / 3.0)
+    active_b = facts.get("params_active_b") or use_params.get("advertised_active_b")
+    if (not active_b and core_total_b and (facts.get("experts") or 0) > 1
+            and facts.get("experts_active") and routed_b and routed_b < core_total_b):
+        embed_b = facts.get("embed_params_b") or 0.0
+        non_routed = max(0.0, core_total_b - routed_b - embed_b)
+        est_act = round(non_routed + routed_b * (facts["experts_active"] / facts["experts"]), 2)
+        if 0 < est_act < core_total_b:
+            facts["params_active_b"] = est_act
+            active_b = est_act
+    if (facts.get("experts") or 0) > 1 and core_total_b:
+        if routed_b and 0 < routed_b < core_total_b:
+            rf = routed_b / core_total_b
+        elif active_b and active_b < core_total_b:
+            rf = (core_total_b - active_b) / core_total_b
+        else:
+            rf = 0.0
+        if rf > 0:
+            facts["routed_frac"] = round(min(0.98, max(0.0, rf)), 3)
+    if core_total_b and active_b:
+        core_total_b = max(core_total_b, active_b)
+    n_eff = round(build_tables().effective_params_b(core_total_b, active_b), 2)
+    fit_curve = [list(p) for p in build_tables().curve_for(core_total_b, active_b)]
     rec = {
         "repo": repo, "publisher": repo.split("/")[0],
         "short": name.get("short") or repo, "match": name.get("match"),
@@ -1701,14 +1758,12 @@ def build_model(repo, model, ctx):
         # None means the runtime is not offered rather than that it was skipped
         "audiocpp": ac,
         "gufo": gufo,
-        "base": base_block(model, card, ctx["registry_keys"]),
+        "base": base,
         "native_low_bpw": model.get("native_low_bpw"),
         # the fitted retention curve for this model's effective size, computed by
         # the same function MODELS.md's effective columns use
-        "n_eff": round(build_tables().effective_params_b(
-            facts.get("params_total_b"), facts.get("params_active_b")), 2),
-        "fit_curve": [list(p) for p in build_tables().curve_for(
-            facts.get("params_total_b"), facts.get("params_active_b"))],
+        "n_eff": n_eff,
+        "fit_curve": fit_curve,
         # why this entry is keyed on a gguf repo: nobody published weights for
         # it in any other form. carried so the page and the checks read the
         # same assertion the registry makes
@@ -1731,7 +1786,7 @@ def build_model(repo, model, ctx):
             [repo] + rungs.repo_names(model),
             ctx["probes"], model.get("thinking")),
         "ids": model.get("ids") or {},
-        "params": use.get("params") or {},
+        "params": use_params,
         "facets": use.get("facets") or {},
         "languages": use.get("languages") or [],
         "community": use.get("community") or {},

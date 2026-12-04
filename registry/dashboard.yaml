@@ -288,10 +288,15 @@ presets:
 hardware:
   budget: 128
   reserve: 12
+  sram: 0
   minCtx: 131072
   cap: q8
   floor: none
+  fitMode: vram
+  offload: [lookup, experts, components]
   bandwidth: 256
+  sramBw: 90
+  nvmeBw: 7
   flops: 60
 
 # how far up the quant ladder the fit may climb, as a bits-per-weight ceiling.
@@ -359,8 +364,8 @@ filters:
 # hidden. a reader wants a stance before sixty decisions, so most of the
 # per-source columns are one click away rather than on screen.
 columns:
-  order: [rank, short, kind, repo, license, params, active, experts, spec, pp,
-          tg, ctx, extctx, fitctx, quant, keeps, bpw, think, profiles, size, kv,
+  order: [rank, short, kind, repo, license, params, active, experts, spec, perf,
+          pp, tg, ctx, extctx, fitctx, quant, keeps, bpw, think, profiles, size, kv,
           evidence, scicode, tbench, gbench, swe, arena, score, langs, bestfor,
           community, downloads, updated]
   hidden: [kind, repo, license, params, active, experts, spec, pp, tg, ctx,
@@ -372,6 +377,8 @@ columns:
 # measurement, which is why they are shown with a `~` and no percentile bar.
 speed:
   bandwidth_efficiency: 0.65
+  sram_efficiency: 0.55
+  nvme_efficiency: 0.50
   flops_efficiency: 0.35
   # f16 keys and values, llama.cpp's default
   kv_bytes: 2
@@ -385,6 +392,17 @@ speed:
   - {value: 819, label: 819 gb/s m3 ultra}
   - {value: 1008, label: 1008 gb/s rtx 4090}
   - {value: 1792, label: 1792 gb/s rtx 5090}
+  sram_bandwidths:
+  - {value: 50, label: 50 gb/s dual ddr4}
+  - {value: 90, label: 90 gb/s dual ddr5}
+  - {value: 180, label: 180 gb/s quad ddr5}
+  - {value: 350, label: 350 gb/s 8-ch ddr5}
+  - {value: 500, label: 500 gb/s 12-ch ddr5}
+  nvme_bandwidths:
+  - {value: 3.5, label: 3.5 gb/s gen3 nvme}
+  - {value: 7, label: 7 gb/s gen4 nvme}
+  - {value: 14, label: 14 gb/s gen5 nvme}
+  - {value: 28, label: 28 gb/s raid0 gen5}
   flopses:
   - {value: 0, label: no compute}
   - {value: 20, label: 20 tflops fp16}
@@ -426,12 +444,12 @@ speed:
 # where naming it SUPPRESSED a working auto-download. so it is emitted for all
 # six and the distinction costs nothing.
 runtimes:
-- {k: llama.cpp, gguf: true}
+- {k: llama.cpp, gguf: true, offload: [lookup, experts, layers]}
 # unsloth's prebuilt: a mainline tag with pinned PRs merged on top, serving the
 # same llama-server command line. derived like llama.cpp, from what mainline
 # carries plus research/data/unsloth-support.json
-- {k: unslothai/llama.cpp, gguf: true, like: llama.cpp}
-- {k: vllm, gguf: false}
+- {k: unslothai/llama.cpp, gguf: true, like: llama.cpp, offload: [lookup, experts, layers]}
+- {k: vllm, gguf: false, offload: [layers]}
 - k: crispasr
   gguf: true
   roles: {codec: --codec-model}
@@ -441,6 +459,7 @@ runtimes:
 - k: stable-diffusion.cpp
   gguf: true
   roles: {vae: --vae, audio-vae: --audio-vae, llm: --llm}
+  offload: [components]
 - {k: TTS.cpp, gguf: true}
 - {k: Breeze-TTS-2.cpp, gguf: true}
 # audio.cpp and gufo are the two engines whose claim is DERIVED rather than
