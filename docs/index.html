@@ -371,7 +371,6 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
     </span>
     <span class="ms" id="fit-mode" aria-label="memory fit mode" data-help="which memory tiers a model may use to fit: vram only, competent partial offload (MoE experts / nvme lookup / diffusion encoders), or general layer split"></span>
     <span class="ms" id="offload-ms" data-help="which weight parts may offload from vram to nvme or system ram (grounded in the selected runtimes)"></span>
-    <span id="kinds" class="chips"></span>
     <button id="ladder-btn" aria-pressed="true" data-help="on, one row per model at its best fitting quant. off, one row per quant rung">best quant</button>
     <button id="perf-btn" aria-pressed="false" data-help="on, one row per model at its fastest fitting quant (within the bpw floor and cap). off, best quant or every rung">best perf</button>
     <button class="rst" id="reset-limit" aria-label="reset limit"></button>
@@ -3379,16 +3378,9 @@ function drawPreset() {
 const hwPresetMatch = () => (HARDWARE_PRESETS || []).find(p =>
   HARDWARE_KEYS.every(k => p[k] === undefined || hwEq(HW_GET[k](), p[k]))) || null;
 
-const hwPresetSpec = p => {
-  const mem = p.sram > 0 ? `${p.budget}g+${p.sram}g` : `${p.budget}g`;
-  return `${mem}, ${p.bandwidth} gb/s`;
-};
-
 function drawHwPreset() {
   const cur = hwPresetMatch();
-  const items = (HARDWARE_PRESETS || []).map(p => ({
-    k: p.k, t: p.label, sub: hwPresetSpec(p),
-  }));
+  const items = (HARDWARE_PRESETS || []).map(p => ({k: p.k, t: p.label}));
   drawSelect('hw-preset', items, cur ? cur.k : '', applyHardwarePreset,
              {fallback: 'custom hardware', emptyRow: 'custom hardware'});
 }
@@ -5557,20 +5549,6 @@ function drawChrome() {
     openDoc = true;
     drawModal();
   };
-
-  document.querySelector('#kinds').innerHTML =
-    FLAGS.filter(f => f.shown !== false && f.k !== 'fits').map(f =>
-      `<button data-flag="${f.k}" data-help="${esc(f.help || '')}"`
-      + ` aria-pressed="${filters.flags.has(f.k)}">${f.t}</button>`).join('');
-  document.querySelectorAll('[data-flag]').forEach(b => {
-    b.onclick = () => {
-      const k = b.dataset.flag;
-      filters.flags.has(k) ? filters.flags.delete(k) : filters.flags.add(k);
-      b.setAttribute('aria-pressed', filters.flags.has(k));
-      saveFilters();
-      drawTable();
-    };
-  });
 
   syncNumericInputs();
   drawMenus();

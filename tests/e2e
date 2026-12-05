@@ -4709,9 +4709,11 @@ test('custom dropdown and autocomplete widgets replace native selects and datali
   openMenu = null;
   drawMenus();
 
-  // offload multi-select omits the list of runtime names
+  // offload multi-select omits the list of runtime names; hardware preset omits right-hand spec text
   drawOffload();
   eq(html('#offload-ms').includes('llama.cpp'), false, '#offload-ms omits runtime list');
+  eq(html('#hw-preset').includes('gb/s'), false, '#hw-preset omits right-hand spec text');
+  eq(markup.includes('id="kinds"'), false, 'no empty #kinds placeholder sits between offload and best quant');
 
   // custom autocomplete opens on focus, filters as the user types, and picks a preset
   const bwEl = document.querySelector('#bw');
