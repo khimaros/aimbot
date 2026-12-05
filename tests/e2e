@@ -4161,9 +4161,12 @@ test('the hardware row is remembered', () => {
 
 test('the reserve menu offers the notch a dedicated box pays for', () => {
   RESET();
-  const listHtml = html('#reserve-list');
-  const picks = [...listHtml.matchAll(/value="(\d+)"/g)].map(m => +m[1]);
-  ok(picks.includes(1), 'a 1 gib reserve is on the menu: ' + picks.join(', '));
+  const resEl = document.querySelector('#reserve');
+  resEl.onfocus();
+  const menuHtml = html('#ac-menu');
+  const picks = [...menuHtml.matchAll(/data-val="(\d+)"/g)].map(m => +m[1]);
+  ok(picks.includes(1), 'a 1 gib reserve is on the custom menu: ' + picks.join(', '));
+  resEl.onblur();
   setHardware({budget: 24, reserve: 1});
   near(usable(), 23, 1e-9, 'picking it leaves the box minus 1 gib');
 
@@ -4675,6 +4678,53 @@ test('presets include research, chat, ml and hardware presets replace named bw/f
   // hardware row reset snaps back to default preset
   resetSection('hardware');
   eq(hwPresetMatch() && hwPresetMatch().k, 'strix-halo-128', 'hardware reset restores strix-halo-128');
+  RESET();
+});
+
+test('custom dropdown and autocomplete widgets replace native selects and datalists', () => {
+  RESET();
+  const markup = PAGE_HTML.split('<script>')[0];
+  eq(/<select\b/i.test(markup), false, 'no native <select> elements remain in viewer html');
+  eq(/<datalist\b/i.test(markup), false, 'no native <datalist> elements remain in viewer html');
+  ok(markup.includes('id="ac-menu"'), 'shared custom autocomplete popover is in viewer html');
+
+  // compact hardware preset labels keep the closed dropdown narrow
+  ok(HARDWARE_PRESETS.every(p => p.label.length <= 20),
+     'all hardware preset labels stay compact: '
+     + HARDWARE_PRESETS.filter(p => p.label.length > 20).map(p => p.label).join(', '));
+
+  // single-select dropdowns share the .ms / .ms-btn / .ms-menu pattern
+  ['#hw-preset', '#fit-mode', '#preset', '#modality'].forEach(sel => {
+    const h = html(sel);
+    ok(h.includes('ms-btn') && h.includes('ms-menu'), sel + ' renders custom dropdown markup');
+    eq(h.includes('ms-menu open'), false, sel + ' starts closed');
+  });
+
+  // opening #hw-preset opens its custom menu and closes any other open menu
+  document.querySelector('#hw-preset .ms-btn').onclick();
+  ok(html('#hw-preset').includes('ms-menu open'), '#hw-preset opens on button click');
+  document.querySelector('#preset .ms-btn').onclick();
+  eq(html('#hw-preset').includes('ms-menu open'), false, 'opening #preset closes #hw-preset');
+  ok(html('#preset').includes('ms-menu open'), '#preset opens on button click');
+  openMenu = null;
+  drawMenus();
+
+  // offload multi-select omits the list of runtime names
+  drawOffload();
+  eq(html('#offload-ms').includes('llama.cpp'), false, '#offload-ms omits runtime list');
+
+  // custom autocomplete opens on focus, filters as the user types, and picks a preset
+  const bwEl = document.querySelector('#bw');
+  bwEl.onfocus();
+  ok(openCombo && openCombo.sel === '#bw', 'focus opens custom autocomplete for #bw');
+  ok(html('#ac-menu').includes('data-val="1000"'), 'unfiltered focus shows all #bw presets');
+  bwEl.value = '18';
+  bwEl.oninput({target: bwEl});
+  ok(html('#ac-menu').includes('data-val="1800"'), 'typing filters #bw options to matching entries');
+  eq(html('#ac-menu').includes('data-val="100"'), false, 'non-matching options are filtered out');
+  pickCombo(NUM_BOXES.find(b => b.sel === '#bw'), bwEl, '1800');
+  near(bandwidth, 1800, 1e-9, 'picking from custom autocomplete updates hardware');
+  eq(openCombo, null, 'picking closes custom autocomplete');
   RESET();
 });
 

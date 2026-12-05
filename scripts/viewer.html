@@ -47,11 +47,6 @@ header nav { display: flex; gap: 1rem; font-size: 11px; }
 }
 
 .controls input[type=search]:focus { outline: none; border-color: var(--faint); }
-.controls select {
-  font: inherit; font-size: 11px; line-height: 1.3; color: var(--dim); background: var(--panel);
-  border: 1px solid var(--line); padding: .25rem .45rem; cursor: pointer;
-}
-.controls select:hover { color: var(--fg); border-color: var(--faint); }
 .numbox, .band {
   display: inline-flex; align-items: center; gap: .3rem;
   background: var(--panel); border: 1px solid var(--line);
@@ -67,8 +62,6 @@ header nav { display: flex; gap: 1rem; font-size: 11px; }
   border: 0; padding: 0; width: 2ch; text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.numbox input::-webkit-calendar-picker-indicator,
-.band input::-webkit-calendar-picker-indicator { display: none; }
 .numbox input:focus, .band input:focus { outline: none; }
 .numbox input::placeholder, .band input::placeholder { color: var(--faint); }
 button {
@@ -90,21 +83,41 @@ button[aria-pressed="true"] { color: var(--fg); border-color: var(--faint); back
 }
 .panel.open { display: block; }
 .panel .hint { color: var(--faint); font-size: 11px; margin-bottom: .6rem; }
-/* a dropdown you pick several things from: the summary button, and a menu that
-   stays open while you pick. anchored rather than a native <select multiple>,
-   which renders as a scrolling list box and eats a toolbar row. */
+/* custom single-select, multi-select, and numeric autocomplete popovers:
+   shared dark monospace chrome so closed triggers stay compact and popups
+   never fall back to browser-native lists. */
 .ms { position: relative; display: inline-block; }
-.ms-menu {
-  display: none; position: absolute; z-index: 20; top: calc(100% + .2rem); left: 0;
-  min-width: 16rem; max-height: 20rem; overflow: auto; padding: .3rem;
-  background: var(--panel); border: 1px solid var(--line);
+.ms-btn {
+  display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap;
+  padding: .25rem .45rem;
 }
-.ms-menu.open { display: block; }
-.ms-menu button { display: block; width: 100%; text-align: left; border: 0;
-                  background: none; padding: .25rem .4rem; }
-.ms-menu button[aria-pressed="true"] { background: var(--bg); color: var(--fg); }
-.ms-menu button::before { content: '\00a0\00a0'; }
-.ms-menu button[aria-pressed="true"]::before { content: '\002b\00a0'; }
+.ms-btn[aria-expanded="true"] { color: var(--fg); border-color: var(--faint); }
+.ms-btn .caret { color: var(--faint); flex: none; }
+.ms-btn[aria-expanded="true"] .caret { transform: rotate(180deg); color: var(--dim); }
+.ms-menu, .ac-menu {
+  display: none; position: absolute; z-index: 25; top: calc(100% + .2rem); left: 0;
+  min-width: max(100%, 11rem); max-height: 20rem; overflow: auto; padding: .25rem;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 24px #000a;
+}
+.ms-menu.right { left: auto; right: 0; }
+.ms-menu.open, .ac-menu.open { display: block; }
+.ac-menu { position: fixed; top: 0; left: 0; min-width: 11rem; }
+.ms-menu button, .ac-menu button {
+  display: flex; align-items: baseline; justify-content: space-between; gap: .9rem;
+  width: 100%; text-align: left; border: 0; background: none; padding: .25rem .45rem;
+  white-space: nowrap;
+}
+.ms-menu button:hover, .ms-menu button.act,
+.ac-menu button:hover, .ac-menu button.act { background: var(--bg); color: var(--fg); }
+.ms-menu button .opt-l { display: inline-flex; align-items: baseline; }
+.ms-menu.multi button .opt-l::before { content: '\00a0\00a0'; }
+.ms-menu.multi button[aria-pressed="true"] { background: var(--bg); color: var(--fg); }
+.ms-menu.multi button[aria-pressed="true"] .opt-l::before { content: '\002b\00a0'; }
+.ms-menu.dd button[aria-selected="true"],
+.ac-menu button[aria-selected="true"] {
+  background: var(--bg); color: var(--fg); box-shadow: inset 2px 0 0 var(--live);
+}
+.ac-menu .ac-v { font-variant-numeric: tabular-nums; }
 
 #cols { display: none; flex-wrap: wrap; gap: .35rem; align-items: center; }
 #cols .hint { align-self: center; }
@@ -305,68 +318,58 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
   <!-- one row per concern: hardware, limit, ranking, filter. -->
   <div class="controls">
     <span class="lbl">hardware</span>
-    <select id="hw-preset" aria-label="hardware preset" data-help="preset hardware configuration (sets vram, reserve, system ram, bandwidths and compute)"></select>
+    <span class="ms" id="hw-preset" aria-label="hardware preset" data-help="preset hardware configuration (sets vram, reserve, system ram, bandwidths and compute)"></span>
     <label class="numbox">
       <span class="bk">vram</span>
-      <input id="ram" list="ram-list" inputmode="decimal" autocomplete="off" aria-label="vram gib" data-help="total memory available for weights and kv cache (pick a preset or type gib)">
+      <input id="ram" inputmode="decimal" autocomplete="off" aria-label="vram gib" data-help="total memory available for weights and kv cache (pick a preset or type gib)">
       <span class="bu">gib</span>
     </label>
-    <datalist id="ram-list"></datalist>
     <label class="numbox">
       <span class="bk">reserve</span>
-      <input id="reserve" list="reserve-list" inputmode="decimal" autocomplete="off" aria-label="reserve gib" data-help="memory reserved for os, runtime, and compute buffers (pick a preset or type gib)">
+      <input id="reserve" inputmode="decimal" autocomplete="off" aria-label="reserve gib" data-help="memory reserved for os, runtime, and compute buffers (pick a preset or type gib)">
       <span class="bu">gib</span>
     </label>
-    <datalist id="reserve-list"></datalist>
     <label class="numbox">
       <span class="bk">sys ram</span>
-      <input id="sram" list="sram-list" inputmode="decimal" autocomplete="off" aria-label="system ram gib" data-help="available host system ram for non-unified systems (0 = unified vram-only; used when offloading experts, layers, or encoders)">
+      <input id="sram" inputmode="decimal" autocomplete="off" aria-label="system ram gib" data-help="available host system ram for non-unified systems (0 = unified vram-only; used when offloading experts, layers, or encoders)">
       <span class="bu">gib</span>
     </label>
-    <datalist id="sram-list"></datalist>
     <label class="numbox">
       <span class="bk">bw</span>
-      <input id="bw" list="bw-list" inputmode="decimal" autocomplete="off" aria-label="vram bandwidth gb/s" data-help="peak vram memory bandwidth for decode speed estimates (tg t/s)">
+      <input id="bw" inputmode="decimal" autocomplete="off" aria-label="vram bandwidth gb/s" data-help="peak vram memory bandwidth for decode speed estimates (tg t/s)">
       <span class="bu">gb/s</span>
     </label>
-    <datalist id="bw-list"></datalist>
     <label class="numbox">
       <span class="bk">ram bw</span>
-      <input id="sram-bw" list="sram-bw-list" inputmode="decimal" autocomplete="off" aria-label="system ram bandwidth gb/s" data-help="host system ram bandwidth for offloaded experts or layers (ddr4/ddr5)">
+      <input id="sram-bw" inputmode="decimal" autocomplete="off" aria-label="system ram bandwidth gb/s" data-help="host system ram bandwidth for offloaded experts or layers (ddr4/ddr5)">
       <span class="bu">gb/s</span>
     </label>
-    <datalist id="sram-bw-list"></datalist>
     <label class="numbox">
       <span class="bk">nvme</span>
-      <input id="nvme-bw" list="nvme-bw-list" inputmode="decimal" autocomplete="off" aria-label="nvme bandwidth gb/s" data-help="nvme read bandwidth when paging lazy engram or per-layer lookup tables off disk">
+      <input id="nvme-bw" inputmode="decimal" autocomplete="off" aria-label="nvme bandwidth gb/s" data-help="nvme read bandwidth when paging lazy engram or per-layer lookup tables off disk">
       <span class="bu">gb/s</span>
     </label>
-    <datalist id="nvme-bw-list"></datalist>
     <label class="numbox">
       <span class="bk">flops</span>
-      <input id="flops" list="flops-list" inputmode="decimal" autocomplete="off" aria-label="compute tflops" data-help="peak dense fp16 compute for prefill speed estimates (pp t/s)">
+      <input id="flops" inputmode="decimal" autocomplete="off" aria-label="compute tflops" data-help="peak dense fp16 compute for prefill speed estimates (pp t/s)">
       <span class="bu">tflops</span>
     </label>
-    <datalist id="flops-list"></datalist>
     <button class="rst" id="reset-hardware" aria-label="reset hardware"></button>
   </div>
   <div class="controls">
     <span class="lbl">limit</span>
     <label class="numbox">
       <span class="bk">context</span>
-      <input id="ctx" list="ctx-list" autocomplete="off" aria-label="minimum context tokens" data-help="minimum context length to fit in memory at f16 kv (pick a preset or type tokens, e.g. 64k)">
+      <input id="ctx" autocomplete="off" aria-label="minimum context tokens" data-help="minimum context length to fit in memory at f16 kv (pick a preset or type tokens, e.g. 64k)">
     </label>
-    <datalist id="ctx-list"></datalist>
     <span class="band">
       <span class="bk">quant</span>
-      <input id="floor" list="floor-list" inputmode="decimal" autocomplete="off" aria-label="minimum quant bpw" data-help="lowest bits per weight worth serving (pick a preset or type bpw)">
+      <input id="floor" inputmode="decimal" autocomplete="off" aria-label="minimum quant bpw" data-help="lowest bits per weight worth serving (pick a preset or type bpw)">
       <span class="sep">-</span>
-      <input id="cap" list="cap-list" inputmode="decimal" autocomplete="off" aria-label="maximum quant bpw" data-help="highest bits per weight to select (pick a preset or type bpw)">
+      <input id="cap" inputmode="decimal" autocomplete="off" aria-label="maximum quant bpw" data-help="highest bits per weight to select (pick a preset or type bpw)">
       <span class="bu">bpw</span>
     </span>
-    <datalist id="floor-list"></datalist>
-    <datalist id="cap-list"></datalist>
-    <select id="fit-mode" aria-label="memory fit mode" data-help="which memory tiers a model may use to fit: vram only, competent partial offload (MoE experts / nvme lookup / diffusion encoders), or general layer split"></select>
+    <span class="ms" id="fit-mode" aria-label="memory fit mode" data-help="which memory tiers a model may use to fit: vram only, competent partial offload (MoE experts / nvme lookup / diffusion encoders), or general layer split"></span>
     <span class="ms" id="offload-ms" data-help="which weight parts may offload from vram to nvme or system ram (grounded in the selected runtimes)"></span>
     <span id="kinds" class="chips"></span>
     <button id="ladder-btn" aria-pressed="true" data-help="on, one row per model at its best fitting quant. off, one row per quant rung">best quant</button>
@@ -375,7 +378,7 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
   </div>
   <div class="controls">
     <span class="lbl">ranking</span>
-    <select id="preset" data-help="preset weighting over benchmark scores"></select>
+    <span class="ms" id="preset" data-help="preset weighting over benchmark scores"></span>
     <button id="factors-btn" aria-pressed="false" data-help="adjust individual benchmark weights">custom ranking</button>
     <button id="eff-btn" aria-pressed="true" data-help="discount text benchmark scores by the fitted quant's estimated retention">quant adjusted</button>
     <button class="rst" id="reset-ranking" aria-label="reset ranking"></button>
@@ -383,7 +386,7 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
   <div class="controls">
     <span class="lbl">filter</span>
     <input type="search" id="q" placeholder="full text search" data-help="filter by name, repo, architecture, notes, tags, or quant">
-    <select id="modality" data-help="filter by input/output modality"></select>
+    <span class="ms" id="modality" data-help="filter by input/output modality"></span>
     <span class="ms" id="engines-ms" data-help="filter by supported runtime engine"></span>
     <span class="ms" id="license-ms" data-help="filter by license"></span>
     <span class="ms" id="pub-ms" data-help="filter by model publisher"></span>
@@ -440,6 +443,7 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
   <div id="tabs"></div>
   <div id="body"></div>
 </div></div>
+<div id="ac-menu" class="ac-menu" role="listbox"></div>
 <div id="tip"></div>
 
 <script>
@@ -732,9 +736,20 @@ function presetFits(key) {
   return !keys.length || keys.some(factorApplies);
 }
 
-// which of the two dropdowns is open, or null. one at a time: they sit beside
-// each other and both are wider than the control that opened them.
+// which dropdown is open, or null. one at a time across every toolbar menu so
+// popovers never overlap each other or an open autocomplete.
 let openMenu = null;
+const CARET_SVG = '<svg class="caret" viewBox="0 0 8 5" width="8" height="5"'
+  + ' aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3"'
+  + ' stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l3 3 3-3"/></svg>';
+
+function alignMenu(el) {
+  const m = el && el.querySelector && el.querySelector('.ms-menu.open');
+  if (!m || !m.getBoundingClientRect || !m.classList) return;
+  m.classList.remove('right');
+  const r = m.getBoundingClientRect();
+  if (r.right > window.innerWidth - 8 && r.left > window.innerWidth / 2) m.classList.add('right');
+}
 
 // a dropdown you pick SEVERAL things from -- the summary button, and a menu
 // that stays open while you pick, because picking one thing is not what it is
@@ -744,14 +759,15 @@ function drawMulti(id, attr, items, chosen, summary) {
   const el = document.querySelector('#' + id);
   if (!el) return;
   const open = openMenu === id;
-  el.innerHTML = `<button class="ms-btn" aria-expanded="${open}">${esc(summary)}</button>`
-    + `<div class="ms-menu${open ? ' open' : ''}">`
+  el.innerHTML = `<button type="button" class="ms-btn" aria-expanded="${open}">${esc(summary)}${CARET_SVG}</button>`
+    + `<div class="ms-menu${open ? ' open' : ''} multi">`
     // no `data-help` per row: the help panel opens over the menu and covers the
     // options under the one being read, and a shape or a runtime name explains
     // itself. the control keeps its own help, on the wrapper.
     + items.map(it =>
-      `<button ${attr}="${esc(it.k)}" aria-pressed="${chosen.has(it.k)}">${esc(it.t)}`
-      + (it.n === undefined ? '' : ` <span class="faint">${it.n}</span>`)
+      `<button type="button" ${attr}="${esc(it.k)}" aria-pressed="${chosen.has(it.k)}">`
+      + `<span class="opt-l">${esc(it.t)}</span>`
+      + (it.n === undefined ? '' : `<span class="faint">${it.n}</span>`)
       + '</button>').join('') + '</div>';
 
   // a click anywhere in here is a pick, and must not reach the document handler
@@ -766,13 +782,17 @@ function drawMulti(id, attr, items, chosen, summary) {
   };
 
   const btn = el.querySelector('.ms-btn');
-  if (btn) btn.onclick = () => { openMenu = open ? null : id; drawFilterMenus(); };
+  if (btn) btn.onclick = () => {
+    closeCombo();
+    openMenu = open ? null : id;
+    drawMenus();
+  };
   el.querySelectorAll('[' + attr + ']').forEach(b => {
     b.onclick = () => {
       const k = b.getAttribute(attr);
       chosen.has(k) ? chosen.delete(k) : chosen.add(k);
       saveFilters();
-      drawFilterMenus();
+      drawMenus();
       // both depend on the shapes in view: `writing code` is not offered over a
       // roster of transcription models, and neither is a slider for it
       drawPreset();
@@ -780,6 +800,69 @@ function drawMulti(id, attr, items, chosen, summary) {
       drawTable();
     };
   });
+  if (open) alignMenu(el);
+}
+
+// a single-pick custom dropdown sharing the same popover styling as multi-select
+// menus. the closed trigger sizes to the current selection alone rather than to
+// the longest option in the list.
+function drawSelect(id, items, current, onPick, opts = {}) {
+  const el = document.querySelector('#' + id);
+  if (!el) return;
+  const open = openMenu === id;
+  const hit = items.find(it => it.k === current);
+  const summary = hit ? (hit.btn || hit.t) : (opts.fallback || '');
+  const rows = (!hit && opts.emptyRow ? [{k: '', t: opts.emptyRow, sub: opts.emptySub}] : [])
+    .concat(items);
+  el.innerHTML = `<button type="button" class="ms-btn" aria-haspopup="listbox" aria-expanded="${open}">`
+    + `${esc(summary)}${CARET_SVG}</button>`
+    + `<div class="ms-menu${open ? ' open' : ''} dd" role="listbox">`
+    + rows.map(it =>
+      `<button type="button" role="option" value="${esc(it.k)}" aria-selected="${it.k === current}"`
+      + (it.title ? ` title="${esc(it.title)}"` : '') + `>`
+      + `<span class="opt-l">${esc(it.t)}</span>`
+      + (it.sub !== undefined && it.sub !== '' ? `<span class="faint">${esc(String(it.sub))}</span>` : '')
+      + '</button>').join('') + '</div>';
+
+  el.onclick = e => {
+    hideTip();
+    e.stopPropagation();
+  };
+  el.onchange = e => onPick(e.target.value);
+  el.onkeydown = e => {
+    if (e.key === 'Escape' && open) {
+      e.preventDefault();
+      openMenu = null;
+      drawMenus();
+      const b = el.querySelector('.ms-btn');
+      if (b && b.focus) b.focus();
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    if (!open) { closeCombo(); openMenu = id; drawMenus(); return; }
+    const optsEls = [...el.querySelectorAll('[role="option"]')];
+    if (!optsEls.length) return;
+    const i = optsEls.indexOf(document.activeElement);
+    const next = i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : -1) + optsEls.length) % optsEls.length;
+    if (optsEls[next].focus) optsEls[next].focus();
+  };
+
+  const btn = el.querySelector('.ms-btn');
+  if (btn) btn.onclick = () => {
+    closeCombo();
+    openMenu = open ? null : id;
+    drawMenus();
+  };
+  el.querySelectorAll('[role="option"]').forEach(b => {
+    b.onclick = () => {
+      const v = b.getAttribute('value');
+      openMenu = null;
+      onPick(v);
+      drawMenus();
+    };
+  });
+  if (open) alignMenu(el);
 }
 
 // what the closed button says. one pick reads as itself; several read as a
@@ -794,26 +877,14 @@ const summarize = (items, chosen, none, plural) => {
 // count first and keep only what would select something. the default always
 // stays, so the control can never come up empty.
 function drawModalities() {
-  const el = document.querySelector('#modality');
-  if (!el) return;
   const picked = [...filters.mods][0] || '';
-  // "no shape picked" is a state the page can reach -- clearing the filter from
-  // an empty table, a share link, the cli's --all -- and it means every shape.
-  // a select that showed `language models` while the table held every shape was
-  // the control lying about the rows under it, so the state gets a row of its
-  // own. only when nothing is picked: the shapes partition the roster between
-  // them and a permanent `every shape` choice would be a choice of nothing.
-  el.innerHTML = (picked ? '' : `<option value="" selected>any shape`
-    + ` (${D.models.length})</option>`)
-    + MODALITIES.map(x => {
+  const items = MODALITIES.map(x => {
     const n = D.models.filter(x.test).length;
-    if (!n && x.k !== DEFAULT_MODALITY) return '';
-    return `<option value="${x.k}"${x.k === picked ? ' selected' : ''}`
-      + ` title="${esc(x.help || '')}">${esc(x.t)} (${n})</option>`;
-  }).join('');
-  el.onchange = e => {
-    // the empty option is the state, not a shape named ""
-    filters.mods = e.target.value ? new Set([e.target.value]) : new Set();
+    if (!n && x.k !== DEFAULT_MODALITY) return null;
+    return {k: x.k, t: x.t, btn: `${x.t} (${n})`, sub: n, title: x.help || ''};
+  }).filter(Boolean);
+  drawSelect('modality', items, picked, val => {
+    filters.mods = val ? new Set([val]) : new Set();
     saveFilters();
     hideTip();
     // the score depends on the shape now -- a model that both transcribes and
@@ -824,7 +895,19 @@ function drawModalities() {
     drawPreset();
     drawFactors();
     drawTable();
-  };
+  }, {
+    fallback: `any shape (${D.models.length})`,
+    emptyRow: 'any shape',
+    emptySub: D.models.length,
+  });
+}
+
+function drawFitMode() {
+  const cur = filters.flags.has('fits') ? fitMode : 'all';
+  drawSelect('fit-mode', FIT_MODES.map(f => ({k: f.k, t: f.t})), cur, val => {
+    setHardware({fitMode: val});
+    saveFilters();
+  });
 }
 
 // one entry per runtime the roster actually has models for, with how many. a
@@ -885,29 +968,35 @@ function drawOffload() {
   const on = items.filter(it => it.ok && offload.has(it.k));
   const summary = !on.length ? 'no offload' : on.length === 1 ? 'offload: ' + on[0].k
     : `offload (${on.length})`;
-  el.innerHTML = `<button class="ms-btn" aria-expanded="${open}">${esc(summary)}</button>`
-    + `<div class="ms-menu${open ? ' open' : ''}">`
+  el.innerHTML = `<button type="button" class="ms-btn" aria-expanded="${open}">${esc(summary)}${CARET_SVG}</button>`
+    + `<div class="ms-menu${open ? ' open' : ''} multi">`
     + items.map(it =>
-      `<button data-offload="${esc(it.k)}" aria-pressed="${it.ok && offload.has(it.k)}"`
-      + (it.ok ? '' : ' style="opacity:0.45"') + `>${esc(it.t)}`
-      + ` <span class="faint">${it.ok ? esc(it.rts.join(', ')) : 'unsupported by selected runtimes'}</span>`
+      `<button type="button" data-offload="${esc(it.k)}" aria-pressed="${it.ok && offload.has(it.k)}"`
+      + (it.ok ? '' : ' style="opacity:0.45"') + `>`
+      + `<span class="opt-l">${esc(it.t)}</span>`
+      + (it.ok ? '' : '<span class="faint">unsupported</span>')
       + '</button>').join('') + '</div>';
   el.onclick = e => { hideTip(); e.stopPropagation(); };
   const btn = el.querySelector('.ms-btn');
-  if (btn) btn.onclick = () => { openMenu = open ? null : 'offload-ms'; drawFilterMenus(); };
+  if (btn) btn.onclick = () => { closeCombo(); openMenu = open ? null : 'offload-ms'; drawMenus(); };
   el.querySelectorAll('[data-offload]').forEach(b => {
     b.onclick = () => {
       const k = b.getAttribute('data-offload');
       const next = new Set(offload);
       next.has(k) ? next.delete(k) : next.add(k);
       setHardware({offload: [...next]});
-      drawFilterMenus();
+      drawMenus();
     };
   });
+  if (open) alignMenu(el);
 }
 
 const drawFilterMenus = () => {
   drawModalities(); drawEngines(); drawLicenses(); drawPublishers(); drawOffload();
+};
+
+const drawMenus = () => {
+  drawHwPreset(); drawFitMode(); drawPreset(); drawFilterMenus();
 };
 
 // a menu that stays open while you pick has to close on a click that is not a
@@ -918,29 +1007,38 @@ document.addEventListener('click', e => {
   const el = document.querySelector('#' + openMenu);
   if (el && el.contains && !el.contains(e.target)) {
     openMenu = null;
-    drawFilterMenus();
+    drawMenus();
   }
 });
 
 function drawPreset() {
   const cur = presetName();
-  document.querySelector('#preset').innerHTML =
-    (cur ? '' : '<option value="" selected>custom ranking</option>')
-    + Object.entries(PRESETS).filter(([k]) => k === cur || presetFits(k))
-      .map(([k, p]) =>
-        `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(p.t)}</option>`).join('');
+  const items = Object.entries(PRESETS)
+    .filter(([k]) => k === cur || presetFits(k))
+    .map(([k, p]) => ({k, t: p.t}));
+  drawSelect('preset', items, cur, val => {
+    if (!val || !PRESETS[val]) return;
+    W = PRESETS[val].w();
+    reweigh();
+    drawFactors();
+  }, {fallback: 'custom ranking', emptyRow: 'custom ranking'});
 }
 
 const hwPresetMatch = () => (HARDWARE_PRESETS || []).find(p =>
   HARDWARE_KEYS.every(k => p[k] === undefined || hwEq(HW_GET[k](), p[k]))) || null;
 
+const hwPresetSpec = p => {
+  const mem = p.sram > 0 ? `${p.budget}g+${p.sram}g` : `${p.budget}g`;
+  return `${mem}, ${p.bandwidth} gb/s`;
+};
+
 function drawHwPreset() {
-  const el = document.querySelector('#hw-preset');
-  if (!el) return;
   const cur = hwPresetMatch();
-  el.innerHTML = (cur ? '' : '<option value="" selected>custom hardware</option>')
-    + (HARDWARE_PRESETS || []).map(p =>
-        `<option value="${esc(p.k)}"${cur && cur.k === p.k ? ' selected' : ''}>${esc(p.label)}</option>`).join('');
+  const items = (HARDWARE_PRESETS || []).map(p => ({
+    k: p.k, t: p.label, sub: hwPresetSpec(p),
+  }));
+  drawSelect('hw-preset', items, cur ? cur.k : '', applyHardwarePreset,
+             {fallback: 'custom hardware', emptyRow: 'custom hardware'});
 }
 
 function applyHardwarePreset(k) {
@@ -1146,7 +1244,7 @@ function onHover(e) {
   // redraw that opened the menu fires `mouseover` for the node that REPLACED
   // the one under a stationary pointer -- which is how the panel came back the
   // instant the click dismissed it, and why clicking looked like it did nothing
-  if (openMenu) { hideTip(); return; }
+  if (openMenu || openCombo) { hideTip(); return; }
   // on the attribute rather than on either class: the `[src]` marker beside a
   // cell and a figure underlined inside a sentence are the same claim about
   // where a number came from, and they carry the same payload
@@ -3108,15 +3206,6 @@ function drawChrome() {
     drawModal();
   };
 
-  const fm = document.querySelector('#fit-mode');
-  if (fm) {
-    fm.innerHTML = FIT_MODES.map(f =>
-      `<option value="${f.k}"${f.k === (filters.flags.has('fits') ? fitMode : 'all') ? ' selected' : ''}>${esc(f.t)}</option>`).join('');
-    fm.onchange = e => {
-      setHardware({fitMode: e.target.value});
-      saveFilters();
-    };
-  }
   document.querySelector('#kinds').innerHTML =
     FLAGS.filter(f => f.shown !== false && f.k !== 'fits').map(f =>
       `<button data-flag="${f.k}" data-help="${esc(f.help || '')}"`
@@ -3131,33 +3220,8 @@ function drawChrome() {
     };
   });
 
-  // numeric combo datalists + values (hardware + runtime)
-  document.querySelector('#ram-list').innerHTML = RAM_PRESETS.map(g =>
-    `<option value="${g}" label="${g ? g + ' gib' : 'any'}"></option>`).join('');
-  document.querySelector('#reserve-list').innerHTML = RESERVE_PRESETS.map(g =>
-    `<option value="${g}" label="${g ? g + ' gib' : 'none'}"></option>`).join('');
-  document.querySelector('#sram-list').innerHTML = SRAM_PRESETS.map(g =>
-    `<option value="${g}" label="${g ? g + ' gib' : 'unified (vram only)'}"></option>`).join('');
-  document.querySelector('#bw-list').innerHTML = BANDWIDTHS.map(([v, label]) =>
-    `<option value="${v}" label="${esc(label)}"></option>`).join('');
-  document.querySelector('#sram-bw-list').innerHTML = SRAM_BANDWIDTHS.map(([v, label]) =>
-    `<option value="${v}" label="${esc(label)}"></option>`).join('');
-  document.querySelector('#nvme-bw-list').innerHTML = NVME_BANDWIDTHS.map(([v, label]) =>
-    `<option value="${v}" label="${esc(label)}"></option>`).join('');
-  document.querySelector('#flops-list').innerHTML = FLOPSES.map(([v, label]) =>
-    `<option value="${v}" label="${esc(label)}"></option>`).join('');
-  document.querySelector('#ctx-list').innerHTML = CTX_PRESETS.map(c =>
-    `<option value="${c ? ctxLabel(c) : 'any'}" label="${c ? c.toLocaleString() + ' tokens' : 'any'}"></option>`).join('');
-  document.querySelector('#floor-list').innerHTML = FLOORS.map(([k, bpw, label]) =>
-    `<option value="${k === 'none' ? 'any' : bpw}" label="${esc(label)}"></option>`).join('');
-  document.querySelector('#cap-list').innerHTML = CAPS.map(([k, bpw, label]) =>
-    `<option value="${k === 'none' ? 'any' : bpw}" label="${esc(label)}"></option>`).join('');
   syncNumericInputs();
-  drawHwPreset();
-  const hwp = document.querySelector('#hw-preset');
-  if (hwp) hwp.onchange = e => applyHardwarePreset(e.target.value);
-  drawPreset();
-  drawFilterMenus();
+  drawMenus();
 
   document.querySelector('#q').value = filters.q;
 
@@ -3517,8 +3581,7 @@ function setHardware(patch) {
   clearScores();
   syncNumericInputs();
   drawHwPreset();
-  const fm = document.querySelector('#fit-mode');
-  if (fm) fm.value = filters.flags.has('fits') ? fitMode : 'all';
+  drawFitMode();
   drawOffload();
   drawColumns();
   drawTable();
@@ -3581,26 +3644,113 @@ function sizeNumInput(el) {
 
 const NUM_BOXES = [
   {sel: '#ram', key: 'budget', fmt: () => budget ? String(budget) : 'any',
-   parse: s => parseNum(s, 'any')},
+   parse: s => parseNum(s, 'any'),
+   opts: () => RAM_PRESETS.map(g => ({v: g ? String(g) : 'any', sub: g ? g + ' gib' : 'no limit'}))},
   {sel: '#reserve', key: 'reserve', fmt: () => String(reserve),
-   parse: s => parseNum(s, 'none')},
+   parse: s => parseNum(s, 'none'),
+   opts: () => RESERVE_PRESETS.map(g => ({v: String(g), sub: g ? g + ' gib' : 'none'}))},
   {sel: '#sram', key: 'sram', fmt: () => sram ? String(sram) : 'unified',
-   parse: s => parseNum(s, 'unified')},
+   parse: s => parseNum(s, 'unified'),
+   opts: () => SRAM_PRESETS.map(g => ({v: g ? String(g) : 'unified', sub: g ? g + ' gib' : 'vram only'}))},
   {sel: '#bw', key: 'bandwidth', fmt: () => bandwidth ? String(bandwidth) : 'off',
-   parse: s => parseNum(s, 'off')},
+   parse: s => parseNum(s, 'off'),
+   opts: () => BANDWIDTHS.map(([v, label]) => ({v: v ? String(v) : 'off', sub: label}))},
   {sel: '#sram-bw', key: 'sramBw', fmt: () => String(sramBw),
-   parse: s => parseNum(s, 'off')},
+   parse: s => parseNum(s, 'off'),
+   opts: () => SRAM_BANDWIDTHS.map(([v, label]) => ({v: String(v), sub: label}))},
   {sel: '#nvme-bw', key: 'nvmeBw', fmt: () => String(nvmeBw),
-   parse: s => parseNum(s, 'off')},
+   parse: s => parseNum(s, 'off'),
+   opts: () => NVME_BANDWIDTHS.map(([v, label]) => ({v: String(v), sub: label}))},
   {sel: '#flops', key: 'flops', fmt: () => flops ? String(flops) : 'off',
-   parse: s => parseNum(s, 'off')},
+   parse: s => parseNum(s, 'off'),
+   opts: () => FLOPSES.map(([v, label]) => ({v: v ? String(v) : 'off', sub: label}))},
   {sel: '#ctx', key: 'minCtx', fmt: () => minCtx ? ctxLabel(minCtx) : 'any',
-   parse: parseCtx},
+   parse: parseCtx,
+   opts: () => CTX_PRESETS.map(c => ({v: c ? ctxLabel(c) : 'any', sub: c ? c.toLocaleString() + ' tokens' : 'no limit'}))},
   {sel: '#floor', key: 'floor', fmt: () => fmtBpwInput(floor, FLOORS),
-   parse: s => parseBpwInput(s, FLOORS)},
+   parse: s => parseBpwInput(s, FLOORS),
+   opts: () => FLOORS.map(([k, bpw, label]) => ({v: k === 'none' ? 'any' : String(bpw), sub: label}))},
   {sel: '#cap', key: 'cap', fmt: () => fmtBpwInput(cap, CAPS),
-   parse: s => parseBpwInput(s, CAPS)},
+   parse: s => parseBpwInput(s, CAPS),
+   opts: () => CAPS.map(([k, bpw, label]) => ({v: k === 'none' ? 'any' : String(bpw), sub: label}))},
 ];
+
+let openCombo = null;
+let comboIdx = -1;
+let comboItems = [];
+
+function closeCombo() {
+  openCombo = null;
+  comboIdx = -1;
+  comboItems = [];
+  const menu = document.querySelector('#ac-menu');
+  if (menu) {
+    menu.classList.remove('open');
+    menu.innerHTML = '';
+  }
+}
+
+function pickCombo(box, el, raw) {
+  const v = box.parse(raw);
+  if (v !== null) setHardware({[box.key]: v});
+  const text = box.fmt();
+  el.value = text;
+  el.placeholder = text;
+  sizeNumInput(el);
+  closeCombo();
+}
+
+function positionCombo(el, menu) {
+  const host = (el.closest && el.closest('.numbox, .band')) || el;
+  if (!host.getBoundingClientRect || !menu.style) return;
+  const r = host.getBoundingClientRect();
+  const mw = Math.max(r.width, 176);
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - mw - 8));
+  menu.style.left = left + 'px';
+  menu.style.top = (r.bottom + 3) + 'px';
+  menu.style.minWidth = mw + 'px';
+}
+
+function renderCombo(box, el, filterText) {
+  const menu = document.querySelector('#ac-menu');
+  if (!menu) return;
+  const q = String(filterText || '').trim().toLowerCase();
+  const cur = box.fmt().toLowerCase();
+  const all = box.opts();
+  comboItems = q
+    ? all.filter(o => o.v.toLowerCase().includes(q) || o.sub.toLowerCase().includes(q))
+    : all;
+  if (!comboItems.length) {
+    menu.classList.remove('open');
+    menu.innerHTML = '';
+    comboIdx = -1;
+    return;
+  }
+  if (comboIdx >= comboItems.length) comboIdx = 0;
+  menu.innerHTML = comboItems.map((o, i) =>
+    `<button type="button" role="option" data-val="${esc(o.v)}" data-idx="${i}"`
+    + ` aria-selected="${o.v.toLowerCase() === cur}"`
+    + (i === comboIdx ? ' class="act"' : '') + `>`
+    + `<span class="ac-v">${esc(o.v)}</span>`
+    + `<span class="faint">${esc(o.sub)}</span></button>`).join('');
+  menu.classList.add('open');
+  positionCombo(el, menu);
+  menu.querySelectorAll('[data-val]').forEach(btn => {
+    btn.onmousedown = e => {
+      e.preventDefault();
+      pickCombo(box, el, btn.getAttribute('data-val'));
+      if (el.blur) el.blur();
+    };
+  });
+}
+
+function showCombo(box, el, filtered) {
+  if (openMenu) { openMenu = null; drawMenus(); }
+  hideTip();
+  openCombo = box;
+  comboIdx = -1;
+  renderCombo(box, el, filtered ? el.value : '');
+}
 
 function syncNumericInputs() {
   const active = typeof document !== 'undefined' && document.activeElement;
@@ -3616,13 +3766,51 @@ function syncNumericInputs() {
 
 NUM_BOXES.forEach(b => {
   const el = document.querySelector(b.sel);
-  // clearing on focus lets the native datalist show every preset while the
-  // placeholder keeps the current value visible
-  el.onfocus = () => { el.placeholder = b.fmt(); el.value = ''; sizeNumInput(el); };
+  el.onfocus = () => {
+    el.placeholder = b.fmt();
+    if (el.select) el.select();
+    showCombo(b, el, false);
+  };
+  el.onclick = () => {
+    if (!openCombo || openCombo.sel !== b.sel) showCombo(b, el, false);
+  };
   el.oninput = e => {
     sizeNumInput(el);
     const v = b.parse(e.target.value);
     if (v !== null) setHardware({[b.key]: v});
+    openCombo = b;
+    comboIdx = -1;
+    renderCombo(b, el, e.target.value);
+  };
+  el.onkeydown = e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      const text = b.fmt();
+      el.value = text;
+      el.placeholder = text;
+      sizeNumInput(el);
+      closeCombo();
+      if (el.blur) el.blur();
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!openCombo || openCombo.sel !== b.sel) showCombo(b, el, false);
+      if (!comboItems.length) return;
+      comboIdx = e.key === 'ArrowDown'
+        ? (comboIdx + 1) % comboItems.length
+        : (comboIdx <= 0 ? comboItems.length - 1 : comboIdx - 1);
+      renderCombo(b, el, openCombo === b && el.value !== b.fmt() ? el.value : '');
+      const act = document.querySelector('#ac-menu .act');
+      if (act && act.scrollIntoView) act.scrollIntoView({block: 'nearest'});
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const chosen = comboIdx >= 0 && comboItems[comboIdx] ? comboItems[comboIdx].v : el.value;
+      pickCombo(b, el, chosen);
+      if (el.blur) el.blur();
+    }
   };
   el.onchange = e => {
     const v = b.parse(e.target.value);
@@ -3637,8 +3825,11 @@ NUM_BOXES.forEach(b => {
     el.value = text;
     el.placeholder = text;
     sizeNumInput(el);
+    closeCombo();
   };
 });
+addEventListener('scroll', () => { if (openCombo) closeCombo(); }, {passive: true});
+addEventListener('resize', () => { if (openCombo) closeCombo(); });
 
 function saveFilters() {
   store.set('filters', {q: filters.q, pubs: [...filters.pubs],
@@ -3654,12 +3845,6 @@ document.querySelector('#q').oninput = e => {
   filters.q = e.target.value;
   saveFilters();
   drawTable();
-};
-document.querySelector('#preset').onchange = e => {
-  if (!e.target.value) return;
-  W = PRESETS[e.target.value].w();
-  reweigh();
-  drawFactors();
 };
 ['factors', 'cols'].forEach(id => {
   const btn = document.querySelector('#' + id + '-btn');
@@ -3830,7 +4015,10 @@ function resetSection(k) {
 document.querySelector('#m-close').onclick = closeModel;
 document.querySelector('#modal').onclick = e => { if (e.target.id === 'modal') closeModel(); };
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && (openRepo || openDoc)) closeModel();
+  if (e.key !== 'Escape') return;
+  if (openRepo || openDoc) closeModel();
+  else if (openMenu) { openMenu = null; drawMenus(); }
+  else if (openCombo) closeCombo();
 });
 addEventListener('hashchange', applyHash);
 
