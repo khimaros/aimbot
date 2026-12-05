@@ -583,7 +583,7 @@ queries run straight out of the binary without node or python.
 make bin
 target/release/aimbot --list
 target/release/aimbot --ram 24 --reserve 2 --ctx 32768 --limit 10
-target/release/aimbot --ram 24 --reserve 4 --sram 128 --fit hybrid --sram-bw 90 --nvme-bw 7 --sort perf
+target/release/aimbot --hardware desktop-4090-64 --ctx 32768 --fit hybrid --best-perf --sort perf
 target/release/aimbot --grep qwen --columns short,quant,size,perf,score --json
 target/release/aimbot generate --config host.yaml --out llama-swap.yaml --manifest host-manifest.json
 target/release/aimbot validate --config host.yaml
@@ -938,14 +938,17 @@ from them, whether scores lean on coverage, and the offsets between board
 versions. run it with `--config` to score a candidate weighting before editing
 the real one.
 
-**how much memory you have.** pick a vram size and a reserve, and the quant
-column, the sizes and the retention behind `effective` all switch to the best
-quant that fits in what is left -- searched across every publisher of that
-model, not one. the reserve is not decoration: the kv
-cache grows with the context you serve at and the compute buffers are not free
-either, which is why build-tables budgets 105 gib of a 128gb box rather than
-128. a repo publishing no file sizes reads as unknown rather than as too big,
-because that is a measurement this corpus does not have.
+**how much memory you have.** pick a hardware preset from the dropdown (strix
+halo, gorgon halo, dgx spark, mac m4/m5/m3 ultra, desktop 3090/4090/5090, rtx
+pro 6000, jetson orin, or `--hardware` on the cli) or enter vram, reserve,
+system ram, bandwidths and compute directly. the quant column, the sizes and
+the retention behind `effective` all switch to the best quant that fits in what
+is left -- searched across every publisher of that model, not one. the reserve
+is not decoration: the kv cache grows with the context you serve at and the
+compute buffers are not free either, which is why build-tables budgets 105 gib
+of a 128gb box rather than 128. a repo publishing no file sizes reads as
+unknown rather than as too big, because that is a measurement this corpus does
+not have.
 
 on discrete-gpu hosts, `sys ram` adds host memory beside vram, and the `fit`
 dropdown switches between `fits vram` (vram only), `fits vram+ram` (offload

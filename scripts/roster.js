@@ -843,6 +843,7 @@ let BANDWIDTHS = [];
 let SRAM_BANDWIDTHS = [];
 let NVME_BANDWIDTHS = [];
 let FLOPSES = [];
+let HARDWARE_PRESETS = [];
 let bandwidth = 0;
 let sramBw = 90;
 let nvmeBw = 7;
@@ -2111,6 +2112,7 @@ function applyConfig(cfg) {
   SRAM_BANDWIDTHS = (cfg.speed.sram_bandwidths || []).map(b => [b.value, b.label]);
   NVME_BANDWIDTHS = (cfg.speed.nvme_bandwidths || []).map(b => [b.value, b.label]);
   FLOPSES = cfg.speed.flopses.map(f => [f.value, f.label]);
+  HARDWARE_PRESETS = cfg.hardware_presets || [];
   DEFAULT_OFFLOAD = [...(cfg.hardware.offload || ['lookup', 'experts', 'components'])].sort();
   DEFAULT_ORDER = cfg.columns.order;
   DEFAULT_HIDDEN = cfg.columns.hidden;
@@ -2193,6 +2195,18 @@ function loadRoster(payload) {
 // an absent one leaves the default alone.
 function applySettings(o) {
   o = o || {};
+  if (o.hardware) {
+    const hp = HARDWARE_PRESETS.find(p => p.k === o.hardware);
+    if (hp) {
+      if (hp.budget !== undefined) budget = hp.budget > 0 ? hp.budget : null;
+      if (hp.reserve !== undefined) reserve = hp.reserve;
+      if (hp.sram !== undefined) sram = Math.max(0, hp.sram);
+      if (hp.bandwidth !== undefined) bandwidth = hp.bandwidth;
+      if (hp.sramBw !== undefined) sramBw = hp.sramBw;
+      if (hp.nvmeBw !== undefined) nvmeBw = hp.nvmeBw;
+      if (hp.flops !== undefined) flops = hp.flops;
+    }
+  }
   // zero is the page's way of saying no budget rather than a budget of none,
   // which is what its own `#ram` control does with it
   if (o.ram !== undefined && o.ram !== null) budget = o.ram > 0 ? o.ram : null;
@@ -2262,6 +2276,7 @@ const vocabulary = () => ({
   renamed: {modalities: MOD_RENAMED},
   flags: FLAGS.map(f => ({k: f.k, t: f.t, help: f.help || ''})),
   presets: Object.keys(PRESETS).map(k => ({k: k, t: PRESETS[k].t})),
+  hardware_presets: HARDWARE_PRESETS.map(p => ({k: p.k, t: p.label})),
   engines: [...new Set(D.models.flatMap(m => m.engines || []))].sort(),
   publishers: [...new Set(D.models.map(m => m.publisher))].sort(),
   caps: CAPS.map(c => c[0]), floors: FLOORS.map(c => c[0]),
@@ -2345,6 +2360,6 @@ if (typeof module !== 'undefined' && module.exports) {
                     modelRetention, rungKeeps, retention, retentionParam, retentionBpw,
                     curveFor, belowCurve, discounted, scaledFacet, codeFacet, facetRetention,
                     facetValue, facetPctRaw,
-                    FIT_MODES, OFFLOAD_KINDS,
+                    FIT_MODES, OFFLOAD_KINDS, HARDWARE_PRESETS,
                     COLUMNS, MODALITIES, FLAGS, proseText, esc, num, gib, ctxLabel};
 }

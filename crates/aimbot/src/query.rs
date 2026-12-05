@@ -92,6 +92,7 @@ fn parse_args(argv: &[String]) -> Result<QueryArgs, String> {
                 args.settings.max_params = Some(parse_billions(&val(flag)?, flag)?);
             }
             "--weights" => args.settings.weights = Some(val(flag)?),
+            "--hardware" => args.settings.hardware = Some(val(flag)?),
             "--ram" => {
                 let raw = val(flag)?;
                 args.settings.ram = Some(
@@ -195,6 +196,7 @@ fn check_vocab(args: &QueryArgs, vocab: &Value) -> Vec<String> {
     let caps = keys_of("caps");
     let floors = keys_of("floors");
     let presets = keys_of("presets");
+    let hw_presets = keys_of("hardware_presets");
     let fit_modes = keys_of("fit_modes");
     let offloads = keys_of("offloads");
 
@@ -255,6 +257,15 @@ fn check_vocab(args: &QueryArgs, vocab: &Value) -> Vec<String> {
             presets.join(", ")
         ));
     }
+    if let Some(h) = &args.settings.hardware
+        && !hw_presets.contains(h)
+    {
+        bad.push(format!(
+            "hardware preset '{}' is not one of: {}",
+            h,
+            hw_presets.join(", ")
+        ));
+    }
     if let Some(fm) = &args.settings.fit_mode
         && !fit_modes.contains(fm)
     {
@@ -273,6 +284,7 @@ fn show_list(vocab: &Value) {
         ("modalities", "modalities", true),
         ("flags", "flags", true),
         ("weightings", "presets", false),
+        ("hardware presets", "hardware_presets", false),
         ("licence tiers", "licenses", true),
     ];
     for (title, field, has_help) in sections {

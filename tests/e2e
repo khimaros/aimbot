@@ -4643,12 +4643,38 @@ test('chainPct preserves order inside a successor zero-tie plateau', () => {
   RESET();
 });
 
-// new presets and gorgon halo speed exposure
-test('presets include research, chat, ml and hardware menu exposes gorgon halo', () => {
+// ranking presets + hardware presets dropdown (with hardware names removed from bw/flops datalists)
+test('presets include research, chat, ml and hardware presets replace named bw/flops entries', () => {
   RESET();
   ['research', 'chat', 'ml'].forEach(p => ok(PRESETS[p], 'preset ' + p + ' exists'));
-  ok(BANDWIDTHS.some(([, label]) => /gorgon halo/i.test(label)),
-     'bandwidth menu names gorgon halo');
+  ok(Array.isArray(HARDWARE_PRESETS) && HARDWARE_PRESETS.length >= 10,
+     'HARDWARE_PRESETS has at least 10 machines');
+  ['strix-halo-128', 'gorgon-halo-192', 'mac-m4-max-128', 'mac-m3-ultra-256',
+   'desktop-4090-64', 'desktop-5090-128', 'jetson-orin-nano-8'].forEach(k => {
+    ok(HARDWARE_PRESETS.some(p => p.k === k), 'hardware preset ' + k + ' exists');
+  });
+  const named = /strix|gorgon|spark|rtx|m[345]\s*(pro|max|ultra)|jetson/i;
+  ok(BANDWIDTHS.every(([, label]) => !named.test(label)),
+     'bandwidth autocomplete removes specific hardware names: ' + JSON.stringify(BANDWIDTHS));
+  ok(FLOPSES.every(([, label]) => !named.test(label)),
+     'flops autocomplete removes specific hardware names: ' + JSON.stringify(FLOPSES));
+  ok(PAGE_HTML.includes('id="hw-preset"'), '#hw-preset select is rendered in hardware row');
+  // default box matches strix-halo-128
+  eq(hwPresetMatch() && hwPresetMatch().k, 'strix-halo-128', 'default hardware matches strix-halo-128');
+  // selecting a discrete desktop preset populates vram, reserve, sram, bw, flops
+  applyHardwarePreset('desktop-4090-64');
+  eq(budget, 24, '4090 preset sets 24 gib vram');
+  eq(sram, 64, '4090 preset sets 64 gib sys ram');
+  eq(bandwidth, 1008, '4090 preset sets 1008 gb/s');
+  eq(flops, 165, '4090 preset sets 165 tflops');
+  eq(hwPresetMatch() && hwPresetMatch().k, 'desktop-4090-64', 'hwPresetMatch tracks active preset');
+  // tweaking a single hardware knob drops to custom hardware
+  setHardware({bandwidth: 950});
+  eq(hwPresetMatch(), null, 'custom tweak clears hw preset match');
+  ok(html('#hw-preset').includes('custom hardware'), '#hw-preset shows custom hardware when tweaked');
+  // hardware row reset snaps back to default preset
+  resetSection('hardware');
+  eq(hwPresetMatch() && hwPresetMatch().k, 'strix-halo-128', 'hardware reset restores strix-halo-128');
   RESET();
 });
 

@@ -554,8 +554,22 @@ pub struct FilterCount {
     pub dropped: usize,
 }
 
+#[derive(Clone, Debug)]
+struct HwPresetDef {
+    k: String,
+    label: String,
+    budget: Option<f64>,
+    reserve: Option<f64>,
+    sram: Option<f64>,
+    bandwidth: Option<f64>,
+    sram_bw: Option<f64>,
+    nvme_bw: Option<f64>,
+    flops: Option<f64>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct QuerySettings {
+    pub hardware: Option<String>,
     pub ram: Option<f64>,
     pub reserve: Option<f64>,
     pub sram: Option<f64>,
@@ -594,6 +608,7 @@ pub struct Roster {
     caps: Vec<(String, f64)>,
     floors: Vec<(String, f64)>,
     presets: Vec<PresetDef>,
+    hw_presets: Vec<HwPresetDef>,
     runtimes: Vec<RuntimeDef>,
     licenses: Vec<LicenseTier>,
     successors: Vec<(String, String)>,
@@ -1400,6 +1415,29 @@ impl Roster {
         }
 
         let hw = cfg.get("hardware").unwrap_or(&Value::Null);
+        let hw_presets: Vec<HwPresetDef> = cfg
+            .get("hardware_presets")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|p| {
+                Some(HwPresetDef {
+                    k: p.get("k")?.as_str()?.to_string(),
+                    label: p
+                        .get("label")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    budget: p.get("budget").and_then(Value::as_f64),
+                    reserve: p.get("reserve").and_then(Value::as_f64),
+                    sram: p.get("sram").and_then(Value::as_f64),
+                    bandwidth: p.get("bandwidth").and_then(Value::as_f64),
+                    sram_bw: p.get("sramBw").and_then(Value::as_f64),
+                    nvme_bw: p.get("nvmeBw").and_then(Value::as_f64),
+                    flops: p.get("flops").and_then(Value::as_f64),
+                })
+            })
+            .collect();
         let speed = cfg.get("speed").unwrap_or(&Value::Null);
         let cols_cfg = cfg.get("columns").unwrap_or(&Value::Null);
         let filt_cfg = cfg.get("filters").unwrap_or(&Value::Null);
@@ -1420,6 +1458,7 @@ impl Roster {
             caps,
             floors,
             presets,
+            hw_presets,
             runtimes,
             licenses,
             successors,
@@ -1513,6 +1552,31 @@ impl Roster {
     }
 
     pub fn apply_settings(&mut self, o: &QuerySettings) {
+        if let Some(hk) = &o.hardware
+            && let Some(hp) = self.hw_presets.iter().find(|p| p.k == *hk).cloned()
+        {
+            if let Some(b) = hp.budget {
+                self.budget = if b > 0.0 { Some(b) } else { None };
+            }
+            if let Some(r) = hp.reserve {
+                self.reserve = r;
+            }
+            if let Some(s) = hp.sram {
+                self.sram = s.max(0.0);
+            }
+            if let Some(bw) = hp.bandwidth {
+                self.bandwidth = bw;
+            }
+            if let Some(sbw) = hp.sram_bw {
+                self.sram_bw = sbw;
+            }
+            if let Some(nbw) = hp.nvme_bw {
+                self.nvme_bw = nbw;
+            }
+            if let Some(fl) = hp.flops {
+                self.flops = fl;
+            }
+        }
         if let Some(ram) = o.ram {
             self.budget = if ram > 0.0 { Some(ram) } else { None };
         }
@@ -3871,6 +3935,9 @@ impl Roster {
             })).collect::<Vec<_>>(),
             "presets": self.presets.iter().map(|p| json!({
                 "k": p.k, "t": p.t
+            })).collect::<Vec<_>>(),
+            "hardware_presets": self.hw_presets.iter().map(|p| json!({
+                "k": p.k, "t": p.label
             })).collect::<Vec<_>>(),
             "engines": engines,
             "publishers": publishers,

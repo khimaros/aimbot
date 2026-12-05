@@ -305,6 +305,7 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
   <!-- one row per concern: hardware, limit, ranking, filter. -->
   <div class="controls">
     <span class="lbl">hardware</span>
+    <select id="hw-preset" aria-label="hardware preset" data-help="preset hardware configuration (sets vram, reserve, system ram, bandwidths and compute)"></select>
     <label class="numbox">
       <span class="bk">vram</span>
       <input id="ram" list="ram-list" inputmode="decimal" autocomplete="off" aria-label="vram gib" data-help="total memory available for weights and kv cache (pick a preset or type gib)">
@@ -928,6 +929,26 @@ function drawPreset() {
     + Object.entries(PRESETS).filter(([k]) => k === cur || presetFits(k))
       .map(([k, p]) =>
         `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(p.t)}</option>`).join('');
+}
+
+const hwPresetMatch = () => (HARDWARE_PRESETS || []).find(p =>
+  HARDWARE_KEYS.every(k => p[k] === undefined || hwEq(HW_GET[k](), p[k]))) || null;
+
+function drawHwPreset() {
+  const el = document.querySelector('#hw-preset');
+  if (!el) return;
+  const cur = hwPresetMatch();
+  el.innerHTML = (cur ? '' : '<option value="" selected>custom hardware</option>')
+    + (HARDWARE_PRESETS || []).map(p =>
+        `<option value="${esc(p.k)}"${cur && cur.k === p.k ? ' selected' : ''}>${esc(p.label)}</option>`).join('');
+}
+
+function applyHardwarePreset(k) {
+  const p = (HARDWARE_PRESETS || []).find(x => x.k === k);
+  if (!p) return;
+  const patch = {};
+  HARDWARE_KEYS.forEach(key => { if (p[key] !== undefined) patch[key] = p[key]; });
+  setHardware(patch);
 }
 
 function drawFactors() {
@@ -3132,6 +3153,9 @@ function drawChrome() {
   document.querySelector('#cap-list').innerHTML = CAPS.map(([k, bpw, label]) =>
     `<option value="${k === 'none' ? 'any' : bpw}" label="${esc(label)}"></option>`).join('');
   syncNumericInputs();
+  drawHwPreset();
+  const hwp = document.querySelector('#hw-preset');
+  if (hwp) hwp.onchange = e => applyHardwarePreset(e.target.value);
   drawPreset();
   drawFilterMenus();
 
@@ -3492,6 +3516,7 @@ function setHardware(patch) {
   pctCache = null;
   clearScores();
   syncNumericInputs();
+  drawHwPreset();
   const fm = document.querySelector('#fit-mode');
   if (fm) fm.value = filters.flags.has('fits') ? fitMode : 'all';
   drawOffload();
