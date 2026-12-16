@@ -294,7 +294,7 @@ def card(repo, max_age, refresh):
         if os.path.exists(local):
             with open(local, encoding="utf-8", errors="replace") as f:
                 return f.read()
-        cache_dir = os.path.join(HERE, ".cache")
+        cache_dir = os.environ.get("AIMBOT_CACHE_DIR") or os.path.join(HERE, ".cache")
         key = "card-%s" % "".join(c if c.isalnum() or c in "-._" else "_" for c in slug)
         body_p = os.path.join(cache_dir, key + ".body")
         meta_p = os.path.join(cache_dir, key + ".meta")

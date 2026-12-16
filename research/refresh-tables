@@ -31,6 +31,7 @@ rendered here, rather than being typed twice and diverging.
 import argparse
 import concurrent.futures
 import difflib
+import json
 import os
 import re
 import subprocess
@@ -45,6 +46,11 @@ DOC = os.path.join(HERE, "..", "MODELS.md")
 MAX_WORKERS = min(16, max(2, os.cpu_count() or 4))
 
 
+def parse_output(text, table_only):
+    lines = text.strip().split("\n")
+    return [l for l in lines if l.startswith("|")] if table_only else lines
+
+
 def run(cmd, table_only=True, env=None):
     """Run a marker's command from the repo root, since that is how it is written."""
     argv = cmd.split()
@@ -52,8 +58,17 @@ def run(cmd, table_only=True, env=None):
     r = subprocess.run(argv, cwd=HERE, stdout=subprocess.PIPE, text=True, env=env)
     if r.returncode != 0:
         raise SystemExit("%s failed (%d)" % (cmd, r.returncode))
-    lines = r.stdout.strip().split("\n")
-    return [l for l in lines if l.startswith("|")] if table_only else lines
+    return parse_output(r.stdout, table_only)
+
+
+def run_sections_batch(names, env=None):
+    """Render all `research/build-sections --section <name>` blocks in one process."""
+    r = subprocess.run(
+        [os.path.join(HERE, "build-sections"), "--batch", *names],
+        cwd=HERE, stdout=subprocess.PIPE, text=True, env=env)
+    if r.returncode != 0:
+        raise SystemExit("research/build-sections --batch failed (%d)" % r.returncode)
+    return json.loads(r.stdout)
 
 
 def rewrite(lines):
@@ -116,11 +131,28 @@ def rewrite(lines):
                 with os.fdopen(fd, "w") as f:
                     f.write(r.stdout)
                 env = dict(os.environ, AIMBOT_DASHBOARD_JSON=dash_file)
+            # batch all simple `research/build-sections --section X` blocks into
+            # one process so models.yaml and json captures load once instead of ~80x
+            section_jobs, other_jobs = [], []
+            for idx, (cmd, to, _) in enumerate(jobs):
+                parts = cmd.split()
+                if (len(parts) == 3 and parts[0] == "research/build-sections"
+                        and parts[1] == "--section"):
+                    section_jobs.append((idx, parts[2], to))
+                else:
+                    other_jobs.append((idx, cmd, to))
             with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+                batch_fut = (pool.submit(run_sections_batch,
+                                         [n for _, n, _ in section_jobs], env)
+                             if section_jobs else None)
                 futs = {pool.submit(run, cmd, to, env): idx
-                        for idx, (cmd, to, _) in enumerate(jobs)}
+                        for idx, cmd, to in other_jobs}
                 for fut in concurrent.futures.as_completed(futs):
                     results[futs[fut]] = fut.result()
+                if batch_fut is not None:
+                    rendered = batch_fut.result()
+                    for idx, name, to in section_jobs:
+                        results[idx] = parse_output(rendered[name], to)
         finally:
             if dash_file and os.path.exists(dash_file):
                 os.remove(dash_file)

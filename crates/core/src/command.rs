@@ -129,6 +129,9 @@ fn llama_command(m: &Value, pick: Option<&Value>, profile: &str, role_flags: &Va
     if lazy_enabled && has_lazy_table {
         cmd.push(crate::hostmem::LAZY_ARG.to_string());
     }
+    if role_flags.get("mmap") == Some(&Value::Bool(true)) {
+        cmd.push("--load-mode mmap".into());
+    }
     if role_flags.get("cpu_moe") == Some(&Value::Bool(true)) {
         cmd.push("--cpu-moe".into());
     } else if let Some(n) = role_flags.get("n_cpu_moe").and_then(Value::as_i64)

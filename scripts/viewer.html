@@ -2160,13 +2160,21 @@ function typeChips(types) {
 const curveLabel = (c, m) => c.kind === 'measured'
   ? `<b>measured on these files</b> &middot; ${esc(c.src.metric)}`
     + ` &middot; ${esc(c.src.quant_repo || '')}`
+  : c.kind === 'kld'
+  ? `<b>kld-derived on these files</b> &middot; ${esc(c.src.metric)}`
+    + ` &middot; ${esc(c.src.quant_repo || '')}`
+  : c.kind === 'native'
+  ? '<b>native lossless checkpoint</b> &middot; bit-exact against base weights'
+  : c.kind === 'arch'
+  ? `<b>same-architecture sibling</b> &middot; ${esc(c.donorRepo || '')} (${esc(c.donorKind || 'measured')})`
   : c.kind === 'median' ? 'the median of every measured sweep'
   : `fitted for ${m.n_eff && m.facts.params_total_b
       ? (Math.abs(m.n_eff - m.facts.params_total_b) > 0.5
           ? `${num(m.n_eff, 1)}b effective (${num(m.facts.params_total_b, 1)}b total)`
           : `${num(m.facts.params_total_b, 1)}b parameters`)
       : 'a model of no published size, the 32b curve'} &middot; ${esc(c.src.source || '')}`;
-const curveRef = c => c.kind === 'measured' && c.src.ref ? refMark(c.src.ref)
+const curveRef = c => (c.kind === 'measured' || c.kind === 'kld' || c.kind === 'arch') && c.src.ref
+  ? refMark(c.src.ref)
   : refMark({source: c.kind + ' retention curve', file: c.src.file,
              url: D.repo_url + '/blob/' + D.branch + '/' + c.src.file, note: c.src.source});
 const EXEMPT = 'exempt: the weights are natively low-bpw, so this is not quantization loss';
@@ -2184,8 +2192,10 @@ const CURVE_TICKS = [1, 2, 4, 8, 16];
 // the curve the discount reads, drawn the way `retention` reads it, with a dot
 // on every rung the model publishes. below the lowest bits the curve measured
 // the line is dashed, because there it holds a value rather than predicting one
-const curveInk = c => c.kind === 'measured' ? 'var(--live)' : 'var(--dim)';
-const curveFloor = c => (c.kind === 'measured' ? c.fit : c.points)[0][0];
+const curveInk = c => c.kind === 'measured' ? 'var(--live)'
+  : (c.kind === 'kld' || c.kind === 'native' || c.kind === 'arch') ? 'var(--accent)' : 'var(--dim)';
+const curveFloor = c => (c.kind === 'measured' || c.kind === 'kld' || c.kind === 'arch'
+  ? c.fit : c.points)[0][0];
 
 // one line per curve the model's rungs are read on: a publisher's own sweep for
 // its rungs, the fit for everybody else's
@@ -2198,7 +2208,8 @@ function curveChart(m, groups) {
     const floor = curveFloor(c);
     const tail = [lo, 1.25, 1.35, 1.5, 1.6, 1.7].filter(b => b < floor);
     const xs = [...new Set([...tail, floor, hi, ...c.points.map(p => p[0]),
-      ...(c.kind === 'measured' ? c.fit.map(p => p[0]) : [])])]
+      ...(c.kind === 'measured' || c.kind === 'kld' || c.kind === 'arch'
+        ? c.fit.map(p => p[0]) : [])])]
       .filter(b => b >= lo && b <= hi).sort((a, b) => a - b);
     const path = bs => bs.map((b, i) => `${i ? 'L' : 'M'}${X(b).toFixed(1)},`
       + Y(readCurve(c, b)).toFixed(1)).join('');
@@ -2722,9 +2733,15 @@ function opApplicableOffloads(m, rt, pick) {
   return OFFLOAD_KINDS.filter(it => {
     if (!sup.includes(it.k)) return false;
     if (it.k === 'lookup') return !!(pick && pick.lookupGib > 0);
-    if (it.k === 'experts') return (m.facts.experts || 0) > 1;
-    if (it.k === 'layers') return m.kind === 'text';
-    if (it.k === 'components') return m.kind === 'image' || m.kind === 'video';
+    if (it.k === 'experts' || it.k === 'experts-nvme') {
+      return (m.facts.experts || 0) > 1 && routedFrac(m) > 0;
+    }
+    if (it.k === 'layers') {
+      return m.kind === 'text' || m.kind === 'decision' || (m.facts.layers || 0) > 0;
+    }
+    if (it.k === 'components') {
+      return (m.kind === 'image' || m.kind === 'video') && (m.components || []).length > 0;
+    }
     return false;
   });
 }
@@ -2754,6 +2771,8 @@ function opState(m, rt, pick) {
   const activeKinds = new Set();
   let lazyOn = !!(p && p.nvmeGib > 0);
   if (lazyOn) activeKinds.add('lookup');
+  let expertsNvme = !!(p && p.expsNvmeGib > 0);
+  if (expertsNvme) activeKinds.add('experts-nvme');
   let cpuMoe = false, nCpuMoe = 0, ngl = null, cpuOffloadGb = 0, offloadToCpu = false;
   const nMoe = m.facts.moe_layers || m.facts.layers || 0;
   const layers = m.facts.layers || 0;
@@ -2786,6 +2805,11 @@ function opState(m, rt, pick) {
       activeKinds.add('layers');
     }
   }
+  if (!expertsNvme && ops.offload != null && ops.offload.has('experts-nvme')
+      && runtimeOffloads(rt.k).includes('experts-nvme') && (m.facts.experts || 0) > 1) {
+    expertsNvme = true;
+    activeKinds.add('experts-nvme');
+  }
   // apply explicit numeric / all-experts overrides from the operate controls
   if (ops.cpuMoe === true && activeKinds.has('experts')) {
     cpuMoe = true; nCpuMoe = 0;
@@ -2801,7 +2825,7 @@ function opState(m, rt, pick) {
   if (ops.cpuOffloadGb != null && activeKinds.has('layers') && rt.k === 'vllm') {
     cpuOffloadGb = ops.cpuOffloadGb;
   }
-  return {ctx, pRung, p, pOpts, adjusted, activeKinds, lazyOn, cpuMoe, nCpuMoe,
+  return {ctx, pRung, p, pOpts, adjusted, activeKinds, lazyOn, expertsNvme, cpuMoe, nCpuMoe,
           ngl, cpuOffloadGb, offloadToCpu};
 }
 
@@ -2816,6 +2840,7 @@ function offloadRow(m, rt, pick, st) {
     if (on) {
       if (it.k === 'lookup') badge = ' --lazy-mode on';
       else if (it.k === 'experts') badge = st.cpuMoe ? ' --cpu-moe' : ` --n-cpu-moe ${st.nCpuMoe}`;
+      else if (it.k === 'experts-nvme') badge = ' --load-mode mmap';
       else if (it.k === 'layers') badge = rt.k === 'vllm'
         ? ` --cpu-offload-gb ${st.cpuOffloadGb}` : ` -ngl ${st.ngl}`;
       else if (it.k === 'components') badge = ' --offload-to-cpu';
@@ -2913,6 +2938,7 @@ function opFitLine(m, rt, pick, st) {
     parts.push(`${gib(p.vramGib)} gib vram`);
   }
   if (p.nvmeGib > 0) parts.push(`${gib(p.nvmeGib)} gib nvme (lookup)`);
+  if (p.expsNvmeGib > 0) parts.push(`${gib(p.expsNvmeGib)} gib nvme (moe lru)`);
   if (st.ctx > 0 && m.kind === 'text') parts.push(`ctx ${ctxLabel(st.ctx)}`);
   const pe = pick ? perfEstimate(m, pick, st.pOpts) : null;
   if (pe && pe.tps > 0) parts.push(`~${pe.tps >= 100 ? Math.round(pe.tps) : pe.tps.toFixed(1)} t/s`);
@@ -3133,6 +3159,7 @@ const roleFlags = (k, m, pick) => {
   if (st.ctx > 0 && m.kind === 'text') base.ctx = st.ctx;
   if (k === 'llama.cpp' || k === 'unslothai/llama.cpp') {
     base.lazy = st.lazyOn;
+    if (st.expertsNvme) base.mmap = true;
     if (st.cpuMoe) base.cpu_moe = true;
     else if (st.nCpuMoe > 0) base.n_cpu_moe = st.nCpuMoe;
     else if (st.ngl !== null && st.ngl !== undefined) base.ngl = st.ngl;

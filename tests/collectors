@@ -14,6 +14,8 @@ each case gets its own httpcache key under a `test-` prefix and removes it
 afterwards, so a run leaves the real cache untouched.
 """
 
+import argparse
+import concurrent.futures
 import contextlib
 import csv
 import http.server
@@ -22,6 +24,7 @@ import importlib.util
 import io
 import json
 import math
+import multiprocessing
 import os
 import re
 import shutil
@@ -1640,7 +1643,7 @@ def an_audiocpp_package_says_what_it_downloads():
     rather than guess. A package's size is every file it downloads, read off the
     repo's own listing, including the files past the ones the capture keeps; a
     package naming a file the listing does not have has no size, not a smaller one."""
-    mod = load_script("fetch_audiocpp", os.path.join(RESEARCH, "fetch-audiocpp"))
+    mod = load_script_with_research("fetch_audiocpp", "fetch-audiocpp")
     tree = [{"type": "file", "path": "X-GGUF/x-q8_0.gguf", "size": 100},
             {"type": "file", "path": "X-GGUF/voice.bin", "size": 5},
             {"type": "directory", "path": "X-GGUF"}]
@@ -1658,7 +1661,7 @@ def an_audiocpp_package_is_labelled_by_what_its_file_is():
     A native snapshot's dtype is in the hub's safetensors index, and an orig
     gguf's in its own tensor table, which the tensor collector now reads for
     every gguf package audio.cpp installs."""
-    ac = load_script("fetch_audiocpp", os.path.join(RESEARCH, "fetch-audiocpp"))
+    ac = load_script_with_research("fetch_audiocpp", "fetch-audiocpp")
     eq(ac.native_dtype({"safetensors": {"parameters": {"BF16": 100, "F32": 3}}}), "BF16",
        "the dtype most of the parameters are in")
     eq(ac.native_dtype({}), None, "and none where the index says nothing")
@@ -4882,7 +4885,7 @@ def an_engine_catalog_keeps_what_it_dropped_and_claims_none_of_it():
     matrix that merely failed to download. They are kept now -- marked where
     the source dropped them, as they were where a fetch failed -- and a marked
     row is never a reason to say an engine loads a model."""
-    ac = load_script("fetch_audiocpp", os.path.join(RESEARCH, "fetch-audiocpp"))
+    ac = load_script_with_research("fetch_audiocpp", "fetch-audiocpp")
     before = {"meta": {"n": 3}, "families": {"kept": {"v": 1}, "failed": {"v": 2},
                                               "dropped": {"v": 3}}}
     now = {"meta": {"n": 1}, "families": {"kept": {"v": 9}}}
@@ -8999,7 +9002,7 @@ AUDIOCPP_SPECS = {
 
 
 def audiocpp_spec(name):
-    mod = load_script("fetch_audiocpp", os.path.join(RESEARCH, "fetch-audiocpp"))
+    mod = load_script_with_research("fetch_audiocpp", "fetch-audiocpp")
     return mod.spec(json.dumps(AUDIOCPP_SPECS[name]))
 
 
@@ -9039,7 +9042,7 @@ def an_audiocpp_file_list_is_capped_and_says_so():
 @test
 def an_audiocpp_listing_is_read_for_specs_only():
     """The catalog is a directory of json and the api answers with everything."""
-    mod = load_script("fetch_audiocpp", os.path.join(RESEARCH, "fetch-audiocpp"))
+    mod = load_script_with_research("fetch_audiocpp", "fetch-audiocpp")
     listing = json.dumps([{"name": "omnivoice.json"}, {"name": "README.md"},
                           {"name": "yue2.json"}, "a string", {"nope": 1}])
     eq(mod.spec_names(listing), ["omnivoice.json", "yue2.json"],
@@ -10183,8 +10186,8 @@ def only_missing_skips_repos_already_in_capture():
             json.dump({"org/old-gguf": {"Q4_K_M": 1234}}, f)
         # seed cache ONLY for org/new-gguf so any attempt to fetch org/old-gguf
         # would fail or hit the network
-        body_p = os.path.join(RESEARCH, ".cache", key_b + ".body")
-        meta_p = os.path.join(RESEARCH, ".cache", key_b + ".meta")
+        body_p = os.path.join(CACHE, key_b + ".body")
+        meta_p = os.path.join(CACHE, key_b + ".meta")
         os.makedirs(os.path.dirname(body_p), exist_ok=True)
         with open(body_p, "w") as f:
             json.dump([{"type": "file", "path": "new-Q8_0.gguf", "size": 5678}], f)
@@ -10351,15 +10354,57 @@ def model_cards_separates_terminalbench_versions_and_gdpval_elo():
     eq("gdpval" in claimed, False, "Elo value not written into share key")
 
 
+def _init_worker(parent_cache):
+    global CACHE
+    worker_cache = os.path.join(parent_cache, "w-%d" % os.getpid())
+    os.makedirs(worker_cache, exist_ok=True)
+    os.environ["AIMBOT_CACHE_DIR"] = worker_cache
+    CACHE = worker_cache
+    if RESEARCH not in sys.path:
+        sys.path.insert(0, RESEARCH)
+
+
+def _run_case(idx):
+    fn = cases[idx]
+    try:
+        fn()
+        return idx, fn.__name__, None
+    except Exception as e:
+        return idx, fn.__name__, str(e)
+
+
 def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--jobs", type=int, default=min(12, max(1, os.cpu_count() or 4)),
+                    help="parallel worker processes (1 = serial)")
+    args = ap.parse_args()
+
     bad = 0
-    for fn in cases:
+    if args.jobs <= 1 or "fork" not in multiprocessing.get_all_start_methods():
+        for idx in range(len(cases)):
+            _, name, err = _run_case(idx)
+            if err is None:
+                print("ok   " + name)
+            else:
+                bad += 1
+                print("FAIL %s\n       %s" % (name, err))
+    else:
+        parent_cache = tempfile.mkdtemp(prefix="aimbot-collectors-cache-")
         try:
-            fn()
-            print("ok   " + fn.__name__)
-        except Exception as e:
-            bad += 1
-            print("FAIL %s\n       %s" % (fn.__name__, e))
+            ctx = multiprocessing.get_context("fork")
+            with concurrent.futures.ProcessPoolExecutor(
+                max_workers=args.jobs, mp_context=ctx,
+                initializer=_init_worker, initargs=(parent_cache,),
+            ) as pool:
+                results = sorted(pool.map(_run_case, range(len(cases))))
+        finally:
+            shutil.rmtree(parent_cache, ignore_errors=True)
+        for _, name, err in results:
+            if err is None:
+                print("ok   " + name)
+            else:
+                bad += 1
+                print("FAIL %s\n       %s" % (name, err))
     print("%d cases, %d failed" % (len(cases), bad))
     sys.exit(1 if bad else 0)
 

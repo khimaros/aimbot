@@ -64,7 +64,7 @@ wasm:
 .PHONY: wasm
 
 lint: deps bin wasm
-	./scripts/run-parallel --jobs 6 \
+	./scripts/run-parallel --jobs 8 \
 	  "./scripts/models-validate" \
 	  "./scripts/resolve-turns --check" \
 	  "./scripts/resolve-samplers --check" \
@@ -164,7 +164,7 @@ site: wasm
 
 # run the independent test suites concurrently once binaries and docs are built
 test-suites:
-	./scripts/run-parallel --jobs 4 \
+	AIMBOT_NO_BUILD=1 ./scripts/run-parallel --jobs 8 \
 	  "./tests/e2e" \
 	  "./tests/collectors" \
 	  "$(CARGO) test --release --quiet" \

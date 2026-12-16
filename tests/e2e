@@ -22,7 +22,10 @@ handler would have called, which is the same code path.
 """
 
 import argparse
+import concurrent.futures
+import json
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -85,17 +88,31 @@ const clickReset = k => resetBtn(k).onclick();
 RUNNER = """
 setTimeout(() => {
   if (!D) { console.log('FAIL the page never booted'); process.exit(1); }
+  const shardSpec = process.env.E2E_SHARD || '';
+  const sharded = shardSpec.includes('/');
+  const [shardIdx, shardTotal] = sharded ? shardSpec.split('/').map(Number) : [0, 1];
   let bad = 0;
-  for (const [name, fn] of cases) {
+  for (let i = 0; i < cases.length; i++) {
+    if (sharded && (i % shardTotal) !== shardIdx) continue;
+    const [name, fn] = cases[i];
     try {
       fn();
-      console.log('ok   ' + name);
+      if (sharded) {
+        console.log('E2E_JSON ' + JSON.stringify({i, ok: true, name}));
+      } else {
+        console.log('ok   ' + name);
+      }
     } catch (e) {
       bad++;
-      console.log('FAIL ' + name + '\\n       ' + ((e && e.message) || e));
+      const msg = (e && e.message) || String(e);
+      if (sharded) {
+        console.log('E2E_JSON ' + JSON.stringify({i, ok: false, name, msg}));
+      } else {
+        console.log('FAIL ' + name + '\\n       ' + msg);
+      }
     }
   }
-  console.log(cases.length + ' cases, ' + bad + ' failed');
+  if (!sharded) console.log(cases.length + ' cases, ' + bad + ' failed');
   process.exit(bad ? 1 : 0);
 }, 50);
 """
@@ -5025,6 +5042,188 @@ test('best perf toggle picks fastest fitting rung and agrees with wasm and hash'
   eq(allQuants, true, 'releasing best perf expands to all quants');
   RESET();
 });
+
+test('framework-13-64 hardware preset and DeepSeek-V4.1 quant curves are published', () => {
+  RESET();
+  const fw = HARDWARE_PRESETS.find(p => p.k === 'framework-13-64');
+  ok(fw, 'framework-13-64 preset exists in HARDWARE_PRESETS');
+  eq(fw.budget, 64, 'framework-13-64 budget is 64 gib');
+  eq(fw.reserve, 12, 'framework-13-64 reserve is 12 gib');
+  eq(fw.sram, 0, 'framework-13-64 is unified memory (sram = 0)');
+  eq(fw.bandwidth, 90, 'framework-13-64 bandwidth is 90 gb/s');
+  eq(fw.flops, 12, 'framework-13-64 flops is 12 tflops');
+  ok(fw.label.length <= 20, 'framework-13-64 label fits compact menu: ' + fw.label);
+
+  const p1214 = (D.retention.proxies || {})['deepseek-ai/DeepSeek-V4.1-Flash-1214'] || [];
+  ok(p1214.some(c => c.quant_repo === 'unsloth/DeepSeek-V4.1-Flash-1214-GGUF'
+                  && c.metric === 'kl divergence' && c.points.length >= 8),
+     'DeepSeek-V4.1-Flash-1214 carries unsloth KLD proxy curve');
+  const m1017 = (D.retention.measured || {})['deepseek-ai/DeepSeek-V4.1-Flash-1017'] || [];
+  ok(m1017.some(c => c.quant_repo === 'unsloth/DeepSeek-V4.1-Flash-1017-GGUF'
+                  && c.points.length >= 5 && !c.discounts),
+     'DeepSeek-V4.1-Flash-1017 carries unsloth 6-benchmark score curve (display only)');
+  const p1017 = (D.retention.proxies || {})['deepseek-ai/DeepSeek-V4.1-Flash-1017'] || [];
+  ok(p1017.some(c => c.quant_repo === 'unsloth/DeepSeek-V4.1-Flash-1017-GGUF'
+                  && c.metric === 'kl divergence' && c.points.length >= 8),
+     'DeepSeek-V4.1-Flash-1017 carries unsloth KLD proxy curve');
+  RESET();
+});
+
+test('experts-nvme LRU offload unlocks large MoE quants on unified RAM, scales with nvmeBw, and emits --load-mode mmap', () => {
+  RESET();
+  ok(OFFLOAD_KINDS.some(o => o.k === 'experts-nvme'),
+     'OFFLOAD_KINDS declares experts-nvme');
+  eq(DEFAULT_OFFLOAD.includes('experts-nvme'), false,
+     'experts-nvme is opt-in (off by default)');
+
+  // gorgon halo 192: without experts-nvme, DeepSeek-V4.1-Flash-1214 UD-Q4_K_XL (277g minus engram) does not fit
+  setHardware({...DEFAULT_HARDWARE, budget: 192, reserve: 16, sram: 0, minCtx: 131072,
+               bandwidth: 273, sramBw: 90, nvmeBw: 7, flops: 61,
+               fitMode: 'vram', offload: ['lookup', 'experts', 'components']});
+  const ds = model('deepseek v4.1 flash 1214');
+  const q4 = quantChoices(ds).find(c => c.repo === 'unsloth/DeepSeek-V4.1-Flash-1214-GGUF'
+                                     && c.quant === 'UD-Q4_K_XL');
+  const iq2 = quantChoices(ds).find(c => c.repo === 'unsloth/DeepSeek-V4.1-Flash-1214-GGUF'
+                                      && c.quant === 'UD-IQ2_XXS');
+  ok(q4 && iq2, 'DeepSeek-V4.1-Flash-1214 publishes UD-Q4_K_XL and UD-IQ2_XXS');
+  eq(placement(ds, q4).fits, false, 'UD-Q4_K_XL does not fit 192g unified RAM without experts-nvme');
+  const iq2Perf = perfEstimate(ds, iq2).tps;
+
+  // enable experts-nvme -> UD-Q4_K_XL fits in nvme-lru tier with positive expsNvmeGib
+  setHardware({offload: ['lookup', 'experts', 'experts-nvme', 'components']});
+  const pQ4 = placement(ds, q4);
+  ok(pQ4.fits && pQ4.tier === 'nvme-lru' && pQ4.expsNvmeGib > 80 && pQ4.expsNvmeFrac > 0.3,
+     'UD-Q4_K_XL fits 192g with experts-nvme: ' + JSON.stringify(pQ4));
+  const qPick = activeQuant(ds);
+  ok(qPick && ['BF16', 'UD-Q8_K_XL', 'Q8_0', 'UD-Q4_K_XL'].includes(qPick.quant),
+     'best quant picks a high-precision rung when experts-nvme is on: ' + (qPick && qPick.quant));
+  ok(col('size').cell(ds).includes('-lru'),
+     'size cell marks -lru for nvme expert offload: ' + col('size').cell(ds));
+  ok(col('perf').cell(ds).includes('lru'),
+     'perf cell marks lru badge for nvme-lru tier: ' + col('perf').cell(ds));
+  const q4Slow = perfEstimate(ds, q4).tps;
+  ok(q4Slow > 0 && q4Slow < iq2Perf,
+     'nvme-lru UD-Q4_K_XL is slower than RAM-resident UD-IQ2_XXS: '
+     + q4Slow.toFixed(1) + ' vs ' + iq2Perf.toFixed(1));
+
+  // doubling nvmeBw (7 -> 14 gb/s) speeds up nvme-lru decode and perf
+  setHardware({nvmeBw: 14});
+  const q4Fast = perfEstimate(ds, q4).tps;
+  ok(q4Fast > q4Slow * 1.3,
+     'faster nvme (14 vs 7 gb/s) lifts nvme-lru perf: '
+     + q4Slow.toFixed(1) + ' -> ' + q4Fast.toFixed(1));
+
+  // operate tab shows experts-nvme chip, placement line, and emits --load-mode mmap
+  openModel(ds.repo, 'operate', {repo: q4.repo, quant: q4.quant});
+  const opHtml = html('#body');
+  ok(opHtml.includes('data-op-offload="experts-nvme"'),
+     'operate tab renders experts-nvme offload chip');
+  ok(opHtml.includes('nvme (moe lru)'),
+     'operate placement line reports nvme (moe lru)');
+  const cmdOn = snippets(ds).find(s => s.label.startsWith('llama-server')).text;
+  ok(cmdOn.includes('--load-mode mmap'),
+     'operate command emits --load-mode mmap for nvme-lru rung: ' + cmdOn);
+  toggleOpOffload(ds, 'experts-nvme');
+  const cmdOff = snippets(ds).find(s => s.label.startsWith('llama-server')).text;
+  eq(cmdOff.includes('--load-mode mmap'), false,
+     'toggling experts-nvme off on operate tab drops --load-mode mmap: ' + cmdOff);
+  closeModel();
+
+  // wasm parity with experts-nvme active
+  const wasmRanked = rankedRows();
+  const jsRanked = sorted(expand(visible()));
+  eq(JSON.stringify(wasmRanked.map(x => [x.repo, (activeQuant(x) || {}).quant])),
+     JSON.stringify(jsRanked.map(x => [x.repo, (activeQuant(x) || {}).quant])),
+     'wasm rankedRows matches js with experts-nvme enabled');
+  RESET();
+});
+
+test('quality discounting prefers measured -> kld -> native lossless before generic fit', () => {
+  RESET();
+  // Tier 1: measured benchmark curve wins over KLD on qwen3.8 27b unsloth
+  const q27 = model('qwen3.8 27b');
+  const q27u = quantChoices(q27).find(c => c.repo === 'unsloth/Qwen3.8-27B-GGUF'
+                                        && c.quant === 'UD-Q4_K_XL');
+  eq(curveFor(q27, q27u).kind, 'measured', 'qwen3.8 27b unsloth stays on measured benchmark curve');
+
+  // Tier 2: DeepSeek-V4.1-Flash-1214 uses KLD curve (active 16b, n_eff ~94.9) and beats 1017 at UD-IQ2_XXS
+  const ds12 = model('deepseek v4.1 flash 1214');
+  const ds10 = model('deepseek v4.1 flash 1017');
+  near(ds12.n_eff, ds10.n_eff, 2.0, '1214 and 1017 share the same ~16b-active n_eff');
+  const iq2_12 = quantChoices(ds12).find(c => c.repo === 'unsloth/DeepSeek-V4.1-Flash-1214-GGUF'
+                                           && c.quant === 'UD-IQ2_XXS');
+  const iq2_10 = quantChoices(ds10).find(c => c.repo === 'unsloth/DeepSeek-V4.1-Flash-1017-GGUF'
+                                           && c.quant === 'UD-IQ2_XXS');
+  eq(curveFor(ds12, iq2_12).kind, 'kld', '1214 UD-IQ2_XXS uses kld-derived curve');
+  eq(curveFor(ds10, iq2_10).kind, 'kld', '1017 UD-IQ2_XXS uses kld-derived curve');
+  const r12 = retention(retentionBpw(ds12, iq2_12), ds12, iq2_12);
+  const r10 = retention(retentionBpw(ds10, iq2_10), ds10, iq2_10);
+  ok(r12 > 0.85 && r12 < 0.92 && r12 > r10 + 0.10,
+     '1214 UD-IQ2_XXS (kld 0.0635) retains much more than 1017 (kld 0.203): '
+     + (r12 * 100).toFixed(1) + '% vs ' + (r10 * 100).toFixed(1) + '%');
+
+  // Tier 3: native MXFP4 lossless rungs keep 100% instead of BF16-curve 4.4-bpw penalty
+  const q8_12 = quantChoices(ds12).find(c => c.repo === 'unsloth/DeepSeek-V4.1-Flash-1214-GGUF'
+                                          && c.quant === 'Q8_0');
+  eq(curveFor(ds12, q8_12).kind, 'native', '1214 Q8_0 is native lossless');
+  eq(retention(retentionBpw(ds12, q8_12), ds12, q8_12), 1, '1214 Q8_0 retains 100%');
+  const mimo = model('mimo v2.6 flash');
+  const mimoMxfp4 = quantChoices(mimo).find(c => c.quant === 'MXFP4');
+  ok(mimoMxfp4 && mimoMxfp4.nativeLossless, 'mimo v2.6 flash MXFP4 is marked nativeLossless');
+  eq(retention(retentionBpw(mimo, mimoMxfp4), mimo, mimoMxfp4), 1,
+     'mimo v2.6 flash MXFP4 retains 100%');
+
+  // Tier 4: same-architecture sibling fallback (same arch + quantizer author within 2x n_eff)
+  const q36 = model('qwen3.6 27b');
+  const q36u = quantChoices(q36).find(c => c.repo.startsWith('unsloth/') && c.quant === 'UD-Q4_K_XL');
+  ok(q36u, 'qwen3.6 27b has unsloth UD-Q4_K_XL');
+  eq(curveFor(q36, q36u).kind, 'arch',
+     'qwen3.6 27b unsloth inherits same-architecture sibling curve from qwen3.8 27b');
+
+  // Noisy BF16 KLD curve (Hy4-flash BF16 KLD = 0.1152 > 0.01) stays safely on fitted curve
+  const hy4f = model('hy4 flash');
+  const hy4q = quantChoices(hy4f).find(c => c.repo === 'Xylolabs/Hy4-flash-GGUF' && c.bpw);
+  ok(hy4q, 'hy4 flash has Xylolabs rung');
+  eq(curveFor(hy4f, hy4q).kind, 'fitted', 'noisy BF16 KLD curve falls back to fitted');
+  RESET();
+});
+
+test('offload capabilities enforce model-specific support separately from backend support', () => {
+  RESET();
+  // lookup requires an actual >4 gib lookup table on the rung, not just llama.cpp support
+  const q27 = model('qwen3.8 27b');
+  const q27r = activeQuant(q27);
+  eq(canOffload(q27, q27r, 'lookup'), false,
+     'qwen3.8 27b has no lookup table so canOffload(lookup) is false despite llama.cpp support');
+
+  // MoE with missing moe_layers (Signal-3.8-Flash-Next) still emits --cpu-moe when spilling
+  setHardware({...DEFAULT_HARDWARE, budget: 24, reserve: 4, sram: 128, minCtx: 32768,
+               fitMode: 'hybrid', offload: ['lookup', 'experts', 'components']});
+  const sig = D.models.find(m => m.repo === 'agentionai/Signal-3.8-Flash-Next-GGUF');
+  ok(sig, 'Signal-3.8-Flash-Next exists');
+  const sigQ = activeQuant(sig);
+  const sigP = placement(sig, sigQ);
+  ok(sigP.fits && sigP.ramGib > 0 && sigP.cpuMoe,
+     'MoE with unknown moe_layers falls back to cpuMoe=true: ' + JSON.stringify(sigP));
+
+  // diffusion components offload requires external components AND real VRAM headroom for the DiT
+  const ovis = D.models.find(m => m.repo === 'ATH-MaaS/Ovis-Image-7B');
+  const ovisQ = quantChoices(ovis)[0];
+  eq(canOffload(ovis, ovisQ, 'components'), false,
+     'single-file diffusion model with no components cannot use components offload');
+  const flux = D.models.find(m => m.repo === 'black-forest-labs/FLUX.2-dev');
+  const fluxQ = quantChoices(flux).find(c => c.gib > 10);
+  ok(canOffload(flux, fluxQ, 'components'), 'FLUX.2-dev with external components supports components offload');
+  eq(placement(flux, fluxQ, 1.0, {sram: 64, fitMode: 'hybrid'}).fits, false,
+     'FLUX.2-dev does not pretend to fit 1 gib VRAM via components offload');
+
+  // decision model on llama.cpp exposes layers in opApplicableOffloads
+  const dec = model('decider-4b');
+  const llamaRt = RUNTIMES.find(r => r.k === 'llama.cpp');
+  ok(opApplicableOffloads(dec, llamaRt, quantChoices(dec)[0]).some(o => o.k === 'layers'),
+     'decision model on llama.cpp exposes layers offload on operate tab');
+  RESET();
+});
 """
 
 
@@ -5032,10 +5231,57 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--keep", action="store_true", help="leave the probe on disk")
+    ap.add_argument("--jobs", type=int, default=min(6, max(1, (os.cpu_count() or 4) // 2)),
+                    help="parallel node shards (1 = single process)")
     args = ap.parse_args()
 
-    r = pageboot.run(HELPERS + CASES + RUNNER, PROBE, keep=args.keep)
-    sys.exit(r.returncode)
+    body = HELPERS + CASES + RUNNER
+    if args.keep or args.jobs <= 1:
+        r = pageboot.run(body, PROBE, keep=args.keep)
+        sys.exit(r.returncode)
+
+    # write the shared probe once, run N node shards concurrently against it
+    probe_src = (
+        pageboot.STUB % (json.dumps(pageboot.PAGE), json.dumps(pageboot.DATA),
+                         json.dumps(pageboot.WASM), pageboot.registry_models())
+        + pageboot.page_script() + body
+    )
+    with open(PROBE, "w") as f:
+        f.write(probe_src)
+
+    def run_shard(shard):
+        env = dict(os.environ, E2E_SHARD="%d/%d" % (shard, args.jobs))
+        return subprocess.run(["node", PROBE], cwd=ROOT, env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            procs = list(pool.map(run_shard, range(args.jobs)))
+    finally:
+        if os.path.exists(PROBE):
+            os.remove(PROBE)
+
+    rows = []
+    boot_err = []
+    for p in procs:
+        for line in p.stdout.splitlines():
+            if line.startswith("E2E_JSON "):
+                rows.append(json.loads(line[9:]))
+            elif line.strip():
+                boot_err.append(line)
+    rows.sort(key=lambda r: r["i"])
+    bad = 0
+    for r in rows:
+        if r["ok"]:
+            print("ok   " + r["name"])
+        else:
+            bad += 1
+            print("FAIL %s\n       %s" % (r["name"], r.get("msg", "")))
+    for line in boot_err:
+        print(line)
+    print("%d cases, %d failed" % (len(rows), bad))
+    any_rc = any(p.returncode != 0 for p in procs)
+    sys.exit(1 if bad or any_rc else 0)
 
 
 if __name__ == "__main__":

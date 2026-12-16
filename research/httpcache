@@ -38,7 +38,9 @@ import subprocess
 import sys
 import time
 
-CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
+CACHE = os.environ.get("AIMBOT_CACHE_DIR") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), ".cache"
+)
 # client-error statuses cached in .meta so --max-age skips repeated misses
 NEGATIVE_CODES = frozenset(("401", "403", "404", "410"))
 

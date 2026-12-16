@@ -20,6 +20,7 @@ the half the page does not answer.
 """
 
 import argparse
+import functools
 import json
 import math
 import os
@@ -38,6 +39,7 @@ AIMBOT = os.path.join(ROOT, "target", "release", "aimbot")
 DATA = os.path.join(ROOT, "docs", "data.json")
 
 
+@functools.lru_cache(maxsize=4)
 def dashboard_picks(ram=None):
     """({registry key: rung}, hardware) -- the dashboard's best quant for each model.
 
@@ -235,13 +237,16 @@ def retention(bpw, params_b=None, params_active_b=None):
     return retention_param(bpw, effective_params_b(params_b, params_active_b))
 
 
+@functools.lru_cache(maxsize=32)
 def optional(path):
     try:
-        return json.load(open(path))
+        with open(path) as f:
+            return json.load(f)
     except (IOError, ValueError):
         return {}
 
 
+@functools.lru_cache(maxsize=1)
 def source_ids():
     """canonical model name -> its id in each source, from match-models.
 

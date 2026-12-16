@@ -939,8 +939,9 @@ versions. run it with `--config` to score a candidate weighting before editing
 the real one.
 
 **how much memory you have.** pick a hardware preset from the dropdown (strix
-halo, gorgon halo, dgx spark, mac m4/m5/m3 ultra, desktop 3090/4090/5090, rtx
-pro 6000, jetson orin, or `--hardware` on the cli) or enter vram, reserve,
+halo, gorgon halo, dgx spark, framework 13, mac m4/m5/m3 ultra, desktop
+3090/4090/5090, rtx pro 6000, jetson orin, or `--hardware` on the cli) or enter
+vram, reserve,
 system ram, bandwidths and compute directly. the quant column, the sizes and
 the retention behind `effective` all switch to the best quant that fits in what
 is left -- searched across every publisher of that model, not one. the reserve
@@ -955,13 +956,15 @@ dropdown switches between `fits vram` (vram only), `fits vram+ram` (offload
 lookup tables, routed MoE experts, or diffusion components while keeping hot
 layers in vram), `fits any ram` (also spill dense layers into system ram), and
 `all`. the `offload` multi-select chooses which parts may leave vram (`lookup`,
-`experts`, `layers`, `components`) and grounds each kind in what the selected
-runtimes actually implement: llama.cpp supports lookup (`--lazy-mode on`),
-experts (`--n-cpu-moe` / `--cpu-moe`), and layers (`-ngl`); vllm supports
-layers (`--cpu-offload-gb`); stable-diffusion.cpp supports components
-(`--offload-to-cpu`). any rung spilling past vram carries a `+ram` badge in
-`size`, and the operate tab emits the matching offload flag for the selected
-runtime.
+`experts`, `experts-nvme`, `layers`, `components`) and grounds each kind in what
+the selected runtimes actually implement: llama.cpp supports lookup
+(`--lazy-mode on`), experts to system ram (`--n-cpu-moe` / `--cpu-moe`), cold
+MoE experts streamed from nvme via mmap/lru (`--load-mode mmap`, opt-in), and
+layers (`-ngl`); vllm supports layers (`--cpu-offload-gb`); stable-diffusion.cpp
+supports components (`--offload-to-cpu`). rungs spilling into system ram carry a
+`+ram` badge in `size`, rungs streaming cold MoE experts from nvme carry `-lru`
+(with `lru` in `perf`), and the operate tab emits the matching offload flag for
+the selected runtime.
 
 **an empty table names the filters that emptied it.** "nothing matches" is
 true and useless, so the empty cell runs the account the terminal prints: every
@@ -1391,8 +1394,9 @@ the `operate` tab emits the exact runnable command for the selected runtime,
 repo, quant, sampling profile, context length, and offload configuration --
 defaulting to what the registry list fitted for that row (`-c` /
 `--max-model-len` matching the budgeted context, plus `--lazy-mode on`,
-`--n-cpu-moe` / `--cpu-moe`, `-ngl`, `--cpu-offload-gb`, or `--offload-to-cpu`
-when offloading is active). an `offload` picker row lets you toggle supported
+`--load-mode mmap`, `--n-cpu-moe` / `--cpu-moe`, `-ngl`, `--cpu-offload-gb`, or
+`--offload-to-cpu` when offloading is active). an `offload` picker row lets you
+toggle supported
 offload kinds or tune counts (`--n-cpu-moe`, `-ngl`, `--cpu-offload-gb`) live
 and shows the resulting vram/ram/nvme placement and estimated `~t/s`, with a
 `match list` reset chip back to the table's setup. beside the command are the

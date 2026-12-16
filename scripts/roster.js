@@ -141,6 +141,8 @@ const OFFLOAD_KINDS = [
    help: 'page large (>4 gib) engram and per-layer embedding lookup tables off nvme (--lazy-mode on)'},
   {k: 'experts', t: 'MoE experts -> sys ram',
    help: 'keep attention and shared layers in vram while offloading sparse routed experts to system ram (--n-cpu-moe / --cpu-moe)'},
+  {k: 'experts-nvme', t: 'MoE experts -> nvme (lru)',
+   help: 'stream cold routed MoE experts from nvme via mmap / lru cache (--load-mode mmap)'},
   {k: 'layers', t: 'partial layers -> sys ram',
    help: 'split transformer layers across vram and system ram (-ngl / --cpu-offload-gb)'},
   {k: 'components', t: 'encoders / vae -> sys ram',
@@ -165,10 +167,17 @@ const runtimeSupportsOffload = (m, q, kind) =>
            : rungSelectedEngines(m, q).some(e => runtimeOffloads(e).includes(kind));
 function canOffload(m, q, kind) {
   if (!offload.has(kind)) return false;
-  if (kind === 'lookup' && !lazy) return false;
+  if (kind === 'lookup' && (!lazy || !(q && q.lookupGib > 0))) return false;
   if (!runtimeSupportsOffload(m, q, kind)) return false;
-  if (kind === 'experts') return (m && (m.facts.experts || 0) > 1);
-  if (kind === 'components') return !!(m && (m.kind === 'image' || m.kind === 'video'));
+  if (kind === 'experts' || kind === 'experts-nvme') {
+    return !!(m && (m.facts.experts || 0) > 1 && routedFrac(m) > 0);
+  }
+  if (kind === 'layers') {
+    return !!(m && (m.kind === 'text' || m.kind === 'decision' || (m.facts.layers || 0) > 0));
+  }
+  if (kind === 'components') {
+    return !!(m && (m.kind === 'image' || m.kind === 'video') && (m.components || []).length > 0);
+  }
   return true;
 }
 function routedFrac(m) {
@@ -197,8 +206,8 @@ const usable = () => budget === null ? null : Math.max(0, budget - reserve);
 // (used by the operate tab when inspecting or adjusting one runtime's command).
 function placement(m, q, vramRoomOverride, opts) {
   const out = {fits: false, tier: 'none', vramGib: 0, ramGib: 0, nvmeGib: 0,
-               expsRamFrac: 0, layersRamFrac: 0, nCpuMoe: 0, cpuMoe: false,
-               ngl: null, cpuOffloadGb: 0, offloadToCpu: false};
+               expsRamFrac: 0, expsNvmeGib: 0, expsNvmeFrac: 0, layersRamFrac: 0,
+               nCpuMoe: 0, cpuMoe: false, ngl: null, cpuOffloadGb: 0, offloadToCpu: false};
   if (!q || !q.gib) return out;
   const o = opts || {};
   const eng = o.engine || null;
@@ -211,10 +220,17 @@ function placement(m, q, vramRoomOverride, opts) {
     : runtimeSupportsOffload(m, q, kind);
   const allow = kind => {
     if (!offSet.has(kind)) return false;
-    if (kind === 'lookup' && !lazyOn) return false;
+    if (kind === 'lookup' && (!lazyOn || !(q && q.lookupGib > 0))) return false;
     if (!supports(kind)) return false;
-    if (kind === 'experts') return !!(m && (m.facts.experts || 0) > 1);
-    if (kind === 'components') return !!(m && (m.kind === 'image' || m.kind === 'video'));
+    if (kind === 'experts' || kind === 'experts-nvme') {
+      return !!(m && (m.facts.experts || 0) > 1 && routedFrac(m) > 0);
+    }
+    if (kind === 'layers') {
+      return !!(m && (m.kind === 'text' || m.kind === 'decision' || (m.facts.layers || 0) > 0));
+    }
+    if (kind === 'components') {
+      return !!(m && (m.kind === 'image' || m.kind === 'video') && (m.components || []).length > 0);
+    }
     return true;
   };
   const nvmeGib = q.lookupGib && allow('lookup') ? q.lookupGib : 0;
@@ -252,13 +268,14 @@ function placement(m, q, vramRoomOverride, opts) {
         out.vramGib = vramRoom;
         out.ramGib = spill;
         out.expsRamFrac = frac;
-        out.cpuMoe = frac >= 0.98;
+        out.cpuMoe = frac >= 0.98 || nMoe === 0;
         out.nCpuMoe = nMoe > 0 ? Math.min(nMoe, Math.max(1, Math.ceil(frac * nMoe))) : 0;
         return out;
       }
     }
     // 2. diffusion text encoder / vae -> system ram (--offload-to-cpu)
-    if (allow('components') && spill <= sramRoom) {
+    const compMinVram = Math.min(wGib, Math.max(COMP_MIN_VRAM_GIB, wGib * COMP_MIN_VRAM_FRAC));
+    if (allow('components') && spill <= sramRoom && vramRoom >= compMinVram) {
       out.fits = true;
       out.tier = 'hybrid';
       out.vramGib = vramRoom;
@@ -278,6 +295,39 @@ function placement(m, q, vramRoomOverride, opts) {
       out.layersRamFrac = frac;
       out.ngl = layers > 0 ? Math.max(0, Math.floor((1 - frac) * layers)) : 0;
       out.cpuOffloadGb = Math.ceil(spill);
+      return out;
+    }
+  }
+  // 4. sparse MoE routed experts -> nvme via mmap / lru cache (--load-mode mmap)
+  if (allow('experts-nvme') && vramRoom > 0) {
+    const rf = routedFrac(m);
+    const expsGib = wGib * rf;
+    const coreGib = wGib - expsGib;
+    const sramCache = (allowHybrid && sramRoom > 0 && allow('experts')) ? sramRoom : 0;
+    const memRoom = vramRoom + sramCache;
+    const minCacheGib = Math.min(
+      expsGib,
+      Math.max(MOE_NVME_MIN_CACHE_GIB, expsGib * MOE_NVME_MIN_CACHE_FRAC),
+    );
+    if (rf > 0 && coreGib <= vramRoom && (memRoom - coreGib) >= minCacheGib) {
+      const cacheGib = Math.min(expsGib, memRoom - coreGib);
+      const expsNvmeGib = Math.max(0, expsGib - cacheGib);
+      const resGib = coreGib + cacheGib;
+      const vramUsed = Math.min(vramRoom, resGib);
+      const ramUsed = Math.max(0, resGib - vramUsed);
+      out.fits = true;
+      out.tier = 'nvme-lru';
+      out.vramGib = vramUsed;
+      out.ramGib = ramUsed;
+      out.expsNvmeGib = expsNvmeGib;
+      out.expsNvmeFrac = expsGib > 0 ? expsNvmeGib / expsGib : 0;
+      out.expsRamFrac = expsGib > 0 ? ramUsed / expsGib : 0;
+      if (ramUsed > 0) {
+        const nonVramFrac = Math.min(1, (ramUsed + expsNvmeGib) / expsGib);
+        const nMoe = m.facts.moe_layers || m.facts.layers || 0;
+        out.cpuMoe = nonVramFrac >= 0.98 || nMoe === 0;
+        out.nCpuMoe = nMoe > 0 ? Math.min(nMoe, Math.max(1, Math.ceil(nonVramFrac * nMoe))) : 0;
+      }
       return out;
     }
   }
@@ -494,7 +544,19 @@ function fitContext(m) {
   const q = activeQuant(m), a = m.facts.attn, native = m.facts.context_native;
   if (!budget || !q || !q.gib || !a || !native) return null;
   const p = placement(m, q);
-  const vramUsed = p.ramGib > 0 ? p.vramGib : residentGib(q, m);
+  let vramUsed;
+  if (p.expsNvmeGib > 0) {
+    const wGib = residentGib(q, m);
+    const expsGib = wGib * routedFrac(m);
+    const coreGib = wGib - expsGib;
+    const minCacheGib = Math.min(
+      expsGib,
+      Math.max(MOE_NVME_MIN_CACHE_GIB, expsGib * MOE_NVME_MIN_CACHE_FRAC),
+    );
+    vramUsed = Math.min(p.vramGib, coreGib + Math.max(0, minCacheGib - p.ramGib));
+  } else {
+    vramUsed = p.ramGib > 0 ? p.vramGib : residentGib(q, m);
+  }
   const room = (usable() - vramUsed - draftGib(m, q)) * (1024 ** 3);
   if (room <= 0) return 0;
   const perTok = kvPerToken(a);
@@ -527,6 +589,7 @@ function quantChoices(m) {
                    // `bpw` beside it is file size over parameter count
                    types: a.types, realBpw: a.real_bpw,
                    coreBpw: a.core_bpw, lookup: a.lookup,
+                   nativeLossless: !!a.native_lossless,
                    role: r.role, speculative: r.speculative, crispasr: r.crispasr,
                    // a package audio.cpp installs, which only it loads, and a
                    // pinned file it does not read
@@ -860,24 +923,49 @@ const PERF_WORK_CTX = 16384;
 // at gen4 7 gb/s * 0.50 efficiency) when lazy tables are paged off disk.
 const NVME_LOOKUP_GB = 0.002;
 const PREFILL_RAM_BATCH = 64;
+const MOE_NVME_MIN_CACHE_GIB = 4.0;
+const MOE_NVME_MIN_CACHE_FRAC = 0.15;
+const MOE_LRU_ZIPF = 1.5;
+const COMP_MIN_VRAM_GIB = 2.0;
+const COMP_MIN_VRAM_FRAC = 0.40;
+// calibrated mapping from per-token kl divergence against reference to coding
+// retention (rmse 0.021 over qwen3.8 27b coding + terminal-bench sweeps).
+const KLD_RETENTION_C = 3.0;
+const KLD_RETENTION_P = 1.15;
+const KLD_REF_BPW_FLOOR = 8.0;
+const KLD_MAX_REF_FLOOR = 0.01;
+const ARCH_NEFF_RATIO = 2.0;
+const NATIVE_LOSSLESS_SRC = {source: 'native checkpoint precision (lossless MXFP4/BF16 weights)',
+                             file: 'scripts/build-viewer'};
+
+// share of per-token active parameters belonging to routed MoE experts.
+function activeRoutedShare(m, q) {
+  const a = activeB(m);
+  const rf = routedFrac(m);
+  if (!a || !rf) return 1;
+  const rawTot = m.facts.params_total_b ?? m.params.advertised_total_b ?? a;
+  const coreTot = rawTot * (1 - (q.lookup || 0));
+  const activeExps = (coreTot > a && (m.facts.experts || 0) > 1 && m.facts.experts_active)
+    ? Math.min(a, coreTot * rf * (m.facts.experts_active / m.facts.experts))
+    : a * rf;
+  return Math.min(1, Math.max(0, activeExps / a));
+}
 
 // share of per-token active weight bytes resident in system ram under the
 // current placement (routed expert offload or general layer split).
 function activeRamShare(m, q, p) {
   if (!p || !(p.ramGib > 0)) return 0;
-  if (p.expsRamFrac > 0) {
-    const a = activeB(m);
-    const rf = routedFrac(m);
-    if (!a || !rf) return p.expsRamFrac;
-    const rawTot = m.facts.params_total_b ?? m.params.advertised_total_b ?? a;
-    const coreTot = rawTot * (1 - (q.lookup || 0));
-    const activeExps = (coreTot > a && (m.facts.experts || 0) > 1 && m.facts.experts_active)
-      ? Math.min(a, coreTot * rf * (m.facts.experts_active / m.facts.experts))
-      : a * rf;
-    return Math.min(1, Math.max(0, (activeExps / a) * p.expsRamFrac));
-  }
+  if (p.expsRamFrac > 0) return Math.min(1, Math.max(0, activeRoutedShare(m, q) * p.expsRamFrac));
   if (p.layersRamFrac > 0) return Math.min(1, Math.max(0, p.layersRamFrac));
   return 0;
+}
+
+// share of per-token active weight bytes missing the resident lru cache and
+// streamed off nvme under skewed (zipfian) MoE routing.
+function activeNvmeExpShare(m, q, p) {
+  if (!p || !(p.expsNvmeFrac > 0)) return 0;
+  const missFrac = Math.pow(p.expsNvmeFrac, MOE_LRU_ZIPF);
+  return Math.min(1, Math.max(0, activeRoutedShare(m, q) * missFrac));
 }
 
 // decode tokens/sec at a given context length across vram, system ram, and nvme
@@ -890,13 +978,20 @@ function tgAt(m, q, ctx, opts) {
   const vramEff = bandwidth * 1e9 * BW_EFFICIENCY;
   const totalBytes = a * 1e9 * bpw / 8;
   const ramShare = activeRamShare(m, q, p);
-  const vramBytes = totalBytes * (1 - ramShare);
+  const nvmeExpShare = activeNvmeExpShare(m, q, p);
+  const vramShare = Math.max(0, 1 - ramShare - nvmeExpShare);
+  const vramBytes = totalBytes * vramShare;
   const ramBytes = totalBytes * ramShare;
+  const nvmeExpBytes = totalBytes * nvmeExpShare;
   const kvBytes = ctx > 0 ? kvGib(m, ctx) * (1024 ** 3) : 0;
   let t = (vramBytes + kvBytes) / vramEff;
   if (ramBytes > 0) {
     const sramEff = (sramBw || 90) * 1e9 * SRAM_EFFICIENCY;
     t += ramBytes / sramEff;
+  }
+  if (nvmeExpBytes > 0) {
+    const nvmeEff = (nvmeBw || 7) * 1e9 * NVME_EFFICIENCY;
+    if (nvmeEff > 0) t += nvmeExpBytes / nvmeEff;
   }
   if (p.nvmeGib > 0) {
     const nvmeEff = (nvmeBw || 7) * 1e9 * NVME_EFFICIENCY;
@@ -935,11 +1030,18 @@ function ppAt(m, q, promptCtx, opts) {
   let t = (2 * a * 1e9 + attnFlops) / computeEff;
   const p = q ? placement(m, q, undefined, opts) : null;
   const ramShare = q ? activeRamShare(m, q, p) : 0;
-  if (ramShare > 0) {
+  const nvmeExpShare = q ? activeNvmeExpShare(m, q, p) : 0;
+  if (ramShare > 0 || nvmeExpShare > 0) {
     const bpw = rungBpw(q) || q.realBpw || 4;
-    const ramBytes = (a * 1e9 * bpw / 8) * ramShare;
-    const sramEff = (sramBw || 90) * 1e9 * SRAM_EFFICIENCY;
-    t += (ramBytes / sramEff) / PREFILL_RAM_BATCH;
+    const activeBytes = a * 1e9 * bpw / 8;
+    if (ramShare > 0) {
+      const sramEff = (sramBw || 90) * 1e9 * SRAM_EFFICIENCY;
+      t += ((activeBytes * ramShare) / sramEff) / PREFILL_RAM_BATCH;
+    }
+    if (nvmeExpShare > 0) {
+      const nvmeEff = (nvmeBw || 7) * 1e9 * NVME_EFFICIENCY;
+      if (nvmeEff > 0) t += ((activeBytes * nvmeExpShare) / nvmeEff) / PREFILL_RAM_BATCH;
+    }
   }
   return t > 0 ? 1 / t : null;
 }
@@ -999,6 +1101,87 @@ function perfEstimate(m, q = activeQuant(m), opts) {
 const answers = (c, q) => !!(c.discounts && q && c.quant_repo === q.repo
   && !((c.ref || {}).superseded || []).includes(q.quant));
 
+const kldToRetention = kl => Math.exp(-KLD_RETENTION_C * Math.pow(Math.max(0, kl), KLD_RETENTION_P));
+const cleanKldCurve = c => {
+  if (!c || (c.metric || '').toLowerCase() !== 'kl divergence') return false;
+  const pts = c.points || [];
+  if (pts.length < 2) return false;
+  const last = pts[pts.length - 1];
+  return !(last[0] >= KLD_REF_BPW_FLOOR && last[1] > KLD_MAX_REF_FLOOR);
+};
+const kldPointsOf = new WeakMap();
+function kldRetentionPoints(c) {
+  if (!kldPointsOf.has(c)) {
+    kldPointsOf.set(c, monotone((c.points || []).map(([x, kl]) => [x, kldToRetention(kl)])));
+  }
+  return kldPointsOf.get(c);
+}
+const kldAnswers = (c, q) => !!(cleanKldCurve(c) && q && c.quant_repo === q.repo
+  && !((c.ref || {}).superseded || []).includes(q.quant)
+  && !(q.nativeLossless && (rungBpw(q) || 0) > c.points[c.points.length - 1][0]));
+
+// same-architecture sibling donor curve (same model arch, effective size within
+// 2x, and same quantizer author), preferring measured score curves over KLD.
+let archDonorsD = null;
+let archDonorsCache = null;
+function archDonors() {
+  if (archDonorsD === D && archDonorsCache) return archDonorsCache;
+  archDonorsD = D;
+  const byKey = new Map();
+  const add = (arch, author, item) => {
+    const k = arch + '|' + author;
+    if (!byKey.has(k)) byKey.set(k, []);
+    byKey.get(k).push(item);
+  };
+  const r = D.retention || {};
+  (D.models || []).forEach(other => {
+    const arch = other.facts && other.facts.arch;
+    if (!arch) return;
+    const ne = nEffOf(other);
+    ((r.measured || {})[other.repo] || []).forEach(c => {
+      if (!c.discounts || !c.quant_repo) return;
+      add(arch, c.quant_repo.split('/')[0], {
+        priority: 0, donorKind: 'measured', donorRepo: other.repo,
+        nEff: ne, src: c, points: monotone(c.points),
+      });
+    });
+    ((r.proxies || {})[other.repo] || []).forEach(c => {
+      if (!cleanKldCurve(c) || !c.quant_repo) return;
+      add(arch, c.quant_repo.split('/')[0], {
+        priority: 1, donorKind: 'kld', donorRepo: other.repo,
+        nEff: ne, src: c, points: kldRetentionPoints(c),
+      });
+    });
+  });
+  archDonorsCache = byKey;
+  return byKey;
+}
+function archCurveFor(m, q) {
+  const arch = m && m.facts && m.facts.arch;
+  if (!arch || !q || !q.repo) return null;
+  const list = archDonors().get(arch + '|' + q.repo.split('/')[0]);
+  if (!list || !list.length) return null;
+  const ne = nEffOf(m);
+  let best = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i];
+    if (d.donorRepo === m.repo) continue;
+    const ratio = ne / d.nEff;
+    if (ratio < 1 / ARCH_NEFF_RATIO || ratio > ARCH_NEFF_RATIO) continue;
+    const dist = Math.abs(Math.log(ratio));
+    if (!best
+        || d.priority < best.priority
+        || (d.priority === best.priority && dist < bestDist - 1e-12)
+        || (d.priority === best.priority && Math.abs(dist - bestDist) <= 1e-12
+            && d.donorRepo > best.donorRepo)) {
+      best = d;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
 // the fitted curve for this model's effective size, which build-viewer computes
 // with the same function as MODELS.md; a model of no published size reads the 32b curve
 const fitOf = m => m.fit_curve || D.retention.fitted.points;
@@ -1018,6 +1201,16 @@ function curveFor(m, q = activeQuant(m)) {
   const nEff = nEffOf(m);
   const mine = ((r.measured || {})[m.repo] || []).find(c => answers(c, q));
   if (mine) return {points: monotone(mine.points), kind: 'measured', src: mine, fit: fitOf(m), nEff};
+  const kld = ((r.proxies || {})[m.repo] || []).find(c => kldAnswers(c, q));
+  if (kld) return {points: kldRetentionPoints(kld), kind: 'kld', src: kld, fit: fitOf(m), nEff};
+  if (q && q.nativeLossless) {
+    return {points: [[1, 1], [16, 1]], kind: 'native', src: NATIVE_LOSSLESS_SRC, fit: fitOf(m), nEff};
+  }
+  const sib = archCurveFor(m, q);
+  if (sib) {
+    return {points: sib.points, kind: 'arch', donorKind: sib.donorKind,
+            donorRepo: sib.donorRepo, src: sib.src, fit: fitOf(m), nEff};
+  }
   return {points: fitOf(m), kind: 'fitted', src: r.fitted, nEff};
 }
 
@@ -1089,19 +1282,38 @@ function readMeasured(pts, nEff, bpw) {
   }
   return interpolate(pts, bpw);
 }
-const readCurve = (c, bpw) => c.kind === 'measured' && bpw < c.points[0][0]
-  ? Math.min(readFit(c.fit, c.nEff, bpw), c.points[0][1])
-  : c.kind === 'measured' ? readMeasured(c.points, c.nEff, bpw)
+function readKld(pts, nEff, bpw) {
+  if (!pts.length) return 1;
+  const [xLast, yLast] = pts[pts.length - 1];
+  if (bpw > xLast) {
+    if (bpw >= 16 || yLast >= 0.9999) return 1;
+    if (xLast < 15) {
+      const f0 = retentionParam(xLast, nEff), f = retentionParam(bpw, nEff);
+      if (f0 < 1 && f >= f0) {
+        return Math.min(1, Math.max(yLast, 1 - (1 - yLast) * (1 - f) / (1 - f0)));
+      }
+    }
+    return 1;
+  }
+  return interpolate(pts, bpw);
+}
+const readCurve = (c, bpw) => c.kind === 'native' ? 1
+  : (c.kind === 'measured' || c.kind === 'kld' || c.kind === 'arch') && bpw < c.points[0][0]
+    ? Math.min(readFit(c.fit, c.nEff, bpw), c.points[0][1])
+  : (c.kind === 'measured' || (c.kind === 'arch' && c.donorKind === 'measured'))
+    ? readMeasured(c.points, c.nEff, bpw)
+  : (c.kind === 'kld' || (c.kind === 'arch' && c.donorKind === 'kld'))
+    ? readKld(c.points, c.nEff, bpw)
   : c.kind === 'fitted' ? readFit(c.points, c.nEff, bpw) : interpolate(c.points, bpw);
 const retention = (bpw, m, q = activeQuant(m)) => readCurve(curveFor(m, q), bpw);
 
 // the bits a curve is read at. the fitted curve was drawn over models whose
 // weights are all multiplied, so a rung carrying lookup rows -- v4.1 flash's
 // engram, gemma 4's per-layer embeddings -- is read at the bits of the rest. a
-// sweep measured on THIS model was drawn against whole files, so it keeps
-// reading whole files: the axis has to be the one the points were put on
+// sweep measured on THIS model (benchmark or kld) was drawn against whole
+// files, so it keeps reading whole files: the axis has to match the points
 const retentionBpw = (m, q) =>
-  q.coreBpw && curveFor(m, q).kind !== 'measured' ? q.coreBpw : rungBpw(q);
+  q.coreBpw && curveFor(m, q).kind === 'fitted' ? q.coreBpw : rungBpw(q);
 
 // a model whose weights are natively low-bpw is not paying a quantization
 // penalty for being small, so it is exempt -- the registry says which
@@ -1610,21 +1822,30 @@ const COLUMNS = [
        + `<span class="sub"> ${esc(quantAuthor(q))}</span></td>`;
    }},
   {k: 'size', t: 'gib', num: true,
-   get: m => readQuant(m) ? residentGib(readQuant(m), m) + draftGib(m, readQuant(m)) : -1,
-   help: 'resident weight size in gib before kv cache (-l excludes lazy lookup table, +d includes drafter, +ram shows system ram spill)',
+   get: m => {
+     const q = readQuant(m);
+     if (!q) return -1;
+     const p = placement(m, q);
+     const res = p.expsNvmeGib > 0 ? p.vramGib + p.ramGib : residentGib(q, m);
+     return res + draftGib(m, q);
+   },
+   help: 'resident weight size in gib before kv cache (-l excludes lazy lookup table, -lru excludes nvme MoE experts, +d includes drafter, +ram shows system ram spill)',
    cell: m => {
      const q = readQuant(m);
      if (!q || q.gib === undefined) return '<td class="n"><span class="faint">-</span></td>';
-     const d = draftGib(m, q), p = placement(m, q), l = p.nvmeGib, res = residentGib(q, m) + d;
+     const d = draftGib(m, q), p = placement(m, q), l = p.nvmeGib, el = p.expsNvmeGib;
+     const res = (el > 0 ? p.vramGib + p.ramGib : residentGib(q, m)) + d;
      const parts = [];
-     if (l || d || p.ramGib > 0) parts.push(`${gib(q.gib)} weights`);
+     if (l || el || d || p.ramGib > 0) parts.push(`${gib(q.gib)} weights`);
      if (p.ramGib > 0) parts.push(`(${gib(p.vramGib)} vram + ${gib(p.ramGib)} sys ram)`);
      if (l) parts.push(`- ${gib(l)} lazy table (--lazy-mode on)`);
+     if (el) parts.push(`- ${gib(el)} nvme experts (--load-mode mmap)`);
      if (d) parts.push(`+ ${gib(d)} for ${esc(m.speculative.draft.file)}, the ${esc(draftKind(m))} head`);
      return `<td class="n${!activeQuant(m) ? ' warn' : ''}"${parts.length ? ` title="${parts.join(' ')}"` : ''}>`
        + `${gib(res)}`
        + (d ? '<span class="sub"> +d</span>' : '')
        + (l ? '<span class="sub"> -l</span>' : '')
+       + (el ? '<span class="sub"> -lru</span>' : '')
        + (p.ramGib > 0 ? '<span class="sub"> +ram</span>' : '') + '</td>';
    }},
   {k: 'kv', t: 'kv gib', num: true, get: m => kvGib(m, wantCtx(m)),
@@ -1661,7 +1882,8 @@ const COLUMNS = [
    cell: m => {
      const p = perfEstimate(m);
      if (!p) return noEstimate(bandwidth || flops, 'set bandwidth or compute under hardware');
-     const badge = p.tier === 'hybrid' || p.tier === 'split' ? ' ram'
+     const badge = p.tier === 'nvme-lru' ? ' lru'
+       : p.tier === 'hybrid' || p.tier === 'split' ? ' ram'
        : p.tier === 'vram+nvme' ? ' nvme' : '';
      const tip = `~${tps(p.tps)} t/s effective (${ctxLabel(p.promptTok)} prompt ${num(p.ttft, 1)}s`
        + ` + ${PERF_GEN} reply ${num(p.gen, 1)}s @ ${ctxLabel(p.workCtx)} ctx`

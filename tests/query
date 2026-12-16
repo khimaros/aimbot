@@ -4,8 +4,10 @@
     tests/query      # cargo builds the binary, then every case runs
 """
 
+import atexit
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -15,37 +17,44 @@ BINARY = ROOT / "target" / "release" / "aimbot"
 ROSTER = ROOT / "scripts" / "roster.js"
 DATA = ROOT / "docs" / "data.json"
 
-PROBE = """
-const roster = require(%s);
+ORACLE_SERVER = """
+const readline = require('readline');
+const rosterPath = require.resolve(%s);
 const payload = JSON.parse(require('fs').readFileSync(%s, 'utf8'));
-const OPT = %s;
 
 const ENTITIES = [[/&amp;/g, '&'], [/&lt;/g, '<'], [/&gt;/g, '>'],
                   [/&quot;/g, '"'], [/&#39;/g, "'"]];
 const strip = h => ENTITIES.reduce((s, [re, to]) => s.replace(re, to),
   String(h).replace(/<[^>]*>/g, ' ')).replace(/\\s+/g, ' ').trim();
 
-roster.loadRoster(payload);
-const vocab = roster.vocabulary();
-roster.applySettings(OPT);
-const keys = (OPT.columns && OPT.columns.length) ? OPT.columns : roster.shown();
-const rows = roster.rankedRows().map(m => {
-  const q = roster.readQuant(m);
-  const row = {repo: m.repo, rung: q ? {repo: q.repo, quant: q.quant, file: q.file,
-                                        gib: q.gib, bpw: q.bpw ?? null,
-                                        fits: !!roster.activeQuant(m)} : null};
-  keys.forEach(k => {
-    const c = roster.col(k);
-    if (!c) return;
-    row[k] = {value: c.get(m) ?? null, text: strip(c.cell(m))};
+const rl = readline.createInterface({input: process.stdin, crlfDelay: Infinity});
+rl.on('line', line => {
+  if (!line.trim()) return;
+  const OPT = JSON.parse(line);
+  delete require.cache[rosterPath];
+  const roster = require(rosterPath);
+  roster.loadRoster(payload);
+  const vocab = roster.vocabulary();
+  roster.applySettings(OPT);
+  const keys = (OPT.columns && OPT.columns.length) ? OPT.columns : roster.shown();
+  const rows = roster.rankedRows().map(m => {
+    const q = roster.readQuant(m);
+    const row = {repo: m.repo, rung: q ? {repo: q.repo, quant: q.quant, file: q.file,
+                                          gib: q.gib, bpw: q.bpw ?? null,
+                                          fits: !!roster.activeQuant(m)} : null};
+    keys.forEach(k => {
+      const c = roster.col(k);
+      if (!c) return;
+      row[k] = {value: c.get(m) ?? null, text: strip(c.cell(m))};
+    });
+    return row;
   });
-  return row;
+  process.stdout.write(JSON.stringify({
+    vocab, keys, rows, hardware: roster.hardware(),
+    filters: roster.filterCounts(),
+    total: payload.models.length, matched: roster.visible().length,
+  }) + '\\n');
 });
-process.stdout.write(JSON.stringify({
-  vocab, keys, rows, hardware: roster.hardware(),
-  filters: roster.filterCounts(),
-  total: payload.models.length, matched: roster.visible().length,
-}));
 """
 
 CASES = []
@@ -77,11 +86,40 @@ def aimbot(*args):
     )
 
 
+_ORACLE = None
+
+
+def _close_oracle():
+    global _ORACLE
+    if _ORACLE is not None:
+        try:
+            _ORACLE.stdin.close()
+            _ORACLE.wait(timeout=5)
+        except Exception:
+            _ORACLE.kill()
+        _ORACLE = None
+
+
+atexit.register(_close_oracle)
+
+
 def roster_oracle(opt):
-    script = PROBE % (json.dumps(str(ROSTER)), json.dumps(str(DATA)), json.dumps(opt))
-    r = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
-    eq(r.returncode, 0, "roster.js oracle ran: %s" % r.stderr[-300:])
-    return json.loads(r.stdout)
+    global _ORACLE
+    if _ORACLE is None or _ORACLE.poll() is not None:
+        script = ORACLE_SERVER % (json.dumps(str(ROSTER)), json.dumps(str(DATA)))
+        _ORACLE = subprocess.Popen(
+            ["node", "-e", script],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True,
+        )
+    _ORACLE.stdin.write(json.dumps(opt) + "\n")
+    _ORACLE.stdin.flush()
+    line = _ORACLE.stdout.readline()
+    if not line:
+        err = _ORACLE.stderr.read()
+        _close_oracle()
+        raise AssertionError("roster.js oracle died: %s" % err[-300:])
+    return json.loads(line)
 
 
 def assert_json_parity(args, opt, label):
@@ -229,6 +267,22 @@ def json_parity_across_modalities_flags_params_and_columns():
          "floor": "q4", "bestPerf": True, "sort": "perf"},
         "hardware preset desktop-4090-64",
     )
+    assert_json_parity(
+        ["--hardware", "framework-13-64", "--ctx", "32768"],
+        {"hardware": "framework-13-64", "ctx": 32768},
+        "hardware preset framework-13-64",
+    )
+    assert_json_parity(
+        ["--hardware", "gorgon-halo-192", "--ctx", "131072",
+         "--offload", "lookup,experts,experts-nvme,components",
+         "--grep", "deepseek v4.1 flash 1214", "--ladder",
+         "--columns", "short,score,keeps,quant,size,fitctx,perf,tg,pp"],
+        {"hardware": "gorgon-halo-192", "ctx": 131072,
+         "offload": ["lookup", "experts", "experts-nvme", "components"],
+         "grep": "deepseek v4.1 flash 1214", "ladder": True,
+         "columns": ["short", "score", "keeps", "quant", "size", "fitctx", "perf", "tg", "pp"]},
+        "gorgon halo 192 with experts-nvme ladder",
+    )
 
 
 @test
@@ -279,9 +333,10 @@ def invalid_options_fail_with_helpful_errors():
 
 
 def main():
-    r = subprocess.run(["cargo", "build", "--release"], cwd=ROOT)
-    if r.returncode:
-        return r.returncode
+    if not (os.environ.get("AIMBOT_NO_BUILD") == "1" and BINARY.exists()):
+        r = subprocess.run(["cargo", "build", "--release"], cwd=ROOT)
+        if r.returncode:
+            return r.returncode
     failed = 0
     for fn in CASES:
         try:

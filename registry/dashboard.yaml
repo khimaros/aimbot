@@ -306,6 +306,7 @@ hardware_presets:
 - {k: strix-halo-128, label: strix halo 128g, budget: 128, reserve: 12, sram: 0, bandwidth: 256, sramBw: 90, nvmeBw: 7, flops: 60}
 - {k: gorgon-halo-192, label: gorgon halo 192g, budget: 192, reserve: 16, sram: 0, bandwidth: 273, sramBw: 90, nvmeBw: 7, flops: 61}
 - {k: dgx-spark-128, label: dgx spark 128g, budget: 128, reserve: 12, sram: 0, bandwidth: 273, sramBw: 90, nvmeBw: 7, flops: 125}
+- {k: framework-13-64, label: framework 13 64g, budget: 64, reserve: 12, sram: 0, bandwidth: 90, sramBw: 90, nvmeBw: 7, flops: 12}
 - {k: mac-m4-pro-48, label: mac m4 pro 48g, budget: 48, reserve: 10, sram: 0, bandwidth: 273, sramBw: 90, nvmeBw: 7, flops: 20}
 - {k: mac-m4-max-128, label: mac m4 max 128g, budget: 128, reserve: 16, sram: 0, bandwidth: 546, sramBw: 90, nvmeBw: 7, flops: 34}
 - {k: mac-m5-max-128, label: mac m5 max 128g, budget: 128, reserve: 16, sram: 0, bandwidth: 614, sramBw: 90, nvmeBw: 7, flops: 68}
@@ -461,11 +462,11 @@ speed:
 # where naming it SUPPRESSED a working auto-download. so it is emitted for all
 # six and the distinction costs nothing.
 runtimes:
-- {k: llama.cpp, gguf: true, offload: [lookup, experts, layers]}
+- {k: llama.cpp, gguf: true, offload: [lookup, experts, experts-nvme, layers]}
 # unsloth's prebuilt: a mainline tag with pinned PRs merged on top, serving the
 # same llama-server command line. derived like llama.cpp, from what mainline
 # carries plus research/data/unsloth-support.json
-- {k: unslothai/llama.cpp, gguf: true, like: llama.cpp, offload: [lookup, experts, layers]}
+- {k: unslothai/llama.cpp, gguf: true, like: llama.cpp, offload: [lookup, experts, experts-nvme, layers]}
 - {k: vllm, gguf: false, offload: [layers]}
 - k: crispasr
   gguf: true

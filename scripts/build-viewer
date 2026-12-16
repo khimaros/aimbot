@@ -1291,6 +1291,35 @@ def unsloth_loads(rt, support, by_arch=True):
                for m in (PR.search(rt.get(k) or "") for k in ("pin", "tracking")))
 
 
+# lossless tensor types for models whose official checkpoint stores MoE experts
+# natively in MXFP4 (e.g. DeepSeek-V4.1, MiMo-V2.6, Kimi-K3).
+NATIVE_MXFP4_LOSSLESS_TYPES = frozenset(
+    ("MXFP4", "F8_E4M3", "Q8_0", "BF16", "F16", "F32", "I32", "type43")
+)
+NATIVE_MXFP4_MIN_SHARE = 0.50
+NATIVE_LOSSLESS_MIN_SHARE = 0.99
+
+
+def mark_native_lossless(rows):
+    """Tag rungs that reconstruct a native-MXFP4 checkpoint without sub-MXFP4 loss."""
+    rungs = [a for r in rows for a in (r.get("available") or []) if a.get("types")]
+    if not rungs:
+        return rows
+    top = max(rungs, key=lambda a: a.get("core_bpw") or a.get("real_bpw") or a.get("bpw") or 0)
+    if (top["types"].get("MXFP4") or 0) < NATIVE_MXFP4_MIN_SHARE:
+        return rows
+    if any((a.get("core_bpw") or a.get("real_bpw") or 0) >= 12.0
+           and (a["types"].get("MXFP4") or 0) < NATIVE_MXFP4_MIN_SHARE for a in rungs):
+        return rows
+    for a in rungs:
+        t = a["types"]
+        lossless = sum(v for k, v in t.items() if k in NATIVE_MXFP4_LOSSLESS_TYPES)
+        dense_native = (t.get("BF16") or 0) + (t.get("F16") or 0) >= 0.005
+        if lossless >= NATIVE_LOSSLESS_MIN_SHARE and (dense_native or (t.get("MXFP4") or 0) >= 0.95):
+            a["native_lossless"] = True
+    return rows
+
+
 def off_mainline(rows, support):
     """Mark each rung a file's own runtime block keeps off a release build."""
     for row in rows:
@@ -1695,8 +1724,8 @@ def build_model(repo, model, ctx):
         rows = merge_rows(rows, ac.pop("rows"))
     lora = adapter(model, ctx["sizes"])
     total_b = facts.get("params_total_b") or use_params.get("advertised_total_b")
-    rows = off_mainline(with_bpw(built_on(rows, lora), total_b),
-                        ctx["unsloth"])
+    rows = mark_native_lossless(off_mainline(with_bpw(built_on(rows, lora), total_b),
+                                             ctx["unsloth"]))
     gufo = gufo_block(repo, model, ctx["gufo"])
     if gufo:
         gufo["rungs"] = gufo_rungs(gufo, rows)
@@ -1718,7 +1747,10 @@ def build_model(repo, model, ctx):
     if (not active_b and core_total_b and (facts.get("experts") or 0) > 1
             and facts.get("experts_active") and routed_b and routed_b < core_total_b):
         embed_b = facts.get("embed_params_b") or 0.0
-        non_routed = max(0.0, core_total_b - routed_b - embed_b)
+        adv_tot = use_params.get("advertised_total_b")
+        backbone_b = (min(core_total_b, adv_tot)
+                      if adv_tot and routed_b < adv_tot < core_total_b else core_total_b)
+        non_routed = max(0.0, backbone_b - routed_b - embed_b)
         est_act = round(non_routed + routed_b * (facts["experts_active"] / facts["experts"]), 2)
         if 0 < est_act < core_total_b:
             facts["params_active_b"] = est_act

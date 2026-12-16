@@ -5551,8 +5551,8 @@ models:
     kind: text
     name:
       short: deepseek v4.1 flash
-      # the 1017 point release is its own entry below
-      match: (?:deepseek[\s-]*v?4\.1|dsv?4\.1)(?![\s-]*(?:flash[\s-]*|f[\s-]*)?1017)
+      # the 1017 and 1214 point releases are their own entries below
+      match: (?:deepseek[\s-]*v?4\.1|dsv?4\.1)(?![\s-]*(?:flash[\s-]*|f[\s-]*)?(?:1017|1214))
     notes: 'released 2026-09-10, and measured by its own card {card} alone -- "All base
       models are evaluated in our internal framework". a 552b causal encoder-decoder -- 8b
       active in prefill, 16b in decode -- beside a 196b engram lookup table the backbone count leaves out, so the
@@ -5839,6 +5839,73 @@ models:
       gate_default: true
       accepts: [low, medium, high, max]
       default: high
+  deepseek-ai/DeepSeek-V4.1-Flash-1214:
+    kind: text
+    name:
+      short: deepseek v4.1 flash 1214
+      match: deepseek[\s-]*v?4\.1[\s-]*flash[\s-]*1214|dsv?4\.1[\s-]*f?[\s-]*1214
+    notes: >-
+      released 2026-12-14 as an upgraded checkpoint of deepseek v4.1 flash on the same
+      architecture, 1m context window, engram lookup tables, vision encoder and dspark
+      drafter. the card {card} adds parallel tool calling and reports gains over 1017
+      on terminal-bench 4.1 (61.1 against 39.2), osworld v2.1 (83.3 against 74.9) and
+      thu-researchmath (65.7 against 42.7), alongside a reference `chat_template.jinja`
+      where `encoding/` remains authoritative. unsloth's smallest rung is
+      {gib@unsloth/DeepSeek-V4.1-Flash-1214-GGUF:UD-IQ1_S}; its card notes that
+      `Q8_0` loads in mainline llama.cpp while `UD-Q8_K_XL` uses an MXFP8 engram table
+      that only unsloth's build loads {card@unsloth/DeepSeek-V4.1-Flash-1214-GGUF}.
+      atomicchat carries a second mainline ladder with AD and IQ builds alongside its
+      own dspark drafter and mmproj.
+    repos:
+    - repo: unsloth/DeepSeek-V4.1-Flash-1214-GGUF
+      files:
+        UD-Q8_K_XL:
+          runtime: {arch: deepseek41, mainline: false, fork: 'https://github.com/unslothai/llama.cpp'}
+          note: '{gib}; keeps the MXFP8 engram table, which only loads in unsloth {card}'
+    - AtomicChat/DeepSeek-V4.1-Flash-1214-GGUF
+    runtime:
+      arch: deepseek41
+      mainline: true
+      since: b11870
+      merged: '2026-10-25'
+    ids:
+      aa: deepseek-v4-1-flash-max
+      gbench: ''
+      lmarena: ''
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+      livebench2: ''
+      seal: ''
+    speculative:
+      type: draft-dspark
+      n_max: 3
+    sampling:
+      thinking:
+        source: quant-card
+        temp: 1.0
+        top_p: 1.0
+        tuned: [instruct, chat, reason, code, tools]
+    modalities:
+      input:
+      - text
+      - image
+      output:
+      - text
+    turns:
+      source: unsloth/DeepSeek-V4.1-Flash-1214-GGUF
+      developer: dropped
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: dropped
+      upstream_differs: [developer, mid_developer]
+    thinking:
+      knob: reasoning_effort
+      gate: enable_thinking
+      gate_default: true
+      accepts: [none, minimal, max]
+      default: none
+      aliases: {high: none, low: minimal, medium: none, xhigh: none}
   fishaudio/drama-3:
     kind: speech
     audiocpp: fish_drama3

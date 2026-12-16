@@ -19,6 +19,9 @@ ranking, not two that agree most of the time.
 """
 
 import argparse
+import contextlib
+import functools
+import io
 import json
 import os
 import re
@@ -37,18 +40,26 @@ USECASE = os.path.join(HERE, "data", "usecase.json")
 PICKS = 6
 
 
+@functools.lru_cache(maxsize=1)
 def registry():
     import yaml
-    return yaml.safe_load(open(os.path.join(ROOT, "registry", "models.yaml")))["models"]
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    with open(os.path.join(ROOT, "registry", "models.yaml")) as f:
+        return yaml.load(f, Loader=loader)["models"]
+
+
+@functools.lru_cache(maxsize=1)
+def usecase_models():
+    try:
+        with open(USECASE) as f:
+            return json.load(f).get("models") or {}
+    except (IOError, ValueError):
+        return {}
 
 
 def facets_for(repo):
     """The facets a verdict's references render out of."""
-    try:
-        with open(USECASE) as f:
-            return ((json.load(f).get("models") or {}).get(repo) or {}).get("facets") or {}
-    except (IOError, ValueError):
-        return {}
+    return (usecase_models().get(repo) or {}).get("facets") or {}
 
 
 def verdict(v, repo):
@@ -84,11 +95,13 @@ def note_text(text, repo, quant=None):
     return notes.render(text, repo, quant, notes.load(), model=repo)[0]
 
 
+@functools.lru_cache(maxsize=1)
 def dashboard():
     """The page's own output: the rows, the weights and the box it assumed."""
     cached = os.environ.get("AIMBOT_DASHBOARD_JSON")
     if cached and os.path.exists(cached):
-        return json.load(open(cached))
+        with open(cached) as f:
+            return json.load(f)
     r = subprocess.run([os.path.join(HERE, "dashboard-table"), "--json"],
                        cwd=HERE, stdout=subprocess.PIPE, text=True)
     if r.returncode:
@@ -101,8 +114,10 @@ def ranking():
     return dashboard()["rows"]
 
 
+@functools.lru_cache(maxsize=1)
 def assessed():
-    return json.load(open(ASSESSED))["assessed"]
+    with open(ASSESSED) as f:
+        return json.load(f)["assessed"]
 
 
 def short_to_repo(reg):
@@ -353,6 +368,17 @@ def section_weights():
         print("| %s | %.2f | %s |" % (name, weights[key], source))
 
 
+@functools.lru_cache(maxsize=1)
+def prose_sections():
+    with open(os.path.join(HERE, "models-md.json")) as f:
+        return json.load(f).get("sections") or {}
+
+
+@functools.lru_cache(maxsize=1)
+def prose_resolver():
+    return with_dashboard(registry())
+
+
 def section_prose(slug):
     """One migrated section of MODELS.md, with its references resolved.
 
@@ -363,11 +389,10 @@ def section_prose(slug):
     capture had moved 18 points away from.
     """
     import verdicts as refs
-    with open(os.path.join(HERE, "models-md.json")) as f:
-        section = ((json.load(f).get("sections") or {}).get(slug)) or {}
+    section = prose_sections().get(slug) or {}
     if not section:
         raise SystemExit("no section %r in models-md.json" % slug)
-    resolve = with_dashboard(registry())
+    resolve = prose_resolver()
     facets = resolve(section.get("subject") or "")
     for nth, para in enumerate(section.get("body") or []):
         # a list entry is lines to emit verbatim -- a table or a bullet list,
@@ -393,22 +418,38 @@ SECTIONS = {"verdicts": section_verdicts, "picks": section_picks,
 TABLES = {"weights": section_weights}
 
 
+def render_one(name):
+    if name.startswith("prose:"):
+        return section_prose(name.split(":", 1)[1])
+    if name in TABLES:
+        return TABLES[name]()
+    if name not in SECTIONS:
+        raise SystemExit("no section %r" % name)
+    reg = registry()
+    SECTIONS[name](ranking(), assessed(), short_to_repo(reg), reg)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--section", required=True,
-                    help="%s, or prose:<slug> for a section of MODELS.md that "
-                         "has moved into source"
-                         % ", ".join(sorted(list(SECTIONS) + list(TABLES))))
+    group = ap.add_mutually_exclusive_group(required=True)
+    group.add_argument("--section",
+                       help="%s, or prose:<slug> for a section of MODELS.md that "
+                            "has moved into source"
+                            % ", ".join(sorted(list(SECTIONS) + list(TABLES))))
+    group.add_argument("--batch", nargs="+",
+                       help="render multiple sections in one process and emit JSON")
     args = ap.parse_args()
-    if args.section.startswith("prose:"):
-        return section_prose(args.section.split(":", 1)[1])
-    if args.section in TABLES:
-        return TABLES[args.section]()
-    if args.section not in SECTIONS:
-        raise SystemExit("no section %r" % args.section)
-    reg = registry()
-    SECTIONS[args.section](ranking(), assessed(), short_to_repo(reg), reg)
+    if args.batch:
+        out = {}
+        for name in args.batch:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                render_one(name)
+            out[name] = buf.getvalue()
+        json.dump(out, sys.stdout)
+        return
+    render_one(args.section)
 
 
 if __name__ == "__main__":

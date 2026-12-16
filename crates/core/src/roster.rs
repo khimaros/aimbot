@@ -18,6 +18,16 @@ pub const PERF_GEN: f64 = 512.0;
 pub const PERF_WORK_CTX: f64 = 16384.0;
 pub const NVME_LOOKUP_GB: f64 = 0.002;
 pub const PREFILL_RAM_BATCH: f64 = 64.0;
+pub const MOE_NVME_MIN_CACHE_GIB: f64 = 4.0;
+pub const MOE_NVME_MIN_CACHE_FRAC: f64 = 0.15;
+pub const MOE_LRU_ZIPF: f64 = 1.5;
+pub const COMP_MIN_VRAM_GIB: f64 = 2.0;
+pub const COMP_MIN_VRAM_FRAC: f64 = 0.40;
+pub const KLD_RETENTION_C: f64 = 3.0;
+pub const KLD_RETENTION_P: f64 = 1.15;
+pub const KLD_REF_BPW_FLOOR: f64 = 8.0;
+pub const KLD_MAX_REF_FLOOR: f64 = 0.01;
+pub const ARCH_NEFF_RATIO: f64 = 2.0;
 
 #[derive(Clone, Debug)]
 pub struct ColumnDef {
@@ -119,7 +129,7 @@ pub const COLUMNS: &[ColumnDef] = &[
         k: "size",
         t: "gib",
         num: true,
-        help: "resident weight size in gib before kv cache (-l excludes lazy lookup table, +d includes drafter, +ram shows system ram spill)",
+        help: "resident weight size in gib before kv cache (-l excludes lazy lookup table, -lru excludes nvme MoE experts, +d includes drafter, +ram shows system ram spill)",
     },
     ColumnDef {
         k: "kv",
@@ -379,6 +389,7 @@ pub struct Rung {
     pub real_bpw: Option<f64>,
     pub core_bpw: Option<f64>,
     pub lookup: Option<f64>,
+    pub native_lossless: bool,
     pub speculative: Option<bool>,
     pub crispasr_backend: Option<String>,
     pub engines_only: Option<Vec<String>>,
@@ -413,6 +424,8 @@ pub struct Model {
     pub kind: String,
     pub native_low_bpw: bool,
     pub has_decides: bool,
+    pub has_components: bool,
+    pub arch: Option<String>,
     pub updated: Option<String>,
     pub params_total_b: Option<f64>,
     pub params_active_b: Option<f64>,
@@ -458,6 +471,15 @@ struct MeasuredCurve {
     quant_repo: String,
     discounts: bool,
     superseded: HashSet<String>,
+    points: Vec<(f64, f64)>,
+}
+
+#[derive(Clone, Debug)]
+struct ArchDonor {
+    priority: u8,
+    donor_kind: &'static str,
+    donor_repo: String,
+    n_eff: f64,
     points: Vec<(f64, f64)>,
 }
 
@@ -516,6 +538,8 @@ pub struct Placement {
     pub ram_gib: f64,
     pub nvme_gib: f64,
     pub exps_ram_frac: f64,
+    pub exps_nvme_gib: f64,
+    pub exps_nvme_frac: f64,
     pub layers_ram_frac: f64,
     pub n_cpu_moe: i64,
     pub cpu_moe: bool,
@@ -620,6 +644,8 @@ pub struct Roster {
     ret_params: Option<RetParams>,
     fitted_points: Vec<(f64, f64)>,
     measured: HashMap<String, Vec<MeasuredCurve>>,
+    kld_curves: HashMap<String, Vec<MeasuredCurve>>,
+    arch_donors: HashMap<(String, String), Vec<ArchDonor>>,
     kind_facets: HashMap<String, HashSet<String>>,
 
     // hardware + speed config
@@ -1039,6 +1065,10 @@ fn parse_model(idx: usize, v: &Value) -> Model {
                 real_bpw: a.get("real_bpw").and_then(Value::as_f64),
                 core_bpw: a.get("core_bpw").and_then(Value::as_f64),
                 lookup: a.get("lookup").and_then(Value::as_f64),
+                native_lossless: a
+                    .get("native_lossless")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
                 speculative: r_spec,
                 crispasr_backend: r_crisp.clone(),
                 engines_only: a_only.or_else(|| r_only.clone()),
@@ -1146,6 +1176,15 @@ fn parse_model(idx: usize, v: &Value) -> Model {
         has_decides: v
             .get("decides")
             .is_some_and(|x| !x.is_null() && x != &json!(false)),
+        has_components: v
+            .get("components")
+            .and_then(Value::as_array)
+            .is_some_and(|c| !c.is_empty()),
+        arch: facts
+            .get("arch")
+            .and_then(Value::as_str)
+            .filter(|a| !a.is_empty())
+            .map(String::from),
         updated: v.get("updated").and_then(Value::as_str).map(String::from),
         params_total_b: facts.get("params_total_b").and_then(Value::as_f64),
         params_active_b: facts.get("params_active_b").and_then(Value::as_f64),
@@ -1406,6 +1445,109 @@ impl Roster {
             measured.insert(repo.clone(), curves);
         }
 
+        let mut kld_curves: HashMap<String, Vec<MeasuredCurve>> = HashMap::new();
+        for (repo, list) in ret
+            .get("proxies")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            let curves: Vec<MeasuredCurve> = list
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| {
+                    let metric = c.get("metric").and_then(Value::as_str).unwrap_or("");
+                    if !metric.eq_ignore_ascii_case("kl divergence") {
+                        return None;
+                    }
+                    let raw = points_list(c.get("points"));
+                    if raw.len() < 2 {
+                        return None;
+                    }
+                    let last = raw[raw.len() - 1];
+                    if last.0 >= KLD_REF_BPW_FLOOR && last.1 > KLD_MAX_REF_FLOOR {
+                        return None;
+                    }
+                    let ret_pts: Vec<(f64, f64)> = raw
+                        .iter()
+                        .map(|&(x, kl)| {
+                            (
+                                x,
+                                (-KLD_RETENTION_C * kl.max(0.0).powf(KLD_RETENTION_P)).exp(),
+                            )
+                        })
+                        .collect();
+                    Some(MeasuredCurve {
+                        quant_repo: c
+                            .get("quant_repo")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string(),
+                        discounts: true,
+                        superseded: str_list(c.get("ref").and_then(|r| r.get("superseded")))
+                            .into_iter()
+                            .collect(),
+                        points: monotone(&ret_pts),
+                    })
+                })
+                .collect();
+            if !curves.is_empty() {
+                kld_curves.insert(repo.clone(), curves);
+            }
+        }
+
+        let mut arch_donors: HashMap<(String, String), Vec<ArchDonor>> = HashMap::new();
+        for other in &models {
+            let Some(arch) = other.arch.as_ref() else {
+                continue;
+            };
+            let ne = if other.fit_curve.is_some()
+                && let Some(n) = other.n_eff
+                && n != 0.0
+            {
+                n
+            } else {
+                32.0
+            };
+            if let Some(cs) = measured.get(&other.repo) {
+                for c in cs {
+                    if !c.discounts || c.quant_repo.is_empty() {
+                        continue;
+                    }
+                    let author = c.quant_repo.split('/').next().unwrap_or("").to_string();
+                    arch_donors
+                        .entry((arch.clone(), author))
+                        .or_default()
+                        .push(ArchDonor {
+                            priority: 0,
+                            donor_kind: "measured",
+                            donor_repo: other.repo.clone(),
+                            n_eff: ne,
+                            points: c.points.clone(),
+                        });
+                }
+            }
+            if let Some(cs) = kld_curves.get(&other.repo) {
+                for c in cs {
+                    if c.quant_repo.is_empty() {
+                        continue;
+                    }
+                    let author = c.quant_repo.split('/').next().unwrap_or("").to_string();
+                    arch_donors
+                        .entry((arch.clone(), author))
+                        .or_default()
+                        .push(ArchDonor {
+                            priority: 1,
+                            donor_kind: "kld",
+                            donor_repo: other.repo.clone(),
+                            n_eff: ne,
+                            points: c.points.clone(),
+                        });
+                }
+            }
+        }
+
         let mut kind_facets: HashMap<String, HashSet<String>> = HashMap::new();
         for m in &models {
             let entry = kind_facets.entry(m.kind.clone()).or_default();
@@ -1470,6 +1612,8 @@ impl Roster {
             ret_params,
             fitted_points,
             measured,
+            kld_curves,
+            arch_donors,
             kind_facets,
             budget: hw.get("budget").and_then(Value::as_f64),
             reserve: hw.get("reserve").and_then(Value::as_f64).unwrap_or(0.0),
@@ -2098,15 +2242,18 @@ impl Roster {
         if !self.offload.iter().any(|k| k == kind) {
             return false;
         }
-        if kind == "lookup" && !self.lazy {
+        if kind == "lookup" && (!self.lazy || !q.lookup_gib.is_some_and(|g| g > 0.0)) {
             return false;
         }
         if !self.runtime_supports_offload(m, q, kind) {
             return false;
         }
         match kind {
-            "experts" => m.experts.is_some_and(|e| e > 1),
-            "components" => m.kind == "image" || m.kind == "video",
+            "experts" | "experts-nvme" => {
+                m.experts.is_some_and(|e| e > 1) && self.routed_frac(m) > 0.0
+            }
+            "layers" => m.kind == "text" || m.kind == "decision" || m.layers.is_some_and(|l| l > 0),
+            "components" => (m.kind == "image" || m.kind == "video") && m.has_components,
             _ => true,
         }
     }
@@ -2161,6 +2308,8 @@ impl Roster {
             ram_gib: 0.0,
             nvme_gib: 0.0,
             exps_ram_frac: 0.0,
+            exps_nvme_gib: 0.0,
+            exps_nvme_frac: 0.0,
             layers_ram_frac: 0.0,
             n_cpu_moe: 0,
             cpu_moe: false,
@@ -2207,7 +2356,7 @@ impl Roster {
                     out.vram_gib = vram_room;
                     out.ram_gib = spill;
                     out.exps_ram_frac = frac;
-                    out.cpu_moe = frac >= 0.98;
+                    out.cpu_moe = frac >= 0.98 || n_moe == 0;
                     out.n_cpu_moe = if n_moe > 0 {
                         ((frac * n_moe as f64).ceil() as i64).clamp(1, n_moe)
                     } else {
@@ -2216,7 +2365,11 @@ impl Roster {
                     return out;
                 }
             }
-            if self.can_offload(m, q, "components") && spill <= sram_room {
+            let comp_min_vram = w_gib.min((w_gib * COMP_MIN_VRAM_FRAC).max(COMP_MIN_VRAM_GIB));
+            if self.can_offload(m, q, "components")
+                && spill <= sram_room
+                && vram_room >= comp_min_vram
+            {
                 out.fits = true;
                 out.tier = "hybrid";
                 out.vram_gib = vram_room;
@@ -2242,6 +2395,53 @@ impl Roster {
                     0
                 });
                 out.cpu_offload_gb = spill.ceil() as i64;
+                return out;
+            }
+        }
+        if self.can_offload(m, q, "experts-nvme") && vram_room > 0.0 {
+            let rf = self.routed_frac(m);
+            let exps_gib = w_gib * rf;
+            let core_gib = w_gib - exps_gib;
+            let sram_cache = if allow_hybrid && sram_room > 0.0 && self.can_offload(m, q, "experts")
+            {
+                sram_room
+            } else {
+                0.0
+            };
+            let mem_room = vram_room + sram_cache;
+            let min_cache_gib =
+                exps_gib.min((exps_gib * MOE_NVME_MIN_CACHE_FRAC).max(MOE_NVME_MIN_CACHE_GIB));
+            if rf > 0.0 && core_gib <= vram_room && (mem_room - core_gib) >= min_cache_gib {
+                let cache_gib = exps_gib.min(mem_room - core_gib);
+                let exps_nvme_gib = (exps_gib - cache_gib).max(0.0);
+                let res_gib = core_gib + cache_gib;
+                let vram_used = vram_room.min(res_gib);
+                let ram_used = (res_gib - vram_used).max(0.0);
+                out.fits = true;
+                out.tier = "nvme-lru";
+                out.vram_gib = vram_used;
+                out.ram_gib = ram_used;
+                out.exps_nvme_gib = exps_nvme_gib;
+                out.exps_nvme_frac = if exps_gib > 0.0 {
+                    exps_nvme_gib / exps_gib
+                } else {
+                    0.0
+                };
+                out.exps_ram_frac = if exps_gib > 0.0 {
+                    ram_used / exps_gib
+                } else {
+                    0.0
+                };
+                if ram_used > 0.0 {
+                    let non_vram_frac = ((ram_used + exps_nvme_gib) / exps_gib).min(1.0);
+                    let n_moe = m.moe_layers.or(m.layers).unwrap_or(0);
+                    out.cpu_moe = non_vram_frac >= 0.98 || n_moe == 0;
+                    out.n_cpu_moe = if n_moe > 0 {
+                        ((non_vram_frac * n_moe as f64).ceil() as i64).clamp(1, n_moe)
+                    } else {
+                        0
+                    };
+                }
                 return out;
             }
         }
@@ -2323,12 +2523,87 @@ impl Roster {
             .find(|c| c.discounts && c.quant_repo == q.repo && !c.superseded.contains(&q.quant))
     }
 
+    fn kld_for<'a>(&'a self, m: &Model, q: Option<&Rung>) -> Option<&'a MeasuredCurve> {
+        let q = q?;
+        let rb = rung_bpw(q).unwrap_or(0.0);
+        self.kld_curves.get(&m.repo)?.iter().find(|c| {
+            c.quant_repo == q.repo
+                && !c.superseded.contains(&q.quant)
+                && !(q.native_lossless && c.points.last().is_some_and(|&(x_last, _)| rb > x_last))
+        })
+    }
+
+    fn arch_donor_for<'a>(&'a self, m: &Model, q: Option<&Rung>) -> Option<&'a ArchDonor> {
+        let arch = m.arch.as_ref()?;
+        let q = q?;
+        let author = q.repo.split('/').next().unwrap_or("");
+        if author.is_empty() {
+            return None;
+        }
+        let list = self.arch_donors.get(&(arch.clone(), author.to_string()))?;
+        let ne = self.n_eff_of(m);
+        let mut best: Option<&ArchDonor> = None;
+        let mut best_dist = f64::INFINITY;
+        for d in list {
+            if d.donor_repo == m.repo {
+                continue;
+            }
+            let ratio = ne / d.n_eff;
+            if !(1.0 / ARCH_NEFF_RATIO..=ARCH_NEFF_RATIO).contains(&ratio) {
+                continue;
+            }
+            let dist = ratio.ln().abs();
+            let better = match best {
+                None => true,
+                Some(b) => {
+                    d.priority < b.priority
+                        || (d.priority == b.priority && dist < best_dist - 1e-12)
+                        || (d.priority == b.priority
+                            && (dist - best_dist).abs() <= 1e-12
+                            && d.donor_repo > b.donor_repo)
+                }
+            };
+            if better {
+                best = Some(d);
+                best_dist = dist;
+            }
+        }
+        best
+    }
+
     fn curve_kind(&self, m: &Model, q: Option<&Rung>) -> &'static str {
         if self.measured_for(m, q).is_some() {
             "measured"
+        } else if self.kld_for(m, q).is_some() {
+            "kld"
+        } else if q.is_some_and(|r| r.native_lossless) {
+            "native"
+        } else if self.arch_donor_for(m, q).is_some() {
+            "arch"
         } else {
             "fitted"
         }
+    }
+
+    fn read_kld(&self, pts: &[(f64, f64)], n_eff: f64, bpw: f64) -> f64 {
+        let Some(&(x_last, y_last)) = pts.last() else {
+            return 1.0;
+        };
+        if bpw > x_last {
+            if bpw >= 16.0 || y_last >= 0.9999 {
+                return 1.0;
+            }
+            if x_last < 15.0 {
+                let f0 = self.retention_param(x_last, n_eff);
+                let f = self.retention_param(bpw, n_eff);
+                if f0 < 1.0 && f >= f0 {
+                    let y = 1.0 - (1.0 - y_last) * (1.0 - f) / (1.0 - f0);
+                    return y.clamp(y_last, 1.0);
+                }
+            }
+            return 1.0;
+        }
+        interpolate(pts, bpw)
     }
 
     fn read_fit(&self, pts: &[(f64, f64)], n_eff: f64, bpw: f64) -> f64 {
@@ -2365,13 +2640,36 @@ impl Roster {
             }
             return self.read_measured(&mine.points, n_eff, bpw);
         }
+        if let Some(kld) = self.kld_for(m, q) {
+            if !kld.points.is_empty() && bpw < kld.points[0].0 {
+                return self
+                    .read_fit(self.fit_of(m), n_eff, bpw)
+                    .min(kld.points[0].1);
+            }
+            return self.read_kld(&kld.points, n_eff, bpw);
+        }
+        if q.is_some_and(|r| r.native_lossless) {
+            return 1.0;
+        }
+        if let Some(sib) = self.arch_donor_for(m, q) {
+            if !sib.points.is_empty() && bpw < sib.points[0].0 {
+                return self
+                    .read_fit(self.fit_of(m), n_eff, bpw)
+                    .min(sib.points[0].1);
+            }
+            return if sib.donor_kind == "measured" {
+                self.read_measured(&sib.points, n_eff, bpw)
+            } else {
+                self.read_kld(&sib.points, n_eff, bpw)
+            };
+        }
         self.read_fit(self.fit_of(m), n_eff, bpw)
     }
 
     pub fn retention_bpw(&self, m: &Model, q: &Rung) -> Option<f64> {
         if let Some(cb) = q.core_bpw
             && cb != 0.0
-            && self.curve_kind(m, Some(q)) != "measured"
+            && self.curve_kind(m, Some(q)) == "fitted"
         {
             return Some(cb);
         }
@@ -2580,7 +2878,15 @@ impl Roster {
         let q = self.active_quant(m, exp)?;
         let _qgib = q.gib.filter(|g| *g != 0.0)?;
         let p = self.placement(m, q, None);
-        let res = if p.ram_gib > 0.0 {
+        let res = if p.exps_nvme_gib > 0.0 {
+            let w_gib = self.resident_gib_for(m, q).unwrap_or(0.0);
+            let exps_gib = w_gib * self.routed_frac(m);
+            let core_gib = w_gib - exps_gib;
+            let min_cache_gib =
+                exps_gib.min((exps_gib * MOE_NVME_MIN_CACHE_FRAC).max(MOE_NVME_MIN_CACHE_GIB));
+            p.vram_gib
+                .min(core_gib + (min_cache_gib - p.ram_gib).max(0.0))
+        } else if p.ram_gib > 0.0 {
             p.vram_gib
         } else {
             self.resident_gib_for(m, q).unwrap_or(0.0)
@@ -2605,35 +2911,47 @@ impl Roster {
         Some(ctx.floor().min(native).max(0.0))
     }
 
+    fn active_routed_share(&self, m: &Model, q: &Rung) -> f64 {
+        let Some(a) = self.active_b(m).filter(|v| *v > 0.0) else {
+            return 1.0;
+        };
+        let rf = self.routed_frac(m);
+        if rf <= 0.0 {
+            return 1.0;
+        }
+        let raw_tot = m.params_total_b.or(m.advertised_total_b).unwrap_or(a);
+        let core_tot = raw_tot * (1.0 - q.lookup.unwrap_or(0.0));
+        let active_exps = if core_tot > a
+            && let (Some(ne), Some(ka)) = (m.experts, m.experts_active)
+            && ne > 1
+            && ka > 0
+        {
+            (core_tot * rf * (ka as f64 / ne as f64)).min(a)
+        } else {
+            a * rf
+        };
+        (active_exps / a).clamp(0.0, 1.0)
+    }
+
     fn active_ram_share(&self, m: &Model, q: &Rung, p: &Placement) -> f64 {
         if p.ram_gib <= 0.0 {
             return 0.0;
         }
         if p.exps_ram_frac > 0.0 {
-            let Some(a) = self.active_b(m).filter(|v| *v > 0.0) else {
-                return p.exps_ram_frac;
-            };
-            let rf = self.routed_frac(m);
-            if rf <= 0.0 {
-                return p.exps_ram_frac;
-            }
-            let raw_tot = m.params_total_b.or(m.advertised_total_b).unwrap_or(a);
-            let core_tot = raw_tot * (1.0 - q.lookup.unwrap_or(0.0));
-            let active_exps = if core_tot > a
-                && let (Some(ne), Some(ka)) = (m.experts, m.experts_active)
-                && ne > 1
-                && ka > 0
-            {
-                (core_tot * rf * (ka as f64 / ne as f64)).min(a)
-            } else {
-                a * rf
-            };
-            return ((active_exps / a) * p.exps_ram_frac).clamp(0.0, 1.0);
+            return (self.active_routed_share(m, q) * p.exps_ram_frac).clamp(0.0, 1.0);
         }
         if p.layers_ram_frac > 0.0 {
             return p.layers_ram_frac.clamp(0.0, 1.0);
         }
         0.0
+    }
+
+    fn active_nvme_exp_share(&self, m: &Model, q: &Rung, p: &Placement) -> f64 {
+        if p.exps_nvme_frac <= 0.0 {
+            return 0.0;
+        }
+        let miss_frac = p.exps_nvme_frac.powf(MOE_LRU_ZIPF);
+        (self.active_routed_share(m, q) * miss_frac).clamp(0.0, 1.0)
     }
 
     fn tg_at(&self, m: &Model, q: &Rung, ctx: f64) -> Option<f64> {
@@ -2646,8 +2964,11 @@ impl Roster {
         let vram_eff = self.bandwidth * 1e9 * self.bw_efficiency;
         let total_bytes = a * 1e9 * bpw / 8.0;
         let ram_share = self.active_ram_share(m, q, &p);
-        let vram_bytes = total_bytes * (1.0 - ram_share);
+        let nvme_exp_share = self.active_nvme_exp_share(m, q, &p);
+        let vram_share = (1.0 - ram_share - nvme_exp_share).max(0.0);
+        let vram_bytes = total_bytes * vram_share;
         let ram_bytes = total_bytes * ram_share;
+        let nvme_exp_bytes = total_bytes * nvme_exp_share;
         let kv_bytes = if ctx > 0.0 {
             self.kv_gib(m, ctx) * 1024_f64.powi(3)
         } else {
@@ -2662,6 +2983,17 @@ impl Roster {
             }) * 1e9
                 * self.sram_efficiency;
             t += ram_bytes / sram_eff;
+        }
+        if nvme_exp_bytes > 0.0 {
+            let nvme_eff = (if self.nvme_bw > 0.0 {
+                self.nvme_bw
+            } else {
+                7.0
+            }) * 1e9
+                * self.nvme_efficiency;
+            if nvme_eff > 0.0 {
+                t += nvme_exp_bytes / nvme_eff;
+            }
         }
         if p.nvme_gib > 0.0 {
             let nvme_eff = (if self.nvme_bw > 0.0 {
@@ -2712,23 +3044,37 @@ impl Roster {
         if let Some(q) = q {
             let p = self.placement(m, q, None);
             let ram_share = self.active_ram_share(m, q, &p);
-            if ram_share > 0.0 {
+            let nvme_exp_share = self.active_nvme_exp_share(m, q, &p);
+            if ram_share > 0.0 || nvme_exp_share > 0.0 {
                 let bpw = rung_bpw(q).or(q.real_bpw).unwrap_or(4.0);
-                let ram_bytes = (a * 1e9 * bpw / 8.0) * ram_share;
-                let sram_eff = (if self.sram_bw > 0.0 {
-                    self.sram_bw
-                } else {
-                    90.0
-                }) * 1e9
-                    * self.sram_efficiency;
-                t += (ram_bytes / sram_eff) / PREFILL_RAM_BATCH;
+                let active_bytes = a * 1e9 * bpw / 8.0;
+                if ram_share > 0.0 {
+                    let sram_eff = (if self.sram_bw > 0.0 {
+                        self.sram_bw
+                    } else {
+                        90.0
+                    }) * 1e9
+                        * self.sram_efficiency;
+                    t += ((active_bytes * ram_share) / sram_eff) / PREFILL_RAM_BATCH;
+                }
+                if nvme_exp_share > 0.0 {
+                    let nvme_eff = (if self.nvme_bw > 0.0 {
+                        self.nvme_bw
+                    } else {
+                        7.0
+                    }) * 1e9
+                        * self.nvme_efficiency;
+                    if nvme_eff > 0.0 {
+                        t += ((active_bytes * nvme_exp_share) / nvme_eff) / PREFILL_RAM_BATCH;
+                    }
+                }
             }
         }
         if t > 0.0 { Some(1.0 / t) } else { None }
     }
 
-    pub fn pp_tps(&self, m: &Model) -> Option<f64> {
-        self.pp_at(m, self.active_quant(m, None), 0.0)
+    pub fn pp_tps(&self, m: &Model, exp: Option<&Rung>) -> Option<f64> {
+        self.pp_at(m, self.active_quant(m, exp), 0.0)
     }
 
     pub fn perf_estimate(&self, m: &Model, exp: Option<&Rung>) -> Option<PerfEstimate> {
@@ -3463,10 +3809,18 @@ impl Roster {
                     .unwrap_or("")
             ),
             "size" => match self.read_quant(m, exp) {
-                Some(q) => match self.resident_gib_for(m, q) {
-                    Some(g) => json!(g + self.draft_gib(m, Some(q))),
-                    None => Value::Null,
-                },
+                Some(q) => {
+                    let p = self.placement(m, q, None);
+                    let res = if p.exps_nvme_gib > 0.0 {
+                        Some(p.vram_gib + p.ram_gib)
+                    } else {
+                        self.resident_gib_for(m, q)
+                    };
+                    match res {
+                        Some(g) => json!(g + self.draft_gib(m, Some(q))),
+                        None => Value::Null,
+                    }
+                }
                 None => json!(-1),
             },
             "kv" => json!(self.kv_gib(m, self.want_ctx(m))),
@@ -3493,7 +3847,7 @@ impl Roster {
                 .map(|t| json!(t.empty))
                 .unwrap_or_else(|| json!(-1)),
             "pp" => self
-                .pp_tps(m)
+                .pp_tps(m, exp)
                 .map(|v| json!(v))
                 .unwrap_or_else(|| json!(-1)),
             "scicode" => fval("aa4.scicode"),
@@ -3621,9 +3975,13 @@ impl Roster {
             },
             "size" => match self.read_quant(m, exp) {
                 Some(q) if q.gib.is_some() => {
-                    let res = self.resident_gib_for(m, q).unwrap_or(0.0);
                     let d = self.draft_gib(m, Some(q));
                     let p = self.placement(m, q, None);
+                    let res = if p.exps_nvme_gib > 0.0 {
+                        p.vram_gib + p.ram_gib
+                    } else {
+                        self.resident_gib_for(m, q).unwrap_or(0.0)
+                    };
                     let l = p.nvme_gib;
                     let mut s = fmt_num(res + d, 1);
                     if d != 0.0 {
@@ -3631,6 +3989,9 @@ impl Roster {
                     }
                     if l != 0.0 {
                         s.push_str(" -l");
+                    }
+                    if p.exps_nvme_gib > 0.0 {
+                        s.push_str(" -lru");
                     }
                     if p.ram_gib > 0.0 {
                         s.push_str(" +ram");
@@ -3673,7 +4034,9 @@ impl Roster {
                     }
                 }
                 Some(p) => {
-                    let badge = if p.tier == "hybrid" || p.tier == "split" {
+                    let badge = if p.tier == "nvme-lru" {
+                        " lru"
+                    } else if p.tier == "hybrid" || p.tier == "split" {
                         " ram"
                     } else if p.tier == "vram+nvme" {
                         " nvme"
@@ -3699,7 +4062,7 @@ impl Roster {
                     }
                 }
             },
-            "pp" => match self.pp_tps(m) {
+            "pp" => match self.pp_tps(m, exp) {
                 None => {
                     if self.flops != 0.0 {
                         "?".to_string()
@@ -3944,7 +4307,7 @@ impl Roster {
             "caps": self.caps.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(),
             "floors": self.floors.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(),
             "fit_modes": ["vram", "hybrid", "any-ram", "all"],
-            "offloads": ["lookup", "experts", "layers", "components"],
+            "offloads": ["lookup", "experts", "experts-nvme", "layers", "components"],
             "licenses": self.licenses.iter().map(|l| json!({
                 "k": l.k, "t": l.t, "help": l.help
             })).collect::<Vec<_>>(),
