@@ -125,13 +125,15 @@ weights:
   verdict.accuracy: 0.60
   verdict.calibration: 0.40
   verdict.hard: 0.0
-  # artificial analysis' decision index is the second board over the same class,
-  # on different items, and it weighs what jevbench does. its index already folds
-  # calibration into every score (accuracy less the brier of the chosen option),
-  # so the index takes the whole share and its six evals ride at zero. its rows
-  # are the creators' hosted endpoints, so it says what the weights do in bf16,
-  # the way jevbench does, and verdict stays the only quantized measurement
-  aa-decision.index: 1.0
+  # artificial analysis' decision index is the independent second item suite
+  # (six evals: hle, omniscience, onet, paperclip, symmetry, when2call), so it
+  # balances jevbench + verdict 50/50 rather than letting jevbench's item set
+  # count twice against it. its index already folds calibration into every score
+  # (accuracy less the brier of the chosen option), so the index takes the whole
+  # share and its six evals ride at zero. its rows are the creators' hosted
+  # endpoints, so it says what the weights do in bf16, the way jevbench does,
+  # and verdict stays the only quantized measurement
+  aa-decision.index: 2.0
 
 # each retired board version and the one that replaced it. a percentile is a
 # rank inside the cohort a version ran, and a retired version's is older: on the

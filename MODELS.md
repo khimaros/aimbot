@@ -4737,40 +4737,40 @@ score whether a model knows when it is wrong
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
-| 1 | jev-omni | Q8_0 ngquocvinh | 11.8 | llama.cpp, unslothai/llama.cpp | 67% | **76.5** |
-| 2 | winnow-12b | Q8_0 EldanRing | 11.8 | llama.cpp, unslothai/llama.cpp | 67% | **76.4** |
-| 3 | bison 31b | Q8_0 Interchained | 31.8 | llama.cpp, unslothai/llama.cpp | 33% | **72.2** |
-| 4 | qwen3.5-9b | UD-Q8_K_XL unsloth | 12.3 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **72.0** |
-| 5 | gemma 4 12b | UD-Q8_K_XL unsloth | 12.7 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **69.2** |
-| 6 | jevk5 4b | Q8_0 alibiserikbay | 4.2 | llama.cpp, unslothai/llama.cpp | 34% | **68.0** |
-| 7 | drex-max-v1 | Q8_0 nace-ai | 25.4 | - | 33% | **67.8** |
-| 8 | mammoth 27b | Q8_0 magnitudedev | 26.6 | llama.cpp, unslothai/llama.cpp | 34% | **63.0** |
-| 9 | clef-flash | Q8_0 bartowski | 9.0 | llama.cpp, unslothai/llama.cpp | 34% | **62.5** |
-| 10 | decider-4b | Q8_0 Mapika | 4.2 | llama.cpp, unslothai/llama.cpp | 67% | **61.0** |
-| 11 | pplx-decider-v1.3 | - | - | llama.cpp, unslothai/llama.cpp | 33% | **58.9** |
+| 1 | bison 31b | Q8_0 Interchained | 31.8 | llama.cpp, unslothai/llama.cpp | 49% | **79.8** |
+| 2 | drex-max-v1 | Q8_0 nace-ai | 25.4 | - | 49% | **73.8** |
+| 3 | jev-omni | Q8_0 ngquocvinh | 11.8 | llama.cpp, unslothai/llama.cpp | 51% | **72.2** |
+| 4 | winnow-12b | Q8_0 EldanRing | 11.8 | llama.cpp, unslothai/llama.cpp | 51% | **72.1** |
+| 5 | qwen3.5-9b | UD-Q8_K_XL unsloth | 12.3 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **72.0** |
+| 6 | gemma 4 12b | UD-Q8_K_XL unsloth | 12.7 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **69.2** |
+| 7 | mammoth 27b | Q8_0 magnitudedev | 26.6 | llama.cpp, unslothai/llama.cpp | 51% | **67.6** |
+| 8 | jevk5 4b | Q8_0 alibiserikbay | 4.2 | llama.cpp, unslothai/llama.cpp | 26% | **64.5** |
+| 9 | pplx-decider-v1.3 | - | - | llama.cpp, unslothai/llama.cpp | 49% | **61.9** |
+| 10 | clef-flash | Q8_0 bartowski | 9.0 | llama.cpp, unslothai/llama.cpp | 26% | **60.0** |
+| 11 | decider-4b | Q8_0 Mapika | 4.2 | llama.cpp, unslothai/llama.cpp | 51% | **59.2** |
 | 12 | qwen3.5-4b | UD-Q8_K_XL unsloth | 5.7 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **58.3** |
-| 13 | standardone-8b | Q8_0 StandardThinking | 8.4 | llama.cpp, unslothai/llama.cpp | 66% | **55.9** |
-| 14 | elephant 9b | Q4_K_M waseigo | 5.2 | llama.cpp, unslothai/llama.cpp | 34% | **55.4** |
-| 15 | decider-35b-a3b | Q8_0 mradermacher | 34.4 | llama.cpp, unslothai/llama.cpp | 34% | **54.2** |
+| 13 | elephant 9b | Q4_K_M waseigo | 5.2 | llama.cpp, unslothai/llama.cpp | 51% | **56.6** |
+| 14 | standardone-8b | Q8_0 StandardThinking | 8.4 | llama.cpp, unslothai/llama.cpp | 49% | **54.9** |
+| 15 | decider-35b-a3b | Q8_0 mradermacher | 34.4 | llama.cpp, unslothai/llama.cpp | 26% | **53.4** |
 | 16 | gemma-4-e4b-it | UD-Q8_K_XL unsloth | 8.1 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **50.0** |
-| 17 | nemotron 3.5 decision 8b | Q8_0 dbirks | 8.4 | llama.cpp, unslothai/llama.cpp | 33% | **50.0** |
-| 18 | pplx-decider-flash-v1.3 | Q8_0 vblanco | 4.8 | llama.cpp, unslothai/llama.cpp | 33% | **45.6** |
-| 19 | drex-v2.0 | Q8_0 nace-ai | 34.4 | - | 34% | **41.0** |
-| 20 | decider-2b | Q8_0 Mapika | 1.9 | llama.cpp, unslothai/llama.cpp | 67% | **37.2** |
-| 21 | clef | Q8_0 abenzerps | 26.6 | llama.cpp, unslothai/llama.cpp | 34% | **37.1** |
-| 22 | laya | Q8_0 ggml-org | 0.4 | llama.cpp, unslothai/llama.cpp | 34% | **33.7** |
-| 23 | pplx-decider-flash-v1.2 | Q8_0 perplexity-ai | 4.8 | llama.cpp, unslothai/llama.cpp | 34% | **32.2** |
-| 24 | kev 4b | Q8_0 ggml-org | 4.2 | llama.cpp, unslothai/llama.cpp | 34% | **32.1** |
-| 25 | clef-omni | Q6_K PollardWeights | 23.4 | llama.cpp, unslothai/llama.cpp | 34% | **27.4** |
-| 26 | d1-2b | Q8_0 LiquidAI | 1.7 | llama.cpp, unslothai/llama.cpp | 2% | **-** |
-| 27 | d1-3b | Q8_0 LiquidAI | 2.7 | llama.cpp, unslothai/llama.cpp | 2% | **-** |
-| 28 | d1-omni-2b | Q8_0 LiquidAI | 1.7 | audio.cpp, llama.cpp, unslothai/llama.cpp | 2% | **-** |
-| 29 | d1-omni-600m | Q8_0 LiquidAI | 0.4 | llama.cpp, unslothai/llama.cpp | 2% | **-** |
-| 30 | h2o lightning 4b | Q8_0 h2oai | 8.3 | llama.cpp, unslothai/llama.cpp | 2% | **-** |
-| 31 | julia-1 | Q8_0 ggml-org | 0.2 | llama.cpp, unslothai/llama.cpp | 2% | **-** |
-| 32 | lev | Q8_0 ggml-org | 4.2 | llama.cpp, unslothai/llama.cpp | 2% | **-** |
-| 33 | minicpm-ocr-jev | Q8_0 openbmb | 1.9 | llama.cpp, unslothai/llama.cpp | 2% | **-** |
-| 34 | openjev | Q8_0 ggml-org | 26.6 | llama.cpp, unslothai/llama.cpp | 2% | **-** |
+| 17 | nemotron 3.5 decision 8b | Q8_0 dbirks | 8.4 | llama.cpp, unslothai/llama.cpp | 49% | **50.0** |
+| 18 | pplx-decider-flash-v1.3 | Q8_0 vblanco | 4.8 | llama.cpp, unslothai/llama.cpp | 49% | **44.0** |
+| 19 | decider-2b | Q8_0 Mapika | 1.9 | llama.cpp, unslothai/llama.cpp | 51% | **39.3** |
+| 20 | drex-v2.0 | Q8_0 nace-ai | 34.4 | - | 51% | **38.1** |
+| 21 | laya | Q8_0 ggml-org | 0.4 | llama.cpp, unslothai/llama.cpp | 26% | **36.9** |
+| 22 | kev 4b | Q8_0 ggml-org | 4.2 | llama.cpp, unslothai/llama.cpp | 26% | **35.6** |
+| 23 | clef | Q8_0 abenzerps | 26.6 | llama.cpp, unslothai/llama.cpp | 51% | **32.5** |
+| 24 | pplx-decider-flash-v1.2 | Q8_0 perplexity-ai | 4.8 | llama.cpp, unslothai/llama.cpp | 51% | **26.3** |
+| 25 | clef-omni | Q6_K PollardWeights | 23.4 | llama.cpp, unslothai/llama.cpp | 51% | **20.0** |
+| 26 | d1-2b | Q8_0 LiquidAI | 1.7 | llama.cpp, unslothai/llama.cpp | 1% | **-** |
+| 27 | d1-3b | Q8_0 LiquidAI | 2.7 | llama.cpp, unslothai/llama.cpp | 1% | **-** |
+| 28 | d1-omni-2b | Q8_0 LiquidAI | 1.7 | audio.cpp, llama.cpp, unslothai/llama.cpp | 1% | **-** |
+| 29 | d1-omni-600m | Q8_0 LiquidAI | 0.4 | llama.cpp, unslothai/llama.cpp | 1% | **-** |
+| 30 | h2o lightning 4b | Q8_0 h2oai | 8.3 | llama.cpp, unslothai/llama.cpp | 1% | **-** |
+| 31 | julia-1 | Q8_0 ggml-org | 0.2 | llama.cpp, unslothai/llama.cpp | 1% | **-** |
+| 32 | lev | Q8_0 ggml-org | 4.2 | llama.cpp, unslothai/llama.cpp | 1% | **-** |
+| 33 | minicpm-ocr-jev | Q8_0 openbmb | 1.9 | llama.cpp, unslothai/llama.cpp | 1% | **-** |
+| 34 | openjev | Q8_0 ggml-org | 26.6 | llama.cpp, unslothai/llama.cpp | 1% | **-** |
 
 ### diarization
 
