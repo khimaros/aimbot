@@ -1910,8 +1910,12 @@ models:
       match: \bbison[\s-]*(?:1\b|31b)
     notes: >-
       base labs' 31b decision model post-trained from gemma-4-31b-it for calibrated
-      single-forward-pass classification over text and images {card}. community ggufs
-      preserve the backbone weights without llama.cpp's native decision keys.
+      single-forward-pass classification over text and images {card}. upstream ships
+      `readout.json` (`slot_lm`) and block-bidirectional full-attention overrides
+      without a decoder/codebook or serving code; `Interchained/bison-1-GGUF` preserves
+      the backbone weights without `gemma4.decision.*` keys or a `systemone` template,
+      so neither mainline llama.cpp `/v1/systemone` nor verdict reproduces the board
+      score {card@Interchained/bison-1-GGUF}.
     repos:
     - Interchained/bison-1-GGUF
     runtime:
@@ -1931,7 +1935,11 @@ models:
     readout:
       kind: chat
       source: card
-      note: single-forward-pass calibrated option probabilities over text and image state {card}; stock llama-server runs the community gguf without bidirectional decision attention
+      note: upstream uses a 256-slot `slot_lm` readout with block-bidirectional full-attention
+        layers and ships no public decoder or serving code {card}; `Interchained/bison-1-GGUF`
+        carries no `gemma4.decision.*` keys or `systemone` template, so stock llama-server
+        returns 501 on `/v1/systemone` and verdict has no layout for it
+        {card@Interchained/bison-1-GGUF}
     turns:
       source: Interchained/bison-1-GGUF
       developer: as-system
@@ -1997,9 +2005,18 @@ models:
       match: (?:pplx[\s-]*)?decider[\s-]*v1\.3\b
     notes: >-
       perplexity's 27b multimodal decision model on qwen3.8-27b with calibrated option
-      scoring and verbatim span extraction {card}.
+      scoring and verbatim span extraction {card}. `ConjunctionCreature/pplx-decider-v1.3-GGUF`
+      carries Q8_0 layers with a BF16 output matrix and targets gufo plus the
+      `pplx-decider` gufo extension rather than stock llama.cpp
+      {card@ConjunctionCreature/pplx-decider-v1.3-GGUF}.
     repos:
-    - ConjunctionCreature/pplx-decider-v1.3-GGUF
+    - repo: ConjunctionCreature/pplx-decider-v1.3-GGUF
+      files:
+        BF16OUT:
+          quant: Q8_0
+          note: Q8_0 layers with a BF16 output layer ({gib}) plus BF16 mmproj; runs with
+            gufo and the `pplx-decider` gufo extension (`gufo serve decision --model pplx-decider-v1.3 --decider-mode isolated`),
+            not stock llama.cpp {card@ConjunctionCreature/pplx-decider-v1.3-GGUF}
     runtime:
       arch: qwen35
       mainline: true
@@ -2023,7 +2040,10 @@ models:
         kind: linear
         reads:
           states: all
-      note: multimodal classification head over qwen3.8-27b backbone {card}; community Q8_0 gguf carries the weights and mmproj
+      note: multimodal classification head over qwen3.8-27b backbone with non-causal full
+        attention {card}; `ConjunctionCreature/pplx-decider-v1.3-GGUF` serves decisions via
+        gufo + the `pplx-decider` gufo extension rather than stock llama-server
+        {card@ConjunctionCreature/pplx-decider-v1.3-GGUF}
     turns:
       source: ConjunctionCreature/pplx-decider-v1.3-GGUF
       developer: rejected
@@ -2042,16 +2062,41 @@ models:
       short: pplx-decider-flash-v1.3
       match: (?:pplx[\s-]*)?decider[\s-]*flash[\s-]*v1\.3\b
     notes: >-
-      distilled flash sibling of pplx-decider-v1.3 for fast single-forward-pass
-      decisions over text and images {card}.
+      distilled flash sibling of pplx-decider-v1.3 on qwen3.5-4b for fast single-forward-pass
+      decisions over text and images {card}. `fxoz/pplx-decider-flash-v1.3-GGUF` runs
+      native `/v1/systemone` on mainline llama.cpp `b12182+` (keep `-np 1 --cache-ram 0`)
+      {card@fxoz/pplx-decider-flash-v1.3-GGUF}, while `vblanco/pplx-decider-flash-v1.3-GGUF`
+      uses `pplx-decider-v4` / MACaQ on its fork {card@vblanco/pplx-decider-flash-v1.3-GGUF}.
     repos:
-    - vblanco/pplx-decider-flash-v1.3-GGUF
-    - fxoz/pplx-decider-flash-v1.3-GGUF
+    - repo: fxoz/pplx-decider-flash-v1.3-GGUF
+      files:
+        Q4_K_M:
+          note: calibrated Q4_K_M backbone with F16 output matrix ({gib}) and F16 mmproj;
+            runs native `/v1/systemone` on mainline llama.cpp b12182+ with `-np 1 --cache-ram 0`
+            {card@fxoz/pplx-decider-flash-v1.3-GGUF}
+    - repo: vblanco/pplx-decider-flash-v1.3-GGUF
+      files:
+        BF16:
+          runtime: {arch: qwen35, mainline: false, fork: 'https://github.com/vblanco20-1/llama.cpp', branch: pplx-decider-v4-macaq}
+        Q8_0:
+          note: Q8_0 conversion ({gib}) using `pplx-decider-v4` protocol on vblanco20-1's
+            llama.cpp fork {card@vblanco/pplx-decider-flash-v1.3-GGUF}
+          runtime: {arch: qwen35, mainline: false, fork: 'https://github.com/vblanco20-1/llama.cpp', branch: pplx-decider-v4-macaq}
+        Q6_K:
+          runtime: {arch: qwen35, mainline: false, fork: 'https://github.com/vblanco20-1/llama.cpp', branch: pplx-decider-v4-macaq}
+        IQ4_XS:
+          runtime: {arch: qwen35, mainline: false, fork: 'https://github.com/vblanco20-1/llama.cpp', branch: pplx-decider-v4-macaq}
+        IQ2_XS:
+          runtime: {arch: qwen35, mainline: false, fork: 'https://github.com/vblanco20-1/llama.cpp', branch: pplx-decider-v4-macaq}
     runtime:
       arch: qwen35
       mainline: true
       since: b7990
       merged: '2026-02-10'
+      note: the release above is when mainline learned the qwen35 backbone; fxoz's Q4_K_M
+        runs native `/v1/systemone` on mainline llama.cpp b12182+ (pass `-np 1 --cache-ram 0`)
+        {card@fxoz/pplx-decider-flash-v1.3-GGUF}, while vblanco's Q8_0/Q6_K/MACaQ rungs need
+        vblanco20-1's `pplx-decider-v4-macaq` fork {card@vblanco/pplx-decider-flash-v1.3-GGUF}
     ids:
       jev: ''
       aa-decision: perplexity_pplx-decider-flash-v1-3
@@ -2062,17 +2107,14 @@ models:
       - video
       output: []
     readout:
-      kind: head
+      kind: native
       source: card
-      head:
-        repo: perplexity-ai/pplx-decider-flash-v1.3
-        file: readout.safetensors
-        kind: linear
-        reads:
-          states: all
-      note: distilled decision readout head {card}; community gguf ladders include Q8_0, Q6_K, Q4_K_M, and mmproj
+      note: native `/v1/systemone` readout on mainline llama.cpp b12182+ via fxoz's Q4_K_M
+        (`pplx-decider`, `-np 1 --cache-ram 0`) {card@fxoz/pplx-decider-flash-v1.3-GGUF}, or
+        via vblanco20-1's `pplx-decider-v4-macaq` fork for Q8_0/Q6_K/MACaQ
+        {card@vblanco/pplx-decider-flash-v1.3-GGUF}
     turns:
-      source: vblanco/pplx-decider-flash-v1.3-GGUF
+      source: fxoz/pplx-decider-flash-v1.3-GGUF
       developer: rejected
       leading_system_max: 1
       mid_system: rejected

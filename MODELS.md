@@ -4745,7 +4745,7 @@ score whether a model knows when it is wrong
 | 6 | gemma 4 12b | UD-Q8_K_XL unsloth | 12.7 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **69.2** |
 | 7 | mammoth 27b | Q8_0 magnitudedev | 26.6 | llama.cpp, unslothai/llama.cpp | 51% | **67.6** |
 | 8 | jevk5 4b | Q8_0 alibiserikbay | 4.2 | llama.cpp, unslothai/llama.cpp | 26% | **64.5** |
-| 9 | pplx-decider-v1.3 | - | - | llama.cpp, unslothai/llama.cpp | 49% | **61.9** |
+| 9 | pplx-decider-v1.3 | Q8_0 ConjunctionCreature | 27.7 | llama.cpp, unslothai/llama.cpp | 49% | **61.9** |
 | 10 | clef-flash | Q8_0 bartowski | 9.0 | llama.cpp, unslothai/llama.cpp | 26% | **60.0** |
 | 11 | decider-4b | Q8_0 Mapika | 4.2 | llama.cpp, unslothai/llama.cpp | 51% | **59.2** |
 | 12 | qwen3.5-4b | UD-Q8_K_XL unsloth | 5.7 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **58.3** |
@@ -4754,7 +4754,7 @@ score whether a model knows when it is wrong
 | 15 | decider-35b-a3b | Q8_0 mradermacher | 34.4 | llama.cpp, unslothai/llama.cpp | 26% | **53.4** |
 | 16 | gemma-4-e4b-it | UD-Q8_K_XL unsloth | 8.1 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **50.0** |
 | 17 | nemotron 3.5 decision 8b | Q8_0 dbirks | 8.4 | llama.cpp, unslothai/llama.cpp | 49% | **50.0** |
-| 18 | pplx-decider-flash-v1.3 | Q8_0 vblanco | 4.8 | llama.cpp, unslothai/llama.cpp | 49% | **44.0** |
+| 18 | pplx-decider-flash-v1.3 | Q8_0 vblanco | 4.8 | - | 49% | **44.0** |
 | 19 | decider-2b | Q8_0 Mapika | 1.9 | llama.cpp, unslothai/llama.cpp | 51% | **39.3** |
 | 20 | drex-v2.0 | Q8_0 nace-ai | 34.4 | - | 51% | **38.1** |
 | 21 | laya | Q8_0 ggml-org | 0.4 | llama.cpp, unslothai/llama.cpp | 26% | **36.9** |
