@@ -108,10 +108,84 @@ def parse_signatures(source):
     return parse_rules(source)[0]
 
 
+def _count_dnf(text):
+    """Expand a boolean expression of COUNT terms into disjunctive normal form."""
+    s = re.sub(r"^\s*if\b", "", text).strip()
+    atoms, tokens, pos = [], [], 0
+    while pos < len(s):
+        if s[pos].isspace():
+            pos += 1
+        elif (m := COUNT.match(s, pos)):
+            tokens.append(("ATOM", len(atoms)))
+            atoms.append((m.group(1), not m.group(2)))
+            pos = m.end()
+        elif s.startswith("&&", pos) or s.startswith("||", pos):
+            tokens.append((s[pos:pos + 2], None))
+            pos += 2
+        elif s[pos] in "()":
+            tokens.append((s[pos], None))
+            pos += 1
+        else:
+            return None
+    if not tokens:
+        return None
+    idx = [0]
+
+    def parse_or():
+        res = parse_and()
+        while res is not None and idx[0] < len(tokens) and tokens[idx[0]][0] == "||":
+            idx[0] += 1
+            rhs = parse_and()
+            res = None if rhs is None else res + rhs
+        return res
+
+    def parse_and():
+        res = parse_atom()
+        while res is not None and idx[0] < len(tokens) and tokens[idx[0]][0] == "&&":
+            idx[0] += 1
+            rhs = parse_atom()
+            res = None if rhs is None else [a + b for a in res for b in rhs]
+        return res
+
+    def parse_atom():
+        if idx[0] >= len(tokens):
+            return None
+        kind, val = tokens[idx[0]]
+        if kind == "ATOM":
+            idx[0] += 1
+            return [[atoms[val]]]
+        if kind == "(":
+            idx[0] += 1
+            inner = parse_or()
+            if inner is None or idx[0] >= len(tokens) or tokens[idx[0]][0] != ")":
+                return None
+            idx[0] += 1
+            return inner
+        return None
+
+    res = parse_or()
+    return res if res is not None and idx[0] == len(tokens) else None
+
+
+def _emit_count_rule(clauses, outcome, out, cond):
+    """Turn DNF count clauses into unconditional signatures or conditional rules."""
+    for terms in clauses or ():
+        present = [n for n, there in terms if there]
+        absent = [n for n, there in terms if not there]
+        if not present:
+            continue
+        if len(present) == 1 and not absent:
+            out.setdefault(present[0], outcome)
+        else:
+            cond.append({"signature": present[0], "outcome": outcome,
+                         "present": present[1:], "absent": absent})
+
+
 def parse_rules(source):
     """({signature: outcome}, [conditional rule]) out of the detector.
 
-    A rule is one `if` over the tensor's name and everything inside its braces.
+    A rule is one `if` over the tensor's name (or top-level `count(...)`
+    presence tests) and everything inside its braces.
     The literals of its condition are its signatures -- a two-arm `if` is one
     rule with two spellings, and both of sd.cpp's ways of writing an arm count,
     see FIND -- and each outcome inside it is read at the depth it sits at: a
@@ -133,12 +207,16 @@ def parse_rules(source):
         before, depth = depth, depth + line.count("{") - line.count("}")
         # one group per spelling, and exactly one of them is set per match
         found = [a or b for a, b in FIND.findall(line)]
-        if found and rule is None:
+        counts = COUNT.findall(line)
+        if rule is None and (found or (counts and line.lstrip().startswith("if"))):
             rule = {"base": before, "sigs": [], "outer": [], "inner": [],
-                    "dirty": False, "opened": False, "kept": {}, "skip": None}
+                    "dirty": False, "opened": False, "kept": {}, "skip": None,
+                    "count_only": not found, "cond_lines": []}
         if rule is None:
             continue
         own = before == rule["base"]
+        if rule["count_only"] and own and not rule["opened"]:
+            rule["cond_lines"].append(line.split("{", 1)[0])
         kept = KEPT.findall(line)
         for var, name in kept:
             rule["kept"].setdefault(var, []).append(name)
@@ -182,20 +260,25 @@ def parse_rules(source):
         if rule["skip"] is not None and depth <= rule["skip"]:
             rule["skip"] = None
         if hit and not rule["dirty"] and not skipped:
-            tests = rule["outer"] + rule["inner"]
-            # deeper than the rule's own block with no lookup behind it is a
-            # branch on a flag (`if (is_unet) { is_xl = true; }`), which says
-            # nothing about this signature
-            if before > rule["base"] + 1 and not rule["inner"]:
-                tests = None
-            for sig in rule["sigs"] if tests is not None else []:
-                outcome = hit.group(1) or hit.group(2)
-                if tests:
-                    cond.append({"signature": sig, "outcome": outcome,
-                                 "present": [n for n, there in tests if there],
-                                 "absent": [n for n, there in tests if not there]})
-                else:
-                    out.setdefault(sig, outcome)
+            outcome = hit.group(1) or hit.group(2)
+            if rule["count_only"]:
+                if before == rule["base"] + 1:
+                    _emit_count_rule(_count_dnf(" ".join(rule["cond_lines"])),
+                                     outcome, out, cond)
+            else:
+                tests = rule["outer"] + rule["inner"]
+                # deeper than the rule's own block with no lookup behind it is a
+                # branch on a flag (`if (is_unet) { is_xl = true; }`), which says
+                # nothing about this signature
+                if before > rule["base"] + 1 and not rule["inner"]:
+                    tests = None
+                for sig in rule["sigs"] if tests is not None else []:
+                    if tests:
+                        cond.append({"signature": sig, "outcome": outcome,
+                                     "present": [n for n, there in tests if there],
+                                     "absent": [n for n, there in tests if not there]})
+                    else:
+                        out.setdefault(sig, outcome)
         rule["opened"] = rule["opened"] or depth > rule["base"]
         if depth < before and depth <= rule["base"] + 1:
             rule["inner"] = []

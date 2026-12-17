@@ -3533,16 +3533,33 @@ test('the video roster is measured on the video arenas', () => {
     ok(f && f.value > 500 && f.value < 2000, k + ' is elo-shaped');
   });
   ok(asked(h3, 'aa-t2v.elo') && asked(h3, 'lmarena-t2v.rating'), 'both are asked of it');
-  const aa = h3.facets['aa-t2v.elo'];
-  eq(aa.cohort_from, 'board', 'alone among the roster on the board, it is ranked against the board');
-  ok(aa.pct > 80, 'the top open model on the board ranks near the top, got ' + aa.pct);
+  ok(h3.facets['aa-t2v.elo'].pct > model('ltx-2.5').facets['aa-t2v.elo'].pct,
+     'minimax-h3 ranks above ltx-2.5 on aa-t2v');
+  ok(h3.facets['lmarena-t2v.rating'].pct > model('wan2.2-t2v-a14b').facets['lmarena-t2v.rating'].pct,
+     'minimax-h3 ranks above wan2.2-t2v-a14b on lmarena-t2v');
   ok(!scored(model('qwen3.8 27b')).provisional, 'a roster-ranked score is not provisional');
   filters.mods = new Set(['t2v']);
   clearScores();
   const s = scored(h3);
-  ok(s.value > 80 && s.provisional, 'a score, marked provisional: ' + JSON.stringify(s));
-  const cell = col('score').cell(h3);
-  ok(/faint/.test(cell) && /open-weights rows/.test(cell), 'the cell is dimmed and says why: ' + cell);
+  ok(s.value > 50 && !s.provisional, 'multi-model video cohort is roster-ranked: ' + JSON.stringify(s));
+  // a single-model board fallback still dims the score cell and explains why
+  const origAa = h3.facets['aa-t2v.elo'].cohort_from;
+  const origLm = h3.facets['lmarena-t2v.rating'].cohort_from;
+  try {
+    h3.facets['aa-t2v.elo'].cohort_from = 'board';
+    h3.facets['lmarena-t2v.rating'].cohort_from = 'board';
+    clearScores();
+    const ps = scored(h3);
+    ok(ps.provisional, 'board-ranked facet marks score provisional: ' + JSON.stringify(ps));
+    const cell = col('score').cell(h3);
+    ok(/faint/.test(cell) && /open-weights rows/.test(cell), 'the cell is dimmed and says why: ' + cell);
+  } finally {
+    if (origAa === undefined) delete h3.facets['aa-t2v.elo'].cohort_from;
+    else h3.facets['aa-t2v.elo'].cohort_from = origAa;
+    if (origLm === undefined) delete h3.facets['lmarena-t2v.rating'].cohort_from;
+    else h3.facets['lmarena-t2v.rating'].cohort_from = origLm;
+    clearScores();
+  }
   filters.mods = new Set(DEFAULT_MODALITIES);
   clearScores();
   D.models.filter(m => m.facets['lmarena-t2v.rating'] || m.facets['aa-t2v.elo'])

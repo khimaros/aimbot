@@ -31,6 +31,7 @@
   "model.diffusion_model.output_blocks.3.1.transformer_blocks.1": "has_output_block_311",
   "model.diffusion_model.output_blocks.7.1": "has_output_block_71",
   "model.diffusion_model.patch_embedder.weight": "VERSION_LINGBOT_VIDEO",
+  "model.diffusion_model.perceiver.latent_queries": "VERSION_FIBO2",
   "model.diffusion_model.sigvq_embedder.1.weight": "VERSION_LLADA_IMAGE",
   "model.diffusion_model.single_transformer_blocks.": "is_flux",
   "model.diffusion_model.text_fusion.projector.weight": "VERSION_KREA2",
@@ -49,10 +50,43 @@
  },
  "conditional": [
   {
-   "signature": "model.x_embedder.proj1.weight",
-   "outcome": "VERSION_HIDREAM_O1",
+   "signature": "model.diffusion_model.emb_in.image.weight",
+   "outcome": "VERSION_FLUX3",
    "present": [
-    "model.language_model.layers.0.self_attn.q_proj.weight"
+    "model.diffusion_model.txt_mode_blocks.0.q_proj.weight"
+   ],
+   "absent": []
+  },
+  {
+   "signature": "model.diffusion_model.emb_in.image.weight",
+   "outcome": "VERSION_FLUX3",
+   "present": [
+    "model.diffusion_model.single_blocks.0.qkv.weight"
+   ],
+   "absent": []
+  },
+  {
+   "signature": "model.diffusion_model.emb_in.image.weight",
+   "outcome": "VERSION_FLUX3",
+   "present": [
+    "model.diffusion_model.single_transformer_blocks.0.qkv.weight"
+   ],
+   "absent": []
+  },
+  {
+   "signature": "model.diffusion_model.video_embedder.weight",
+   "outcome": "VERSION_MOSS_IMAGE",
+   "present": [
+    "model.diffusion_model.shared_block_modulation.weight"
+   ],
+   "absent": []
+  },
+  {
+   "signature": "model.diffusion_model.transformer_blocks.3.img_mlp.experts.gate_up_proj",
+   "outcome": "VERSION_NUCLEUS_IMAGE",
+   "present": [
+    "model.diffusion_model.img_in.weight",
+    "model.diffusion_model.time_text_embed.timestep_embedder.linear_1.weight"
    ],
    "absent": []
   },
@@ -86,7 +120,8 @@
    "signature": "model.diffusion_model.cap_embedder.0.weight",
    "outcome": "VERSION_MING_IMAGE",
    "present": [
-    "text_encoders.llm.connector.layers.0.self_attn.q_proj.weight"
+    "text_encoders.llm.connector.layers.0.self_attn.q_proj.weight",
+    "text_encoders.connector.layers.0.self_attn.q_proj.weight"
    ],
    "absent": []
   },
@@ -97,6 +132,14 @@
     "model.diffusion_model.local_decoder.out_conv.weight"
    ],
    "absent": []
+  },
+  {
+   "signature": "model.diffusion_model.cap_embedder.0.weight",
+   "outcome": "VERSION_MING_IMAGE",
+   "present": [],
+   "absent": [
+    "model.diffusion_model.x_pad_token"
+   ]
   },
   {
    "signature": "model.diffusion_model.t_block.1.weight",
@@ -172,6 +215,12 @@
    "version": "VERSION_QWEN_IMAGE_2_1",
    "signature": "model.diffusion_model.txt_in.text_norm.weight"
   },
+  "Qwen/Qwen-Image-Edit-2511": {
+   "repo": "unsloth/Qwen-Image-Edit-2511-GGUF",
+   "tensors": 1934,
+   "version": null,
+   "signature": null
+  },
   "Tongyi-MAI/Z-Image-Turbo": {
    "repo": "unsloth/Z-Image-Turbo-GGUF",
    "tensors": 453,
@@ -189,6 +238,12 @@
    "tensors": 409,
    "version": "VERSION_ERNIE_IMAGE",
    "signature": "model.diffusion_model.layers.0.adaLN_sa_ln.weight"
+  },
+  "black-forest-labs/FLUX.1-Kontext-dev": {
+   "repo": "unsloth/FLUX.1-Kontext-dev-GGUF",
+   "tensors": 780,
+   "version": "is_flux",
+   "signature": "model.diffusion_model.double_blocks."
   },
   "black-forest-labs/FLUX.1-dev": {
    "repo": "unsloth/FLUX.1-dev-GGUF",
@@ -220,11 +275,29 @@
    "version": "VERSION_FLUX2_KLEIN",
    "signature": "model.diffusion_model.double_stream_modulation_img.lin.weight"
   },
+  "black-forest-labs/flux-3-image-klein": {
+   "repo": "unsloth/flux-3-image-klein-GGUF",
+   "tensors": 359,
+   "version": "VERSION_FLUX3",
+   "signature": "model.diffusion_model.emb_in.image.weight"
+  },
+  "briaai/Fibo-2.0-dev": {
+   "repo": "molbal/fibo-2.0-GGUF",
+   "tensors": 634,
+   "version": "VERSION_FIBO2",
+   "signature": "model.diffusion_model.perceiver.latent_queries"
+  },
   "ideogram-ai/ideogram-4-fp8": {
    "repo": "leejet/ideogram-4-GGUF",
    "tensors": 458,
    "version": "VERSION_IDEOGRAM4",
    "signature": "embed_image_indicator.weight"
+  },
+  "inclusionAI/Ming-Image-0.2-Design": {
+   "repo": "Xylolabs/Ming-Image-0.2-Design-GGUF",
+   "tensors": 451,
+   "version": "VERSION_MING_IMAGE",
+   "signature": "model.diffusion_model.cap_embedder.0.weight"
   },
   "krea/Krea-2-Raw": {
    "repo": "vantagewithai/Krea-2-Raw-GGUF",

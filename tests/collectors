@@ -10431,6 +10431,32 @@ def model_cards_parses_cybergym_benchmark():
     eq(claimed.get("cybergym"), 88.4, "CyberGym mapped to claimed.cybergym")
 
 
+@test
+def sdcpp_detector_parses_top_level_count_rules_for_fibo2_and_flux3():
+    """Top-level `tensor_storage_map.count(...)` branches (Fibo 2.0, FLUX.3)
+    sit outside the tensor-name loop and must still enter the detector table."""
+    src = """
+SDVersion ModelLoader::get_sd_version() {
+    if (tensor_storage_map.count("model.diffusion_model.perceiver.latent_queries")) {
+        return VERSION_FIBO2;
+    }
+    if (tensor_storage_map.count("model.diffusion_model.emb_in.image.weight") &&
+        (tensor_storage_map.count("model.diffusion_model.txt_mode_blocks.0.q_proj.weight") ||
+         tensor_storage_map.count("model.diffusion_model.single_blocks.0.qkv.weight"))) {
+        return VERSION_FLUX3;
+    }
+    return VERSION_COUNT;
+}
+"""
+    mod = load_script_with_research("sdcpp_count", "fetch-sdcpp-support")
+    sigs, cond = mod.parse_rules(src)
+    eq(sigs.get("model.diffusion_model.perceiver.latent_queries"), "VERSION_FIBO2",
+       "single-count top-level rule parsed: %r" % sigs)
+    eq(mod.match(["emb_in.image.weight", "single_blocks.0.qkv.weight"], sigs, cond)[0],
+       "VERSION_FLUX3", "compound top-level count rule matches VERSION_FLUX3")
+    eq(mod.match(["emb_in.image.weight"], sigs, cond)[0], None,
+       "compound top-level count rule requires second tensor too")
+
 
 def _init_worker(parent_cache):
     global CACHE

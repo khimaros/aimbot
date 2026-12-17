@@ -1782,7 +1782,7 @@ models:
     runtime:
       arch: clef-omni
       mainline: true
-      since: null
+      since: b12920
       merged: '2026-12-01'
       patch: https://github.com/WestWaters/pollard-weights/blob/main/runtime-patches/llama.cpp-clef-omni.patch
       note: Pollard's patch against llama.cpp b76b133, with an upstream pr pending {card@PollardWeights/clef-omni-Pollard}
@@ -1903,11 +1903,229 @@ models:
         the model was trained with its full-attention layers bidirectional, and a stock
         llama-server runs this gguf causal, so a read through the chat template is of a
         model the board did not score
+  baselabs/bison-1:
+    kind: decision
+    name:
+      short: bison 31b
+      match: \bbison[\s-]*(?:1\b|31b)
+    notes: >-
+      base labs' 31b decision model post-trained from gemma-4-31b-it for calibrated
+      single-forward-pass classification over text and images {card}. community ggufs
+      preserve the backbone weights without llama.cpp's native decision keys.
+    repos:
+    - Interchained/bison-1-GGUF
+    runtime:
+      arch: gemma4
+      mainline: true
+      since: b8637
+      merged: '2026-04-02'
+    ids:
+      jev: ''
+      aa-decision: baseten_bison-31b
+    modalities:
+      input:
+      - text
+      - image
+      - video
+      output: []
+    readout:
+      kind: chat
+      source: card
+      note: single-forward-pass calibrated option probabilities over text and image state {card}; stock llama-server runs the community gguf without bidirectional decision attention
+    turns:
+      source: Interchained/bison-1-GGUF
+      developer: as-system
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: ok
+    thinking:
+      knob: enable_thinking
+      kind: boolean
+      default: false
+  nace-ai/drex-max-v1:
+    kind: decision
+    name:
+      short: drex-max-v1
+      match: drex[\s-]*max[\s-]*v?1(?:\.1)?\b
+    notes: >-
+      nace.ai's dense 27b decision model with a 255-way readout head over text, json,
+      and images {card}. the vendor publishes a Q8_0 gguf for its llama.cpp fork.
+    repos:
+    - repo: nace-ai/drex-max-v1-Q8_0
+      files:
+        Q8_0:
+          note: the vendor's conversion at {gib}, made with its fork's converter. the header
+            says `qwen35`, which mainline loads as the backbone alone; the pointer head
+            behind `/v1/systemone` is the fork's
+          runtime: {arch: qwen35, mainline: false, fork: 'https://github.com/nace-ai/llama.cpp', branch: drex-max-v1}
+    runtime:
+      arch: qwen35
+      mainline: true
+      since: b7990
+      merged: '2026-02-10'
+      note: the release above is when mainline learned the backbone. no release reads the pointer head,
+        which only nace's fork answers for {card@nace-ai/drex-max-v1-Q8_0}, on the one rung here
+    ids:
+      jev: ''
+      aa-decision: nace_drex-max-v1-1
+    modalities:
+      input:
+      - text
+      - image
+      - video
+      output: []
+    readout:
+      kind: native
+      source: card
+      note: native `/v1/systemone` readout served by nace's llama.cpp fork {card}
+    turns:
+      source: nace-ai/drex-max-v1-Q8_0
+      developer: rejected
+      leading_system_max: 1
+      mid_system: rejected
+      mid_developer: rejected
+    thinking:
+      knob: reasoning_effort
+      gate: enable_thinking
+      gate_default: true
+      accepts: [low, medium, xhigh]
+      default: xhigh
+  perplexity-ai/pplx-decider-v1.3:
+    kind: decision
+    name:
+      short: pplx-decider-v1.3
+      match: (?:pplx[\s-]*)?decider[\s-]*v1\.3\b
+    notes: >-
+      perplexity's 27b multimodal decision model on qwen3.8-27b with calibrated option
+      scoring and verbatim span extraction {card}.
+    repos:
+    - ConjunctionCreature/pplx-decider-v1.3-GGUF
+    runtime:
+      arch: qwen35
+      mainline: true
+      since: b7990
+      merged: '2026-02-10'
+    ids:
+      jev: ''
+      aa-decision: perplexity_pplx-decider-v1-3
+    modalities:
+      input:
+      - text
+      - image
+      - video
+      output: []
+    readout:
+      kind: head
+      source: card
+      head:
+        repo: perplexity-ai/pplx-decider-v1.3
+        file: readout.safetensors
+        kind: linear
+        reads:
+          states: all
+      note: multimodal classification head over qwen3.8-27b backbone {card}; community Q8_0 gguf carries the weights and mmproj
+    turns:
+      source: ConjunctionCreature/pplx-decider-v1.3-GGUF
+      developer: rejected
+      leading_system_max: 1
+      mid_system: rejected
+      mid_developer: rejected
+    thinking:
+      knob: reasoning_effort
+      gate: enable_thinking
+      gate_default: true
+      accepts: [low, medium, xhigh]
+      default: xhigh
+  perplexity-ai/pplx-decider-flash-v1.3:
+    kind: decision
+    name:
+      short: pplx-decider-flash-v1.3
+      match: (?:pplx[\s-]*)?decider[\s-]*flash[\s-]*v1\.3\b
+    notes: >-
+      distilled flash sibling of pplx-decider-v1.3 for fast single-forward-pass
+      decisions over text and images {card}.
+    repos:
+    - vblanco/pplx-decider-flash-v1.3-GGUF
+    - fxoz/pplx-decider-flash-v1.3-GGUF
+    runtime:
+      arch: qwen35
+      mainline: true
+      since: b7990
+      merged: '2026-02-10'
+    ids:
+      jev: ''
+      aa-decision: perplexity_pplx-decider-flash-v1-3
+    modalities:
+      input:
+      - text
+      - image
+      - video
+      output: []
+    readout:
+      kind: head
+      source: card
+      head:
+        repo: perplexity-ai/pplx-decider-flash-v1.3
+        file: readout.safetensors
+        kind: linear
+        reads:
+          states: all
+      note: distilled decision readout head {card}; community gguf ladders include Q8_0, Q6_K, Q4_K_M, and mmproj
+    turns:
+      source: vblanco/pplx-decider-flash-v1.3-GGUF
+      developer: rejected
+      leading_system_max: 1
+      mid_system: rejected
+      mid_developer: rejected
+    thinking:
+      knob: enable_thinking
+      kind: boolean
+      default: true
+  nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16:
+    kind: decision
+    name:
+      short: nemotron 3.5 decision 8b
+      match: nemotron[\s-]*3\.5[\s-]*decision
+    notes: >-
+      nvidia's 8b multilingual decision model post-trained from nemotron-labs-diffusion-8b
+      for single-forward-pass classification under openmdw-1.1 {card}. community ggufs
+      target llama.cpp's `/v1/systemone` endpoint {card@dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF}.
+    repos:
+    - dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF
+    runtime:
+      arch: mistral3
+      mainline: true
+      since: b7216
+      merged: '2025-12-01'
+      note: the release above is when mainline learned the mistral3 backbone; native
+        `/v1/systemone` support for this decision head landed in llama.cpp b13263
+        {card@dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF}
+    ids:
+      jev: ''
+      aa-decision: Nemotron 3.5 Decision
+    modalities:
+      input:
+      - text
+      output: []
+    readout:
+      kind: native
+      source: card
+      note: served via llama.cpp's `/v1/systemone` endpoint {card@dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF}
+    turns:
+      source: dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF
+      developer: own
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: ok
+    thinking:
+      knob: enable_thinking
+      kind: boolean
+      default: false
   perplexity-ai/pplx-decider-flash-v1.2:
     kind: decision
     name:
       short: pplx-decider-flash-v1.2
-      match: (?:pplx[\s-]*)?decider[\s-]*flash
+      match: (?:pplx[\s-]*)?decider[\s-]*flash(?![\s-]*v1\.3)
     notes: >-
       pplx-decider-v1.2 distilled onto qwen3.5 4b, "the student learns the teachers'
       full probability distributions, not just their answers" {card}. every question
@@ -3813,7 +4031,9 @@ models:
       seal: Ergo 1.0
     runtime:
       arch: ergo
-      mainline: false
+      mainline: true
+      since: b12938
+      merged: '2026-12-02'
       tracking: https://github.com/ggml-org/llama.cpp/pull/33485
       note: ergo architecture support merged in llama.cpp PR 33485 on 2026-12-02 {url@https://github.com/ggml-org/llama.cpp/pull/33485}
     sampling:
@@ -4473,7 +4693,7 @@ models:
       aa-t2i: Fibo 2.0
       lmarena-t2i: ''
       lmarena-edit: ''
-      showdown-t2i: ''
+      showdown-t2i: FIBO_2
       showdown-edit: ''
     sampling:
       image:
@@ -5694,7 +5914,7 @@ models:
       aa: deepseek-v4-1-flash
       aa-cyber: deepseek-v4-1-flash-0910
       gbench: deepseek/deepseek-v4.1-flash
-      lmarena: ''
+      lmarena: DeepSeek-V4.1-Flash-20260910 (Max)
       swerebench: ''
       epoch: deepseek-v4.1-flash
       livebench: deepseek-v4.1-flash-max
@@ -5936,7 +6156,7 @@ models:
         drama-3-backbone-8bit-F32-routers-BF16-embed-head-experts-Q4_K_S.gguf:
           quant: Q4_K_S
     ids:
-      aa-tts: drama3-preview
+      aa-tts: drama3
       tts-arena: ''
     modalities:
       input:
@@ -7339,6 +7559,139 @@ models:
       knob: reasoning_effort
       accepts: [low, medium, high]
       default: high
+  mistralai/NemoChonk-Nano-95B-A7B-Preview:
+    kind: text
+    name:
+      short: mistral 5 nano
+      match: nemochonk[\s-]*nano|mistral[\s-]*5[\s-]*nano
+    notes: >-
+      mistral 5 nano preview (nemochonk 95b), jointly pretrained with nvidia under the
+      nemotron coalition: 95.2b total and 6.7b active parameters (512 routed experts,
+      10 active plus 1 shared, native mxfp4 routed experts), hybrid gated deltaproduct
+      linear attention and sparse attention with a 1m-token context, image input, and a
+      3-token mtp head {card}. the card reports preliminary artificial analysis v5 (35.7)
+      and cyber index (64.4) scores. `mistral5` support is not yet merged into mainline
+      llama.cpp (tracked in PR 35028); mrfakename's ladder runs on fakerybakery's
+      `nemochonk` fork, atomicchat's builds target PR 35028 (text only up to 2,048 tokens),
+      and danil-van's compact single-file mc quants target ds4 PR 1421. start with
+      `MXFP4_MOE` to keep the native packed expert weights losslessly.
+    repos:
+    - mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF
+    - repo: AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF
+      files:
+        NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.gguf:
+          quant: MXFP4_MOE
+          runtime: {arch: nemochonk, mainline: false, tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+          note: '{gib}; keeps native mxfp4 routed experts, targets llama.cpp PR 35028 (text only up to 2,048 tokens)'
+        NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.gguf:
+          quant: Q4_K_M
+          runtime: {arch: nemochonk, mainline: false, tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+    - repo: danil-van/NemoChonk-Nano-95B-A7B-MC-GGUF
+      files:
+        MXFP4-Q8_0:
+          runtime: {arch: mistral5, mainline: false, tracking: 'https://github.com/antirez/ds4/pull/1421'}
+          note: '{gib}; mc scale selection over native mxfp4 experts (kld 0.0024), built for ds4 PR 1421'
+        NemoChonk-Nano-95B-A7B-Preview-MC-MXFP4-Q2_K-Mix.gguf:
+          quant: MC-Q2_K-Mix
+          runtime: {arch: mistral5, mainline: false, tracking: 'https://github.com/antirez/ds4/pull/1421'}
+          note: '{gib}; 42 mxfp4 + 14 q2_k layers (kld 0.0128), built for ds4 PR 1421'
+        NemoChonk-Nano-95B-A7B-Preview-MC-MXFP4-Q2_K-Light.gguf:
+          quant: MC-Q2_K-Light
+          runtime: {arch: mistral5, mainline: false, tracking: 'https://github.com/antirez/ds4/pull/1421'}
+          note: '{gib}; 24 mxfp4 + 32 q2_k layers (kld 0.0556), built for ds4 PR 1421'
+        NemoChonk-Nano-95B-A7B-Preview-MC-MXFP4-Q2_K-Mini.gguf:
+          quant: MC-Q2_K-Mini
+          runtime: {arch: mistral5, mainline: false, tracking: 'https://github.com/antirez/ds4/pull/1421'}
+          note: '{gib}; 10 mxfp4 + 46 q2_k layers (kld 0.1355), built for ds4 PR 1421'
+    runtime:
+      arch: mistral5
+      mainline: false
+      fork: https://github.com/fakerybakery/llama.cpp
+      branch: nemochonk
+      tracking: https://github.com/ggml-org/llama.cpp/pull/35028
+    ids:
+      aa: ''
+      gbench: ''
+      lmarena: ''
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+      livebench2: ''
+      seal: ''
+    sampling:
+      thinking:
+        source: quant-card
+        temp: 1.0
+        top_p: 1.0
+        min_p: 0.005
+        tuned: [instruct, chat, reason, code, tools]
+    modalities:
+      input:
+      - text
+      - image
+      output:
+      - text
+    thinking:
+      knob: reasoning_effort
+      accepts: [low, high, max]
+      default: high
+    turns:
+      source: mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF
+      developer: rejected
+      leading_system_max: 1
+      mid_system: rejected
+      mid_developer: rejected
+  mistralai/NemoChonk-Flash-422B-A24B-Preview:
+    kind: text
+    name:
+      short: mistral 5 flash
+      match: nemochonk[\s-]*flash|mistral[\s-]*5[\s-]*flash
+    notes: >-
+      mistral 5 flash preview (nemochonk 422b), the larger 422b total / 24b active
+      sibling of mistral 5 nano on the same hybrid `mistral5` architecture with native
+      mxfp4 routed experts, 1m-token context, image input, and 3-token mtp head {card}.
+      mainline llama.cpp support is tracked in PR 35028; mrfakename's MXFP4_MOE build
+      targets fakerybakery's `nemochonk` fork {card@mrfakename/NemoChonk-Flash-422B-A24B-Preview-GGUF}.
+    repos:
+    - mrfakename/NemoChonk-Flash-422B-A24B-Preview-GGUF
+    runtime:
+      arch: mistral5
+      mainline: false
+      fork: https://github.com/fakerybakery/llama.cpp
+      branch: nemochonk
+      tracking: https://github.com/ggml-org/llama.cpp/pull/35028
+    ids:
+      aa: ''
+      gbench: ''
+      lmarena: ''
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+      livebench2: ''
+      seal: ''
+    sampling:
+      thinking:
+        source: vendor-card
+        temp: 1.0
+        top_p: 1.0
+        min_p: 0.005
+        tuned: [instruct, chat, reason, code, tools]
+    modalities:
+      input:
+      - text
+      - image
+      output:
+      - text
+    thinking:
+      knob: reasoning_effort
+      accepts: [low, high, max]
+      default: high
+    turns:
+      source: mrfakename/NemoChonk-Flash-422B-A24B-Preview-GGUF
+      developer: rejected
+      leading_system_max: 1
+      mid_system: rejected
+      mid_developer: rejected
   meta-models/Muse-Spark-Open-816B-A42B:
     kind: text
     name:
@@ -8876,6 +9229,227 @@ models:
       - text
       output:
       - video
+  Wan-AI/Wan2.2-T2V-A14B:
+    kind: video
+    name:
+      short: wan2.2-t2v-a14b
+      match: wan[\s.-]*2\.2[\s-]*(?:t2v|a14b)
+    notes: >-
+      alibaba's MoE upgrade to wan 2.1 with high-noise and low-noise 14b expert
+      transformers under apache-2.0 {card}. stable-diffusion.cpp ships a `wan22-t2v`
+      recipe (euler, cfg 3, 20 steps, flow shift 12) and quantstack publishes the
+      gguf conversions {card@QuantStack/Wan2.2-T2V-A14B-GGUF}.
+    engine:
+    - stable-diffusion.cpp
+    repos:
+    - repo: QuantStack/Wan2.2-T2V-A14B-GGUF
+      role: diffusion
+    ids:
+      aa-t2i: ''
+      lmarena-t2i: ''
+      aa-t2v: ''
+      lmarena-t2v: Wan 2.2 A14B
+    sampling:
+      image:
+        source: sdcpp-recipe
+        steps: 20
+        cfg_scale: 3.0
+        flow_shift: 12.0
+        sampling_method: euler
+    modalities:
+      input:
+      - text
+      output:
+      - video
+  Lightricks/LTX-2.5:
+    kind: video
+    name:
+      short: ltx-2.5
+      match: \bltx[\s-]*2\.5\b
+    notes: >-
+      lightricks' 22b audio-video diffusion transformer supporting text-to-video and
+      image-to-video with synchronized audio {card}. unsloth publishes both dev and
+      distilled gguf ladders alongside the video/audio vaes and gemma-4-12b text
+      encoder {card@unsloth/LTX-2.5-GGUF}; the dev rungs are pinned here to match
+      sd.cpp's `ltx25-dev` recipe.
+    engine:
+    - stable-diffusion.cpp
+    repos:
+    - repo: unsloth/LTX-2.5-GGUF
+      role: diffusion
+      files:
+        ltx-2.5-22b-dev-Q4_K_M.gguf:
+          quant: Q4_K_M
+        ltx-2.5-22b-dev-UD-Q4_K_XL.gguf:
+          quant: UD-Q4_K_XL
+        ltx-2.5-22b-dev-Q5_K_M.gguf:
+          quant: Q5_K_M
+        ltx-2.5-22b-dev-UD-Q5_K_XL.gguf:
+          quant: UD-Q5_K_XL
+        ltx-2.5-22b-dev-Q6_K.gguf:
+          quant: Q6_K
+        ltx-2.5-22b-dev-Q8_0.gguf:
+          quant: Q8_0
+        ltx-2.5-22b-dev-BF16.gguf:
+          quant: BF16
+    components:
+    - repo: unsloth/LTX-2.5-GGUF
+      file: vae/ltx-2.5-video-vae-conv-bf16.safetensors
+      role: vae
+    - repo: unsloth/LTX-2.5-GGUF
+      file: vae/ltx-2.5-audio-vae-bf16.safetensors
+      role: audio-vae
+    - repo: unsloth/LTX-2.5-GGUF
+      file: text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors
+      role: llm
+    ids:
+      aa-t2i: ''
+      lmarena-t2i: ''
+      aa-t2v: LTX-2.5 Pro
+      lmarena-t2v: ''
+    sampling:
+      image:
+        source: sdcpp-recipe
+        steps: 20
+        cfg_scale: 3.0
+        sampling_method: euler
+    modalities:
+      input:
+      - text
+      - image
+      output:
+      - video
+      - audio
+  inclusionAI/Ming-Image-0.2-Design:
+    kind: image
+    name:
+      short: ming-image-0.2
+      match: ming[\s-]*image[\s-]*0\.2
+    notes: >-
+      inclusionai's 6b visual-design image generator under mit, upgrading composition,
+      lighting, and text rendering over 0.1 {card}. xylolabs ships both the dit and
+      ling-mini-2.0 text encoder ggufs {card@Xylolabs/Ming-Image-0.2-Design-GGUF}.
+    engine:
+    - stable-diffusion.cpp
+    repos:
+    - repo: Xylolabs/Ming-Image-0.2-Design-GGUF
+      role: diffusion
+      files:
+        Ming-Image-0.2-Design-Q2_K.gguf:
+          quant: Q2_K
+        Ming-Image-0.2-Design-Q3_K_M.gguf:
+          quant: Q3_K_M
+        Ming-Image-0.2-Design-Q4_K_M.gguf:
+          quant: Q4_K_M
+        Ming-Image-0.2-Design-Q5_K_M.gguf:
+          quant: Q5_K_M
+        Ming-Image-0.2-Design-Q6_K.gguf:
+          quant: Q6_K
+        Ming-Image-0.2-Design-Q8_0.gguf:
+          quant: Q8_0
+    - repo: Abiray/Ming-Image-0.2-Design-GGUF
+      role: diffusion
+      files:
+        Ming-Image-0.2-Design-Q4_K_M.gguf:
+          quant: Q4_K_M
+        Ming-Image-0.2-Design-Q5_K_M.gguf:
+          quant: Q5_K_M
+        Ming-Image-0.2-Design-Q6_K.gguf:
+          quant: Q6_K
+    components:
+    - repo: Xylolabs/Ming-Image-0.2-Design-GGUF
+      file: Ming-Image-0.2-Design-TE-Q8_0.gguf
+      quant: Q8_0
+      role: llm
+    - repo: Comfy-Org/Ming-Image
+      file: vae/ming_image_vae_bf16.safetensors
+      role: vae
+    ids:
+      aa-t2i: Ming-Image-0.2-Design
+      lmarena-t2i: ''
+      lmarena-edit: ''
+      showdown-t2i: ''
+      showdown-edit: ''
+    modalities:
+      input:
+      - text
+      - image
+      output:
+      - image
+  Qwen/Qwen-Image-Edit-2511:
+    kind: image
+    name:
+      short: qwen-image-edit-2511
+      match: qwen[\s-]*image[\s-]*edit[\s-]*2511
+    notes: >-
+      qwen's dedicated image-editing diffusion checkpoint under apache-2.0 {card},
+      with a full gguf ladder from unsloth and an upstream sd.cpp recipe (euler,
+      cfg 4, 20 steps, flow shift 3) {card@unsloth/Qwen-Image-Edit-2511-GGUF}.
+    repos:
+    - repo: unsloth/Qwen-Image-Edit-2511-GGUF
+      role: diffusion
+    ids:
+      aa-t2i: ''
+      lmarena-t2i: ''
+      lmarena-edit: Qwen-Image-Edit (2511)
+      showdown-t2i: ''
+      showdown-edit: ''
+    sampling:
+      image:
+        source: sdcpp-recipe
+        steps: 20
+        cfg_scale: 4.0
+        flow_shift: 3.0
+        sampling_method: euler
+    modalities:
+      input:
+      - text
+      - image
+      output:
+      - image
+  black-forest-labs/FLUX.1-Kontext-dev:
+    kind: image
+    name:
+      short: flux-1-kontext-dev
+      match: flux[\s.-]*1[\s.-]*kontext
+    notes: >-
+      black forest labs' instruction-based image editing model under the flux-1-dev
+      non-commercial licence {card}, supported in stable-diffusion.cpp (`flux1-kontext`
+      recipe, guidance 2.5, 20 steps) with gguf ladders from unsloth and quantstack.
+    engine:
+    - stable-diffusion.cpp
+    repos:
+    - repo: unsloth/FLUX.1-Kontext-dev-GGUF
+      role: diffusion
+    - repo: QuantStack/FLUX.1-Kontext-dev-GGUF
+      role: diffusion
+    components:
+    - repo: city96/t5-v1_1-xxl-encoder-gguf
+      quant: Q8_0
+      file: t5-v1_1-xxl-encoder-Q8_0.gguf
+      role: text-encoder
+    - repo: black-forest-labs/FLUX.1-dev
+      file: ae.safetensors
+      role: vae
+    ids:
+      aa-t2i: ''
+      lmarena-t2i: FLUX.1 Kontext [dev]
+      lmarena-edit: FLUX.1 Kontext [dev]
+      showdown-t2i: ''
+      showdown-edit: KONTEXT_DEV
+    sampling:
+      image:
+        source: sdcpp-recipe
+        steps: 20
+        cfg_scale: 1.0
+        guidance: 2.5
+        sampling_method: euler
+    modalities:
+      input:
+      - text
+      - image
+      output:
+      - image
   Lightricks/LTX-Video:
     kind: video
     name:
@@ -10307,6 +10881,57 @@ models:
       leading_system_max: unlimited
       mid_system: ok
       mid_developer: dropped
+    thinking:
+      knob: enable_thinking
+      kind: boolean
+      default: true
+  inclusionAI/Ling-3.2-flash:
+    kind: text
+    name:
+      short: ling 3.2 flash
+      match: \bling[\s-]*3\.2[\s-]*flash
+    notes: >-
+      native multimodal MoE with 560b total and 25b active parameters, 1m-token context,
+      and text, image, and video inputs under mit {card}. ranks #5 open-weights on
+      artificial analysis v5 (32.7). vultr publishes standard IQ3_S through Q5_K_M ggufs
+      with an f16 mmproj, and xylolabs adds specialized mixed-precision builds.
+    repos:
+    - vultr/Ling-3.2-flash-GGUF
+    - Xylolabs/Ling-3.2-flash-GGUF
+    runtime:
+      arch: bailingmoe3
+      mainline: true
+      since: b10470
+      merged: '2026-08-17'
+    ids:
+      aa: ling-3-2-flash
+      gbench: ''
+      lmarena: ''
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+      livebench2: ''
+      seal: ''
+    sampling:
+      thinking:
+        source: vendor-card
+        temp: 1.0
+        top_p: 0.95
+        top_k: 20
+        tuned: [instruct, chat, reason, code, tools]
+    modalities:
+      input:
+      - text
+      - image
+      - video
+      output:
+      - text
+    turns:
+      source: vultr/Ling-3.2-flash-GGUF
+      developer: own
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: ok
     thinking:
       knob: enable_thinking
       kind: boolean
@@ -11961,7 +12586,7 @@ models:
     ids:
       aa: glm-5-2
       gbench: z.ai/glm-5.2
-      lmarena: ''
+      lmarena: GLM-5.2 (Max)
       swerebench: ''
       epoch: glm-5.2
       livebench: glm-5.2
@@ -11994,6 +12619,51 @@ models:
       gate: enable_thinking
       gate_default: true
       accepts: [high]
+  zai-org/GLM-5.3:
+    kind: text
+    name:
+      short: glm-5.3
+      match: glm[\s-]*5\.3(?![\s-]*flash)
+    notes: >-
+      full-size 753b flagship post-trained on the same base architecture as glm-5.2
+      (`glm-dsa`), with major gains on coding, agentic, and cybersecurity tasks {card}.
+      unsloth carries the full UD-IQ1_S through BF16 gguf ladder.
+    repos:
+    - unsloth/GLM-5.3-GGUF
+    runtime:
+      arch: glm-dsa
+      mainline: true
+      since: b8036
+      merged: '2026-02-13'
+    ids:
+      aa: glm-5-3
+      gbench: z.ai/glm-5.3
+      lmarena: GLM-5.3 (Max)
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+      livebench2: ''
+      seal: ''
+    sampling:
+      thinking:
+        source: quant-card
+        temp: 1.0
+        top_p: 0.95
+        tuned: [instruct, chat, reason, code, tools]
+    modalities:
+      input:
+      - text
+      output:
+      - text
+    turns:
+      source: unsloth/GLM-5.3-GGUF
+      developer: dropped
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: dropped
+    thinking:
+      knob: reasoning_effort
+      accepts: [low, high]
   zai-org/GLM-4.5-Air:
     kind: text
     name:
@@ -14126,6 +14796,29 @@ models:
       - text
       output:
       - audio
+  vibevoice/VibeVoice-7B:
+    kind: speech
+    audiocpp: vibevoice
+    name:
+      short: vibevoice-7b
+      match: vibe[\s-]*voice[\s-]*7b
+    notes: >-
+      7b text-to-speech sibling of vibevoice-1.5b under mit {card}, scored on artificial
+      analysis tts above the 1.5b checkpoint. audio.cpp and cstr publish gguf ladders.
+    repos:
+    - audio-cpp/VibeVoice-7B-GGUF
+    - cstr/VibeVoice-7B-GGUF
+    ids:
+      aa-stt: ''
+      aa-stt-streaming: ''
+      aa-tts: vibe-voice-7b
+      tts-arena: ''
+      voicearena: ''
+    modalities:
+      input:
+      - text
+      output:
+      - audio
   # CARRIED WITH NO QUANTS, like supertonic-3 above and for the same reason: the
   # repo holds safetensors and not one gguf file, so there is no rung a consumer
   # could select and writing one would claim a download that does not exist.
@@ -15726,7 +16419,7 @@ models:
     kind: speech
     name:
       short: granite-speech-3.3
-      match: granite[\s-]*speech[\s-]*3\.3
+      match: granite[\s-]*speech[\s-]*3\.3(?![\s-]*8b)
     notes: >-
       the 3.3 generation of ibm's speech line, and the oldest of the granite
       transcribers crispasr carries. the card {card} documents only the
@@ -15759,6 +16452,73 @@ models:
       knob: thinking
       kind: boolean
       default: false
+  ibm-granite/granite-speech-3.3-8b:
+    kind: speech
+    name:
+      short: granite-speech-3.3-8b
+      match: granite[\s-]*speech[\s-]*3\.3[\s-]*8b
+    notes: >-
+      8b sibling of ibm's granite-speech-3.3-2b under apache-2.0 {card}, with gguf
+      conversions from cstr for crispasr's `granite` backend.
+    repos:
+    - repo: cstr/granite-speech-3.3-8b-GGUF
+      role: model
+      crispasr:
+        backend: granite
+    ids:
+      aa-stt: ''
+      aa-stt-streaming: ''
+      aa-tts: ''
+      tts-arena: ''
+      voicearena: ''
+      open-asr: ibm-granite/granite-speech-3.3-8b
+    modalities:
+      input:
+      - text
+      - audio
+      output:
+      - text
+    turns:
+      source: ibm-granite/granite-speech-3.3-8b
+      developer: own
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: ok
+    thinking:
+      knob: thinking
+      kind: boolean
+      default: false
+  ibm-granite/granite-speech-5.0-2b:
+    kind: speech
+    name:
+      short: granite-speech-5.0-2b
+      match: granite[\s-]*speech[\s-]*5\.0[\s-]*2b
+    notes: >-
+      ibm's 2b granite speech 5.0 transcriber under apache-2.0 {card}, with
+      official vendor llama.cpp ggufs (`mmproj-model-f16.gguf` audio projector)
+      and crispasr `granite` backend support against the base safetensors repo.
+    repos:
+    - repo: ibm-granite/granite-speech-5.0-2b-GGUF
+      role: model
+    ids:
+      aa-stt: ''
+      aa-stt-streaming: ''
+      aa-tts: ''
+      tts-arena: ''
+      voicearena: ''
+      open-asr: ibm-granite/granite-speech-5.0-2b
+    modalities:
+      input:
+      - text
+      - audio
+      output:
+      - text
+    turns:
+      source: ibm-granite/granite-speech-5.0-2b-GGUF
+      developer: dropped
+      leading_system_max: 1
+      mid_system: dropped
+      mid_developer: dropped
   ibm-granite/granite-speech-4.1-2b:
     kind: speech
     name:
