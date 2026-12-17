@@ -86,6 +86,11 @@ ARCH_ROW = re.compile(r'\{\s*LLM_ARCH_[A-Z0-9_]+,\s*"([^"]+)"')
 FTYPE = re.compile(r"LLAMA_FTYPE_MOSTLY_([A-Z0-9_]+)\s*=")
 GGML_TYPE = re.compile(r"GGML_TYPE_([A-Z0-9_]+)\s*=")
 
+# upstream ggml-org/llama.cpp tracking PRs referenced by registry/models.yaml
+UPSTREAM_PR_RE = re.compile(r"github\.com/ggml-org/llama\.cpp/pull/(\d+)")
+GH_PR_API = "https://api.github.com/repos/ggml-org/llama.cpp/pulls/%s"
+MAINTAINER_ASSOCIATIONS = frozenset(("OWNER", "MEMBER", "COLLABORATOR"))
+
 
 # a release tag, as distinct from the `master-*` and version tags beside it
 def is_release(tag):
@@ -318,6 +323,55 @@ def architectures(repos, max_age, refresh):
     return out
 
 
+def tracking_prs(registry):
+    """Sorted list of ggml-org/llama.cpp PR numbers referenced in `tracking:`."""
+    import yaml
+    models = (yaml.safe_load(open(registry)) or {}).get("models") or {}
+    nums = set()
+    def scan(rt):
+        if isinstance(rt, dict):
+            m = UPSTREAM_PR_RE.search(str(rt.get("tracking") or ""))
+            if m:
+                nums.add(m.group(1))
+    for m in models.values():
+        scan(m.get("runtime"))
+        for r in rungs.repos(m):
+            for fmeta in (r.get("files") or {}).values():
+                if isinstance(fmeta, dict):
+                    scan(fmeta.get("runtime"))
+    return sorted(nums, key=lambda n: int(n))
+
+
+def classify_pr(payload):
+    """Summarize a GitHub PR API payload into state + maintainer authorship."""
+    if not isinstance(payload, dict) or not payload.get("state"):
+        return None
+    state = "merged" if payload.get("merged") else str(payload.get("state")).lower()
+    assoc = str(payload.get("author_association") or "").upper()
+    author = ((payload.get("user") or {}).get("login")) or None
+    return {
+        "state": state,
+        "draft": bool(payload.get("draft")),
+        "author": author,
+        "association": assoc,
+        "maintainer": assoc in MAINTAINER_ASSOCIATIONS,
+    }
+
+
+def fetch_prs(pr_nums, max_age, refresh):
+    """{pr_num: {state, draft, author, association, maintainer}} via httpcache."""
+    out = {}
+    for num in pr_nums:
+        info = get(GH_PR_API % num, "gh-llama-pr-%s" % num, max_age, refresh)
+        rec = classify_pr(info)
+        if rec:
+            out[num] = rec
+            print("  PR #%-6s %-7s %-16s maintainer=%s"
+                  % (num, rec["state"], rec["author"] or "-", rec["maintainer"]),
+                  file=sys.stderr)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -329,9 +383,30 @@ def main():
     ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--only-missing", action="store_true",
                     help="skip repos already recorded in the existing capture")
+    ap.add_argument("--prs-only", action="store_true",
+                    help="refresh upstream tracking PR metadata while keeping captured arch/repos")
     args = ap.parse_args()
 
     prev = capture.previous(args.out)
+
+    pr_nums = tracking_prs(args.registry)
+    prs, _ = capture.carry(prev.get("prs") or {},
+                           fetch_prs(pr_nums, args.max_age, args.refresh), mark=False)
+    if args.prs_only:
+        payload = {
+            "llama_cpp": prev.get("llama_cpp") or {},
+            "arch": prev.get("arch") or {},
+            "repos": prev.get("repos") or {},
+            "repo_archs": prev.get("repo_archs") or {},
+            "quants": prev.get("quants") or [],
+            "prs": prs,
+        }
+        written, now, before = capture.write(
+            args.out, payload, lambda p: len(p["repos"]), sort_keys=True, label="repos")
+        if not written:
+            sys.exit(capture.refused(args.out, now, before, "repos"))
+        print("wrote %s: refreshed %d tracking PR(s)" % (args.out, len(prs)))
+        return
 
     named = gguf_repos(args.registry)
     prev_repos = prev.get("repos") or {}
@@ -367,7 +442,7 @@ def main():
 
     written, now, before = capture.write(
         args.out, {"llama_cpp": head, "arch": arch, "repos": repos,
-                   "repo_archs": repo_archs, "quants": quants},
+                   "repo_archs": repo_archs, "quants": quants, "prs": prs},
         lambda p: len(p["repos"]), sort_keys=True, label="repos")
     if not written:
         sys.exit(capture.refused(args.out, now, before, "repos"))

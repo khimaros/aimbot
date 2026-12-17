@@ -1386,10 +1386,17 @@ as published.
 
 so one model can be read on two curves, its publisher's sweep for those rungs
 and the fit for everybody else's, and a rung on one can keep more than a rung
-with more bits on the other. the `best quant` pick therefore ranks rungs on what
-the discount says each keeps and on bits only to break a tie; ranked on bits it
-picked agentionai's AP-Q5_K_M of flash next over unsloth rungs that its own
-column scored higher. tests hold both halves: along any one curve more bits never
+with more bits on the other. the `best quant` pick therefore ranks fitting rungs
+across six signals: runtime compatibility tier (mainline llama.cpp > merged or
+maintainer-authored upstream llama.cpp PR > active community upstream PR >
+prebuilt `unslothai/llama.cpp` fork > ad-hoc forks, patches, or fork-only types),
+quality retention (`keeps`, preferring native lossless rungs over upcast rungs
+at equal retention and compact lossless rungs over bloated ones), capability
+completeness (native `/v1/systemone` readout on decision models, `mmproj`
+sidecars on multimodal models, and speculative drafting heads), publisher
+provenance (official model vendor and `trusted_publishers` in
+`registry/dashboard.yaml` over day-0 uploaders), and finally `registry/models.yaml`
+repo order. tests hold both halves: along any one curve more bits never
 keep less, and the rung the fit picks is the one its ladder scores highest.
 
 the discount is shown in three places rather than inferred from a hover. the

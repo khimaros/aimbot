@@ -492,7 +492,7 @@ CONFIG_BLOCKS = ("weights", "presets", "hardware", "caps", "floors", "filters",
                  "columns", "speed", "runtimes")
 # blocks a config may leave out: a roster with no retired board version has no
 # chain to declare, and the page reads an absent one as empty
-OPTIONAL_BLOCKS = ("successors", "hardware_presets")
+OPTIONAL_BLOCKS = ("successors", "hardware_presets", "trusted_publishers")
 
 
 def dashboard_config(path=CONFIG, tiers=()):
@@ -838,7 +838,46 @@ def build_tables():
     return load_script("build_tables", os.path.join(ROOT, "research", "build-tables"))
 
 
-def retention_curve():
+def align_proxy_bpw(proxies, models):
+    """Re-align KLD proxy curve x-coordinates when card-reported bpw disagrees
+    with actual rung bpw by >35% (e.g. looped models or vision-denominator skew)."""
+    if not models:
+        return proxies
+    rung_bpw = {}
+    for m in models:
+        for rep in m.get("repos") or []:
+            for a in rep.get("available") or []:
+                rb, b = a.get("real_bpw"), a.get("bpw")
+                val = rb if (rb and b and abs(rb - b) / b > 0.25) else (b or rb)
+                if val:
+                    rung_bpw[(m["repo"], rep["repo"], a["quant"])] = val
+    out = {}
+    for repo, curves in proxies.items():
+        fixed = []
+        for c in curves:
+            qrepo = c.get("quant_repo")
+            pts = c.get("points") or []
+            qs = c.get("quants") or []
+            if qrepo and len(qs) == len(pts):
+                pairs = []
+                changed = False
+                for (x, y), qname in zip(pts, qs):
+                    actual = rung_bpw.get((repo, qrepo, qname))
+                    if actual and abs(x - actual) / max(actual, 0.1) > 0.35:
+                        pairs.append((round(actual, 2), y, qname))
+                        changed = True
+                    else:
+                        pairs.append((x, y, qname))
+                if changed:
+                    pairs.sort(key=lambda t: t[0])
+                    c = dict(c, points=[[p[0], p[1]] for p in pairs],
+                             quants=[p[2] for p in pairs])
+            fixed.append(c)
+        out[repo] = fixed
+    return out
+
+
+def retention_curve(models=None):
     """build-tables' quantization retention curve, shipped rather than restated.
 
     A benchmark measures the model at full precision; a local roster runs a
@@ -860,7 +899,7 @@ def retention_curve():
     # than a single size-blind median over a few measured models (most of which
     # carry large PLE lookup tables that skew whole-file bpw).
     measured = of_kind(all_curves, "score")
-    proxies = of_kind(all_curves, "proxy")
+    proxies = align_proxy_bpw(of_kind(all_curves, "proxy"), models)
     return {
         # what a model with no measurement of its own gets, in order
         "fitted": {"points": [list(p) for p in mod.curve_for(mod.DEFAULT_SIZE)],
@@ -1077,9 +1116,9 @@ BPW_ANNOT = re.compile(r"[-_]\d+(?:\.\d+)?bpw\b", re.I)
 # and the bits over it do not, because most of the bits were never counted.
 UNSIZED_TYPE = re.compile(r"^type\d+$")
 # how much of a rung may be unsized before its average stops meaning anything.
-# not zero: laguna m.1's IQ1_S carries 0.13% of one fork type beside 97% IQ1_S
-# and its 1.664 bpw is sound, where the rungs this drops are 97% or more
-UNSIZED_MAX = 0.5
+# 5% still tolerates laguna m.1's 0.13% fork type while rejecting deepseek
+# v4.1 flash 1017's 26.3% unsized type43 that dragged real_bpw down to 3.26
+UNSIZED_MAX = 0.05
 
 
 def sized(types):
@@ -1097,8 +1136,33 @@ def file_stem(name):
     return QUANT_TOKEN.sub("", bare).lower()
 
 
+UPSTREAM_PR_RE = re.compile(r"github\.com/ggml-org/llama\.cpp/pull/(\d+)")
+
+
+def enrich_runtime(rt, prs):
+    """Attach captured upstream PR state and maintainer authorship to a runtime block."""
+    if not isinstance(rt, dict) or not prs:
+        return rt
+    m = UPSTREAM_PR_RE.search(str(rt.get("tracking") or ""))
+    if not m:
+        return rt
+    info = prs.get(m.group(1))
+    if not info:
+        return rt
+    out = dict(rt)
+    if info.get("state"):
+        out["pr_state"] = info["state"]
+    if info.get("author"):
+        out["pr_author"] = info["author"]
+    if info.get("maintainer"):
+        out["pr_maintainer"] = True
+    if info.get("draft"):
+        out["pr_draft"] = True
+    return out
+
+
 def repo_rows(model, sizes, known_quants=(), voices=None, unnamed=None,
-              tensors=None, repo=None):
+              tensors=None, repo=None, prs=None):
     """Each of the model's repos, with every rung it publishes and what each weighs.
 
     A rung also carries whether a stock llama.cpp can load it. The ladder is
@@ -1120,6 +1184,8 @@ def repo_rows(model, sizes, known_quants=(), voices=None, unnamed=None,
     for r in rungs.repos(model):
         repo_sizes = sizes.get(r["repo"]) or {}
         row = {"repo": r["repo"], "url": HF + r["repo"]}
+        if any(k.lower().startswith("mmproj") for k in repo_sizes):
+            row["mmproj"] = True
         row.update({k: r[k] for k in rungs.REPO_FIELDS if k in r})
         if "readout" in row:
             row["readout"] = rendered_notes(row["readout"], r["repo"])
@@ -1227,7 +1293,7 @@ def repo_rows(model, sizes, known_quants=(), voices=None, unnamed=None,
                 a["note"] = notes.render_parts(facts["note"], r["repo"], keys,
                                                note_data(), model=repo)
             if isinstance(facts.get("runtime"), dict):
-                a["runtime"] = rendered_notes(facts["runtime"], r["repo"], keys)
+                a["runtime"] = enrich_runtime(rendered_notes(facts["runtime"], r["repo"], keys), prs)
             if a.get("file") in paths:
                 a["file"] = paths[a["file"]]
             named.append(a)
@@ -1310,7 +1376,7 @@ NATIVE_MXFP4_LOSSLESS_TYPES = frozenset(
     ("MXFP4", "NVFP4", "F8_E4M3", "Q8_0", "BF16", "F16", "F32", "I32", "type43")
 )
 NATIVE_MXFP4_MIN_SHARE = 0.50
-NATIVE_LOSSLESS_MIN_SHARE = 0.99
+NATIVE_LOSSLESS_MIN_SHARE = 0.998
 
 
 def mark_native_lossless(rows, native_quant=None):
@@ -1734,7 +1800,7 @@ def build_model(repo, model, ctx):
             facts["experts_active"] = base_facts["experts_active"]
     rows, _ = repo_rows(model, ctx["sizes"], ctx["known_quants"],
                         ctx["voices"], ctx.setdefault("unnamed", []),
-                        ctx["tensors"], repo)
+                        ctx["tensors"], repo, ctx.get("prs"))
     ac = audiocpp_block(repo, model, ctx["audiocpp"], ctx["tensors"])
     if ac:
         # a pinned file no package downloads from is one audio.cpp does not read
@@ -1803,7 +1869,7 @@ def build_model(repo, model, ctx):
         "notes": (notes.render_parts(model.get("notes"), repo, None,
                                      note_data(), model=repo)
                   if model.get("notes") else None),
-        "runtime": rendered_notes(model.get("runtime") or {}, repo),
+        "runtime": enrich_runtime(rendered_notes(model.get("runtime") or {}, repo), ctx.get("prs")),
         "engines": engines_for(model, [e for e, block in (("audio.cpp", ac),
                                                           ("gufo", gufo))
                                        if block], ctx["unsloth"]),
@@ -1930,6 +1996,7 @@ def build():
            "probes": load_json("template-probes"),
            "usecase": load_json("usecase"), "cards": load_json("model-cards"),
            "known_quants": set(support.get("quants") or []),
+           "prs": support.get("prs") or {},
            "hub_days": hub_days(load_json("hf-catalog")),
            "licenses": license_table(),
            "lines": registry_lines(reg_path)}
@@ -1977,7 +2044,7 @@ def build():
         # two copies of that table would drift the day a board is added.
         "board_needs": load_script(
             "resolve_ids", os.path.join(HERE, "resolve-ids")).BOARD_NEEDS,
-        "retention": retention_curve(),
+        "retention": retention_curve(models),
         "milestones": milestones(),
         # the tiers, for the filter's help text and the column's label. the
         # per-licence table does not travel: every model already carries the

@@ -5192,23 +5192,28 @@ test('quality discounting prefers measured -> kld -> native lossless before gene
   const mimoMxfp4 = quantChoices(mimo).find(c => c.quant === 'MXFP4');
   ok(mimoMxfp4 && mimoMxfp4.nativeLossless, 'mimo v2.6 flash MXFP4 is marked nativeLossless');
 
-  // Mistral 5 Nano is native MXFP4: pick native MXFP4_MOE (~50 GiB, 100%) over bloated upcast Q8_0 (~94 GiB)
+  // Mistral 5 Nano is native MXFP4: pick native MXFP4_MOE (~50 GiB, 100%) over bloated upcast Q8_0 (~94 GiB),
+  // and prefer AtomicChat (upstream llama.cpp PR #35028) over mrfakename (third-party fork)
   setHardware({...DEFAULT_HARDWARE, budget: 0, reserve: 0, sram: 0, minCtx: 0});
   filters.engines = new Set();
   const m5n = model('mistral 5 nano');
   const m5q = activeQuant(m5n);
   ok(m5q && m5q.quant === 'MXFP4_MOE' && m5q.nativeLossless,
      'mistral 5 nano picks native MXFP4_MOE over upcast Q8_0: ' + JSON.stringify(m5q && {q: m5q.quant, nl: m5q.nativeLossless, gib: m5q.gib}));
+  eq(m5q && m5q.repo, 'AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'mistral 5 nano prefers upstream llama.cpp PR (AtomicChat) over third-party fork (mrfakename)');
   const m5q8 = quantChoices(m5n).find(c => c.quant === 'Q8_0');
   eq(m5q8 && m5q8.nativeLossless, false, 'upcast Q8_0 on mistral 5 nano is not nativeLossless');
 
   // Native NVFP4 models (Inkling-2-Mini, Inkling-2-Small, MiniMax-M3.1-Flash) tag native NVFP4 rungs lossless
-  // and Inkling-2-Mini prefers native NVFP4 over bloated upcast BF16 even with unlimited RAM
+  // and Inkling-2-Mini prefers mainline native NVFP4 (ggml-org) over fork/upcast rungs even with unlimited RAM
   const inkMini = model('inkling 2 mini');
   const inkMiniQ = activeQuant(inkMini);
   ok(inkMiniQ && inkMiniQ.nativeLossless && (inkMiniQ.gib || 99) < 30,
      'inkling 2 mini picks native NVFP4 over bloated 48.6 GiB upcast BF16: '
      + JSON.stringify(inkMiniQ && {q: inkMiniQ.quant, nl: inkMiniQ.nativeLossless, gib: inkMiniQ.gib}));
+  eq(inkMiniQ && inkMiniQ.repo, 'ggml-org/Inkling-2-Mini-GGUF',
+     'inkling 2 mini prefers mainline llama.cpp native NVFP4 (ggml-org) over unsloth fork');
   const mm31 = model('minimax m3.1 flash');
   ok(quantChoices(mm31).some(c => c.quant === 'UD-Q8_K_XL' && c.nativeLossless),
      'minimax-m3.1-flash UD-Q8_K_XL (native NVFP4) is marked nativeLossless');
@@ -5303,6 +5308,96 @@ test('cyber preset ranks on artificial analysis cyber index and discounts compon
   ok(score(m5nano).value > score(ds1214).value + 10,
      'top measured cyber model mistral 5 nano (' + score(m5nano).value.toFixed(1)
      + ') beats unmeasured deepseek v4.1 flash 1214 (' + score(ds1214).value.toFixed(1) + ') by >10 pts');
+  RESET();
+});
+
+test('multi-signal quant selection prefers runtime tier, compact lossless, capabilities, and trusted publishers', () => {
+  RESET();
+  setHardware({...DEFAULT_HARDWARE, budget: 0, reserve: 0, sram: 0, minCtx: 0, cap: 'none', floor: 'none'});
+  filters.engines = new Set();
+
+  // 1. Runtime compatibility tier: mainline > upstream llama.cpp PR (maintainer > community) > prebuilt fork > ad-hoc fork / fork_type
+  const m5n = model('mistral 5 nano');
+  const m5q = activeQuant(m5n);
+  eq(m5q && m5q.repo, 'AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'mistral 5 nano prefers upstream llama.cpp PR (AtomicChat) over third-party fork (mrfakename)');
+
+  const inkMini = model('inkling 2 mini');
+  const inkMiniQ = activeQuant(inkMini);
+  eq(inkMiniQ && inkMiniQ.repo, 'ggml-org/Inkling-2-Mini-GGUF',
+     'inkling 2 mini prefers mainline llama.cpp (ggml-org) over unsloth fork');
+  eq(inkMiniQ && inkMiniQ.quant, 'NVFP4', 'inkling 2 mini picks native NVFP4');
+
+  const ds10 = model('deepseek v4.1 flash 1017');
+  const ds10q = activeQuant(ds10);
+  eq(ds10q && ds10q.repo, 'unsloth/DeepSeek-V4.1-Flash-1017-GGUF',
+     'deepseek v4.1 flash 1017 prefers mainline unsloth over PR mrfakename');
+
+  const pplx = model('pplx-decider-flash-v1.3');
+  const pplxq = activeQuant(pplx);
+  eq(pplxq && pplxq.repo, 'fxoz/pplx-decider-flash-v1.3-GGUF',
+     'pplx-decider-flash-v1.3 prefers mainline fxoz over vblanco fork');
+
+  const bonsai8 = model('ternary bonsai 8b');
+  const bonsai8q = activeQuant(bonsai8);
+  ok(bonsai8q && !bonsai8q.forkType,
+     'ternary bonsai 8b prefers mainline rung over fork_type Q2_0_G64: ' + JSON.stringify(bonsai8q && {q: bonsai8q.quant, ft: bonsai8q.forkType}));
+
+  // 2. Compact native_lossless preference + strict lossless threshold (no Q2-Q6 attention)
+  const ds12 = model('deepseek v4.1 flash 1214');
+  const ds12q = activeQuant(ds12);
+  eq(ds12q && ds12q.quant, 'Q8_0',
+     'deepseek v4.1 flash 1214 picks 100% compact mainline lossless Q8_0 (479G) over bloated BF16 (651G) and 99.4% UD-Q4_K_XL');
+  ok(ds12q && ds12q.nativeLossless && ds12q.gib < 500,
+     'deepseek v4.1 flash 1214 lossless pick stays under 500G: ' + JSON.stringify(ds12q && {q: ds12q.quant, gib: ds12q.gib}));
+
+  const inkSmall = model('inkling 2 small');
+  const inkSmallQ = activeQuant(inkSmall);
+  ok(inkSmallQ && inkSmallQ.nativeLossless && inkSmallQ.gib < 400,
+     'inkling 2 small picks compact lossless Q8_0 (360G) over bloated UD-Q8_K_XL (451G): '
+     + JSON.stringify(inkSmallQ && {q: inkSmallQ.quant, gib: inkSmallQ.gib}));
+
+  const oss120 = model('gpt-oss-120b');
+  const oss120q2 = quantChoices(oss120).find(c => c.quant === 'Q2_K_L');
+  eq(oss120q2 && oss120q2.nativeLossless, false,
+     'gpt-oss-120b Q2_K_L (with Q3_K/IQ4_NL attention) is not tagged nativeLossless');
+  const oss120q = activeQuant(oss120);
+  eq(oss120q && oss120q.quant, 'Q8_0',
+     'gpt-oss-120b picks compact native lossless Q8_0 (59.0G) over F16 (60.9G)');
+
+  // 3. Capability completeness: native readout on decision models, mmproj on multimodal models
+  const clef = model('clef');
+  const clefQ = activeQuant(clef);
+  eq(clefQ && clefQ.repo, 'ggml-org/Clef-GGUF',
+     'clef prefers ggml-org native /v1/systemone readout over external-head repos');
+
+  const gemma2 = model('gemma-4-e2b-it');
+  const g2q8 = quantChoices(gemma2).filter(c => c.quant === 'Q8_0');
+  ok(g2q8.some(c => c.hasMmproj) && g2q8.some(c => !c.hasMmproj),
+     'gemma-4-e2b-it exposes per-repo mmproj presence across repos');
+  eq(byQuality(g2q8, gemma2)[0].hasMmproj, true,
+     'multimodal model prefers repo shipping mmproj at equal quant');
+
+  // 4. Publisher provenance tier: official vendor & vetted quantizers beat day-0 uploaders on shared quants
+  const kolibri = model('kolibri-1');
+  const kolQ8 = quantChoices(kolibri).filter(c => c.quant === 'Q8_0');
+  eq(byQuality(kolQ8, kolibri)[0].repo, 'bartowski/Kolibri-1-GGUF',
+     'kolibri-1 Q8_0 prefers vetted quantizer bartowski over day-0 uploader Hob-forge');
+
+  const k2h = model('k2 horizon 3.7b');
+  const k2hQ8 = quantChoices(k2h).filter(c => c.quant === 'Q8_0');
+  eq(byQuality(k2hQ8, k2h)[0].repo, 'IFM/K2-Horizon-3.7B-GGUF',
+     'k2 horizon 3.7b Q8_0 prefers official vendor IFM over day-0 uploader NANI-Nithin');
+
+  // 5. Corrupted KLD curve x-coordinate guard: Inkling-2-Mini AD-IQ2_XXS-Q2 (2.4 bpw) must not claim 99.8%
+  const inkIq2 = quantChoices(inkMini).find(c => c.repo === 'AtomicChat/Inkling-2-Mini-GGUF'
+                                              && c.quant === 'AD-IQ2_XXS-Q2');
+  ok(inkIq2, 'inkling 2 mini has AtomicChat AD-IQ2_XXS-Q2');
+  const iq2Ret = retention(retentionBpw(inkMini, inkIq2), inkMini, inkIq2);
+  ok(iq2Ret < 0.75,
+     'inkling 2 mini 2.4-bpw AD-IQ2_XXS-Q2 does not inherit bogus 99.8% KLD retention: '
+     + (iq2Ret * 100).toFixed(1) + '%');
+
   RESET();
 });
 """

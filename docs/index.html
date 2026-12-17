@@ -989,26 +989,67 @@ const rungBpw = c => c.realBpw && c.bpw
 // Q8_0 of qwen image 2.1 measured 8.643 bpw against unsloth's 8.591, so the fit
 // read leejet however the registry ordered them. each rung is ranked at the best
 // its type reaches in the list, then by registry order, then on its own figures
+// runtime compatibility tier for a rung (higher is better):
+//   4: mainline llama.cpp (or non-llama.cpp model with no fork/patch override)
+//   3: upstream ggml-org/llama.cpp PR, merged or active maintainer-authored
+//   2: upstream ggml-org/llama.cpp PR, active community or unprobed offline
+//   1: tracked prebuilt fork (unslothai/llama.cpp)
+//   0: ad-hoc fork, custom patch, closed-unmerged PR, non-llama.cpp PR, or fork_type
+function runtimeTier(rungRt, modelRt, hasForkType) {
+  if (hasForkType) return 0;
+  const rt = (rungRt && typeof rungRt === 'object') ? rungRt
+    : ((modelRt && typeof modelRt === 'object') ? modelRt : null);
+  if (!rt || rt.mainline !== false) return 4;
+  const fork = rt.fork || '';
+  const patch = rt.patch || '';
+  const tracking = rt.tracking || '';
+  if (!fork && !patch && tracking.includes('github.com/ggml-org/llama.cpp/pull/')) {
+    const st = rt.pr_state || '';
+    if (st === 'closed') return 0;
+    if (st === 'merged' || (rt.pr_maintainer && !rt.pr_draft)) return 3;
+    return 2;
+  }
+  if (fork === 'https://github.com/unslothai/llama.cpp') return 1;
+  return 0;
+}
+
 const byQuality = (list, m) => {
   const bits = c => (rungBpw(c) ? retentionBpw(m, c) : null) ?? -1;
   const kept = c => m.native_low_bpw || !rungBpw(c) ? 0 : retention(retentionBpw(m, c), m, c);
   const order = (m.repos || []).map(r => r.repo);
   const rank = c => order.includes(c.repo) ? order.indexOf(c.repo) : order.length;
+  const baseOrg = String(m.repo || '').split('/')[0].toLowerCase();
+  const pubTier = c => {
+    const org = String(c.repo || '').split('/')[0].toLowerCase();
+    return (org === baseOrg || TRUSTED_PUBLISHERS.has(org)) ? 2 : 1;
+  };
+  const modIn = (m.modalities && m.modalities.input) || [];
+  const multimodal = modIn.some(x => x === 'image' || x === 'video' || x === 'audio');
+  const needMmproj = multimodal && list.some(c => c.hasMmproj);
+  const mm = c => (needMmproj && c.hasMmproj) ? 1 : 0;
+  const nr = c => (m.kind === 'decision' && c.nativeReadout) ? 1 : 0;
+  const bkey = c => c.nativeLossless ? (c.rtTier + ':1:') : (c.rtTier + ':0:' + c.quant);
   const best = {};
   list.forEach(c => {
-    const t = best[c.quant] ||= {kept: -Infinity, nl: 0, bits: -Infinity};
+    const t = best[bkey(c)] ||= {kept: -Infinity, nl: 0, bits: -Infinity};
     t.kept = Math.max(t.kept, kept(c));
     if (c.nativeLossless) t.nl = 1;
     t.bits = Math.max(t.bits, bits(c));
   });
-  return [...list].sort((a, b) => (best[b.quant].kept - best[a.quant].kept)
-  || (best[b.quant].nl - best[a.quant].nl)
-  || (best[b.quant].bits - best[a.quant].bits)
+  return [...list].sort((a, b) => (b.rtTier - a.rtTier)
+  || (best[bkey(b)].kept - best[bkey(a)].kept)
+  || (best[bkey(b)].nl - best[bkey(a)].nl)
+  || (a.nativeLossless ? 0 : (best[bkey(b)].bits - best[bkey(a)].bits))
+  || (nr(b) - nr(a))
+  || (mm(b) - mm(a))
   || ((a.speculative === false ? 1 : 0) - (b.speculative === false ? 1 : 0))
+  || (pubTier(b) - pubTier(a))
+  || (a.nativeLossless ? (kept(b) - kept(a)) : 0)
+  || (a.nativeLossless ? ((a.gib ?? Infinity) - (b.gib ?? Infinity)) : 0)
   || (rank(a) - rank(b))
   || (kept(b) - kept(a))
   || ((b.nativeLossless ? 1 : 0) - (a.nativeLossless ? 1 : 0))
-  || (bits(b) - bits(a))
+  || (a.nativeLossless ? 0 : (bits(b) - bits(a)))
   || ((a.gib ?? Infinity) - (b.gib ?? Infinity))
   || String(a.repo).localeCompare(String(b.repo))
   || String(a.quant).localeCompare(String(b.quant)));
@@ -1117,6 +1158,9 @@ function quantChoices(m) {
                    types: a.types, realBpw: a.real_bpw,
                    coreBpw: a.core_bpw, lookup: a.lookup,
                    nativeLossless: !!a.native_lossless,
+                   hasMmproj: !!r.mmproj,
+                   nativeReadout: !!(r.readout && r.readout.kind === 'native'),
+                   rtTier: runtimeTier(a.runtime, m.runtime, !!a.fork_type),
                    role: r.role, speculative: r.speculative, crispasr: r.crispasr,
                    // a package audio.cpp installs, which only it loads, and a
                    // pinned file it does not read
@@ -1434,6 +1478,7 @@ let SRAM_BANDWIDTHS = [];
 let NVME_BANDWIDTHS = [];
 let FLOPSES = [];
 let HARDWARE_PRESETS = [];
+let TRUSTED_PUBLISHERS = new Set();
 let bandwidth = 0;
 let sramBw = 90;
 let nvmeBw = 7;
@@ -2862,6 +2907,7 @@ function applyConfig(cfg) {
   NVME_BANDWIDTHS = (cfg.speed.nvme_bandwidths || []).map(b => [b.value, b.label]);
   FLOPSES = cfg.speed.flopses.map(f => [f.value, f.label]);
   HARDWARE_PRESETS = cfg.hardware_presets || [];
+  TRUSTED_PUBLISHERS = new Set((cfg.trusted_publishers || []).map(p => String(p).toLowerCase()));
   DEFAULT_OFFLOAD = [...(cfg.hardware.offload || ['lookup', 'experts', 'components'])].sort();
   DEFAULT_ORDER = cfg.columns.order;
   DEFAULT_HIDDEN = cfg.columns.hidden;

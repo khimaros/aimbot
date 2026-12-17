@@ -390,6 +390,9 @@ pub struct Rung {
     pub core_bpw: Option<f64>,
     pub lookup: Option<f64>,
     pub native_lossless: bool,
+    pub has_mmproj: bool,
+    pub native_readout: bool,
+    pub rt_tier: u8,
     pub speculative: Option<bool>,
     pub crispasr_backend: Option<String>,
     pub engines_only: Option<Vec<String>>,
@@ -633,6 +636,7 @@ pub struct Roster {
     floors: Vec<(String, f64)>,
     presets: Vec<PresetDef>,
     hw_presets: Vec<HwPresetDef>,
+    trusted_publishers: HashSet<String>,
     runtimes: Vec<RuntimeDef>,
     licenses: Vec<LicenseTier>,
     successors: Vec<(String, String)>,
@@ -974,6 +978,46 @@ pub fn rung_bpw(c: &Rung) -> Option<f64> {
     }
 }
 
+fn runtime_tier(rung_rt: Option<&Value>, model_rt: Option<&Value>, has_fork_type: bool) -> u8 {
+    if has_fork_type {
+        return 0;
+    }
+    let rt = rung_rt
+        .filter(|v| v.is_object())
+        .or_else(|| model_rt.filter(|v| v.is_object()));
+    let Some(rt) = rt else {
+        return 4;
+    };
+    if rt.get("mainline").and_then(Value::as_bool) != Some(false) {
+        return 4;
+    }
+    let fork = rt.get("fork").and_then(Value::as_str).unwrap_or("");
+    let patch = rt.get("patch").and_then(Value::as_str).unwrap_or("");
+    let tracking = rt.get("tracking").and_then(Value::as_str).unwrap_or("");
+    if fork.is_empty()
+        && patch.is_empty()
+        && tracking.contains("github.com/ggml-org/llama.cpp/pull/")
+    {
+        let st = rt.get("pr_state").and_then(Value::as_str).unwrap_or("");
+        if st == "closed" {
+            return 0;
+        }
+        let maint = rt
+            .get("pr_maintainer")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let draft = rt.get("pr_draft").and_then(Value::as_bool).unwrap_or(false);
+        if st == "merged" || (maint && !draft) {
+            return 3;
+        }
+        return 2;
+    }
+    if fork == "https://github.com/unslothai/llama.cpp" {
+        return 1;
+    }
+    0
+}
+
 fn parse_model(idx: usize, v: &Value) -> Model {
     let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let facts = v.get("facts").unwrap_or(&Value::Null);
@@ -1014,6 +1058,12 @@ fn parse_model(idx: usize, v: &Value) -> Model {
             .to_string();
         repo_order.push(rrepo.clone());
         let r_spec = r.get("speculative").and_then(Value::as_bool);
+        let r_mmproj = r.get("mmproj").and_then(Value::as_bool).unwrap_or(false);
+        let r_native_readout = r
+            .get("readout")
+            .and_then(|ro| ro.get("kind"))
+            .and_then(Value::as_str)
+            == Some("native");
         let r_crisp = r
             .get("crispasr")
             .and_then(|c| c.get("backend"))
@@ -1069,6 +1119,15 @@ fn parse_model(idx: usize, v: &Value) -> Model {
                     .get("native_lossless")
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
+                has_mmproj: r_mmproj,
+                native_readout: r_native_readout,
+                rt_tier: runtime_tier(
+                    a.get("runtime"),
+                    v.get("runtime"),
+                    a.get("fork_type")
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| !s.is_empty()),
+                ),
                 speculative: r_spec,
                 crispasr_backend: r_crisp.clone(),
                 engines_only: a_only.or_else(|| r_only.clone()),
@@ -1556,6 +1615,10 @@ impl Roster {
             }
         }
 
+        let trusted_publishers: HashSet<String> = str_list(cfg.get("trusted_publishers"))
+            .into_iter()
+            .map(|p| p.to_ascii_lowercase())
+            .collect();
         let hw = cfg.get("hardware").unwrap_or(&Value::Null);
         let hw_presets: Vec<HwPresetDef> = cfg
             .get("hardware_presets")
@@ -1601,6 +1664,7 @@ impl Roster {
             floors,
             presets,
             hw_presets,
+            trusted_publishers,
             runtimes,
             licenses,
             successors,
@@ -2697,11 +2761,34 @@ impl Roster {
                 .position(|r| r == &c.repo)
                 .unwrap_or(m.repo_order.len())
         };
-        let mut best: HashMap<&str, (f64, u8, f64)> = HashMap::new();
+        let base_org = m.repo.split('/').next().unwrap_or("").to_ascii_lowercase();
+        let pub_tier = |c: &Rung| -> u8 {
+            let org = c.repo.split('/').next().unwrap_or("").to_ascii_lowercase();
+            if org == base_org || self.trusted_publishers.contains(&org) {
+                2
+            } else {
+                1
+            }
+        };
+        let multimodal = m
+            .mod_in
+            .iter()
+            .any(|x| x == "image" || x == "video" || x == "audio");
+        let need_mmproj = multimodal && list.iter().any(|c| c.has_mmproj);
+        let mm = |c: &Rung| -> u8 { u8::from(need_mmproj && c.has_mmproj) };
+        let nr = |c: &Rung| -> u8 { u8::from(m.kind == "decision" && c.native_readout) };
+        let bkey = |c: &'a Rung| -> (u8, bool, &'a str) {
+            if c.native_lossless {
+                (c.rt_tier, true, "")
+            } else {
+                (c.rt_tier, false, c.quant.as_str())
+            }
+        };
+        let mut best: HashMap<(u8, bool, &'a str), (f64, u8, f64)> = HashMap::new();
         for &c in list {
-            let e =
-                best.entry(c.quant.as_str())
-                    .or_insert((f64::NEG_INFINITY, 0, f64::NEG_INFINITY));
+            let e = best
+                .entry(bkey(c))
+                .or_insert((f64::NEG_INFINITY, 0, f64::NEG_INFINITY));
             e.0 = e.0.max(kept(c));
             if c.native_lossless {
                 e.1 = 1;
@@ -2710,20 +2797,53 @@ impl Roster {
         }
         let mut out = list.to_vec();
         out.sort_by(|a, b| {
-            let ba = best[a.quant.as_str()];
-            let bb = best[b.quant.as_str()];
-            bb.0.total_cmp(&ba.0)
+            let ba = best[&bkey(a)];
+            let bb = best[&bkey(b)];
+            b.rt_tier
+                .cmp(&a.rt_tier)
+                .then_with(|| bb.0.total_cmp(&ba.0))
                 .then_with(|| bb.1.cmp(&ba.1))
-                .then_with(|| bb.2.total_cmp(&ba.2))
+                .then_with(|| {
+                    if a.native_lossless {
+                        std::cmp::Ordering::Equal
+                    } else {
+                        bb.2.total_cmp(&ba.2)
+                    }
+                })
+                .then_with(|| nr(b).cmp(&nr(a)))
+                .then_with(|| mm(b).cmp(&mm(a)))
                 .then_with(|| {
                     let sa = if a.speculative == Some(false) { 1 } else { 0 };
                     let sb = if b.speculative == Some(false) { 1 } else { 0 };
                     sa.cmp(&sb)
                 })
+                .then_with(|| pub_tier(b).cmp(&pub_tier(a)))
+                .then_with(|| {
+                    if a.native_lossless {
+                        kept(b).total_cmp(&kept(a))
+                    } else {
+                        std::cmp::Ordering::Equal
+                    }
+                })
+                .then_with(|| {
+                    if a.native_lossless {
+                        a.gib
+                            .unwrap_or(f64::INFINITY)
+                            .total_cmp(&b.gib.unwrap_or(f64::INFINITY))
+                    } else {
+                        std::cmp::Ordering::Equal
+                    }
+                })
                 .then_with(|| rank(a).cmp(&rank(b)))
                 .then_with(|| kept(b).total_cmp(&kept(a)))
                 .then_with(|| (b.native_lossless as u8).cmp(&(a.native_lossless as u8)))
-                .then_with(|| bits(b).total_cmp(&bits(a)))
+                .then_with(|| {
+                    if a.native_lossless {
+                        std::cmp::Ordering::Equal
+                    } else {
+                        bits(b).total_cmp(&bits(a))
+                    }
+                })
                 .then_with(|| {
                     a.gib
                         .unwrap_or(f64::INFINITY)
