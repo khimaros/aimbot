@@ -2697,20 +2697,24 @@ impl Roster {
                 .position(|r| r == &c.repo)
                 .unwrap_or(m.repo_order.len())
         };
-        let mut best: HashMap<&str, (f64, f64)> = HashMap::new();
+        let mut best: HashMap<&str, (f64, u8, f64)> = HashMap::new();
         for &c in list {
-            let e = best
-                .entry(c.quant.as_str())
-                .or_insert((f64::NEG_INFINITY, f64::NEG_INFINITY));
+            let e =
+                best.entry(c.quant.as_str())
+                    .or_insert((f64::NEG_INFINITY, 0, f64::NEG_INFINITY));
             e.0 = e.0.max(kept(c));
-            e.1 = e.1.max(bits(c));
+            if c.native_lossless {
+                e.1 = 1;
+            }
+            e.2 = e.2.max(bits(c));
         }
         let mut out = list.to_vec();
         out.sort_by(|a, b| {
             let ba = best[a.quant.as_str()];
             let bb = best[b.quant.as_str()];
             bb.0.total_cmp(&ba.0)
-                .then_with(|| bb.1.total_cmp(&ba.1))
+                .then_with(|| bb.1.cmp(&ba.1))
+                .then_with(|| bb.2.total_cmp(&ba.2))
                 .then_with(|| {
                     let sa = if a.speculative == Some(false) { 1 } else { 0 };
                     let sb = if b.speculative == Some(false) { 1 } else { 0 };
@@ -2718,6 +2722,7 @@ impl Roster {
                 })
                 .then_with(|| rank(a).cmp(&rank(b)))
                 .then_with(|| kept(b).total_cmp(&kept(a)))
+                .then_with(|| (b.native_lossless as u8).cmp(&(a.native_lossless as u8)))
                 .then_with(|| bits(b).total_cmp(&bits(a)))
                 .then_with(|| {
                     a.gib

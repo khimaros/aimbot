@@ -10460,6 +10460,121 @@ SDVersion ModelLoader::get_sd_version() {
        "compound top-level count rule requires second tensor too")
 
 
+@test
+def native_lossless_marks_mxfp4_even_when_upcast_q8_has_higher_bpw():
+    """A bloated upcast Q8_0 (dequantized from native MXFP4) must not stop
+    mark_native_lossless from tagging the native MXFP4_MOE rung, nor get
+    tagged lossless itself; a true BF16 checkpoint still blocks tagging."""
+    bv = load_script("build_viewer", os.path.join(ROOT, "scripts", "build-viewer"))
+    rows = [{"repo": "pub/Nano-GGUF", "available": [
+        {"quant": "MXFP4_MOE", "bpw": 4.50,
+         "types": {"MXFP4": 0.9475, "Q8_0": 0.0518, "F32": 0.0005, "BF16": 0.0002}},
+        {"quant": "Q8_0", "bpw": 8.53,
+         "types": {"Q8_0": 0.9992, "F32": 0.0005, "BF16": 0.0003}},
+    ]}]
+    bv.mark_native_lossless(rows)
+    by_q = {a["quant"]: a for a in rows[0]["available"]}
+    eq(by_q["MXFP4_MOE"].get("native_lossless"), True,
+       "native MXFP4_MOE rung tagged lossless despite upcast Q8_0 beside it")
+    eq(by_q["Q8_0"].get("native_lossless"), None,
+       "dequantized-to-Q8_0 rung (0% MXFP4) is NOT tagged native_lossless")
+
+    bf16_rows = [{"repo": "pub/Bf16-GGUF", "available": [
+        {"quant": "MXFP4_MOE", "bpw": 4.33,
+         "types": {"MXFP4": 0.9825, "Q8_0": 0.0173, "F32": 0.0002}},
+        {"quant": "BF16", "bpw": 16.00,
+         "types": {"BF16": 0.9998, "F32": 0.0002}},
+    ]}]
+    bv.mark_native_lossless(bf16_rows)
+    eq(bf16_rows[0]["available"][0].get("native_lossless"), None,
+       "true BF16-native checkpoint keeps community MXFP4_MOE untagged")
+
+    # native_quant='nvfp4' tags NVFP4 rungs even when a community repo uploads upcast BF16
+    nv_rows = [{"repo": "pub/Inkling-GGUF", "available": [
+        {"quant": "UD-Q8_K_XL", "bpw": 6.93,
+         "types": {"NVFP4": 0.7819, "BF16": 0.2178, "F32": 0.0003}},
+        {"quant": "BF16", "bpw": 15.83,
+         "types": {"BF16": 0.9997, "F32": 0.0003}},
+    ]}]
+    bv.mark_native_lossless(nv_rows, native_quant="nvfp4")
+    nv_by_q = {a["quant"]: a for a in nv_rows[0]["available"]}
+    eq(nv_by_q["UD-Q8_K_XL"].get("native_lossless"), True,
+       "native NVFP4 rung tagged lossless even when upcast BF16 sits beside it")
+    eq(nv_by_q["BF16"].get("native_lossless"), None,
+       "upcast BF16 on native NVFP4 checkpoint is NOT tagged native_lossless")
+
+    # without native_quant='nvfp4', a community NVFP4 on a BF16 checkpoint is NOT tagged
+    hy_rows = [{"repo": "pub/Hy4-GGUF", "available": [
+        {"quant": "NVFP4", "bpw": 4.71,
+         "types": {"NVFP4": 0.6786, "F8_E4M3": 0.2894, "Q8_0": 0.0299, "BF16": 0.0017}},
+        {"quant": "Q8_0", "bpw": 8.50,
+         "types": {"Q8_0": 0.999, "F32": 0.001}},
+    ]}]
+    bv.mark_native_lossless(hy_rows, native_quant=None)
+    eq(hy_rows[0]["available"][0].get("native_lossless"), None,
+       "community NVFP4 on a BF16 model stays untagged when native_quant is absent")
+
+
+@test
+def model_facts_detects_native_quant_from_config_and_params():
+    """fetch-model-facts classifies native MXFP4, NVFP4, and FP8 checkpoints
+    from upstream config.json (quantization_config) and Mistral params.json."""
+    fmf = load_script_with_research("fmf_nq", "fetch-model-facts")
+    eq(fmf.native_quant_fact({"quantization_config": {"quant_method": "modelopt", "quant_algo": "NVFP4"}}),
+       "nvfp4", "modelopt NVFP4 -> nvfp4")
+    eq(fmf.native_quant_fact({"quantization_config": {"quant_method": "mxfp8", "moe_quant_algo": "NVFP4"}}),
+       "nvfp4", "mxfp8 + moe_quant_algo NVFP4 -> nvfp4")
+    eq(fmf.native_quant_fact({"quantization_config": {"quant_method": "mxfp4"}}),
+       "mxfp4", "quant_method mxfp4 -> mxfp4")
+    eq(fmf.native_quant_fact({"quantization_config": {"quant_method": "fp8", "store_dtype": "mxfp4"}}),
+       "mxfp4", "store_dtype mxfp4 -> mxfp4")
+    eq(fmf.native_quant_fact({"quantization_config": {"quant_method": "fp8", "expert_dtype": "fp4", "scale_fmt": "ue8m0"}}),
+       "mxfp4", "fp4 experts + ue8m0 scale -> mxfp4")
+    eq(fmf.native_quant_fact({"quantization_config": {"quant_method": "compressed-tensors", "format": "mxfp4-pack-quantized"}}),
+       "mxfp4", "compressed-tensors mxfp4-pack-quantized -> mxfp4")
+    eq(fmf.native_quant_fact(None, params={"experts_fake_quant": "mxfp4", "converted": {"PackMxfp4RoutedExperts": True}}),
+       "mxfp4", "mistral params.json PackMxfp4RoutedExperts -> mxfp4")
+    eq(fmf.native_quant_fact({"quantization_config": {"quant_method": "fp8"}}),
+       "fp8", "plain fp8 -> fp8")
+    eq(fmf.native_quant_fact({"dtype": "bfloat16"}),
+       None, "plain BF16 checkpoint -> None")
+
+
+@test
+def resolve_ids_matches_aa_by_huggingface_url():
+    """resolve-ids resolves codename HF repos to AA slugs via huggingfaceUrl,
+    preferring v5/reasoning rows when multiple slugs share one HF repo."""
+    rid = load_script("resolve_ids_hf", os.path.join(ROOT, "scripts", "resolve-ids"))
+    tmp = tempfile.mkdtemp(prefix="aimbot-rid-hf-")
+    try:
+        aa_payload = {
+            "mistral-5-0-flash": {
+                "name": "Mistral 5 Flash (Max)",
+                "intelligenceIndexV5": 40.4,
+                "huggingfaceUrl": "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview",
+            },
+            "qwen3-8b-instruct": {
+                "name": "Qwen3 8B (Non-reasoning)",
+                "intelligenceIndex": 6.0,
+                "huggingfaceUrl": "https://huggingface.co/Qwen/Qwen3-8B",
+            },
+            "qwen3-8b-instruct-reasoning": {
+                "name": "Qwen3 8B (Reasoning)",
+                "intelligenceIndex": 7.3,
+                "huggingfaceUrl": "https://huggingface.co/Qwen/Qwen3-8B",
+            },
+        }
+        with open(os.path.join(tmp, "artificial-analysis.json"), "w") as f:
+            json.dump(aa_payload, f)
+        spaces = rid.key_spaces(tmp)["text"]["aa"]
+        eq(spaces.get(rid.norm("NemoChonk-Flash-422B-A24B-Preview")), "mistral-5-0-flash",
+           "AA indexed by huggingfaceUrl repo tail")
+        eq(spaces.get(rid.norm("Qwen3-8B")), "qwen3-8b-instruct-reasoning",
+           "reasoning slug wins over non-reasoning when sharing huggingfaceUrl")
+    finally:
+        shutil.rmtree(tmp)
+
+
 def _init_worker(parent_cache):
     global CACHE
     worker_cache = os.path.join(parent_cache, "w-%d" % os.getpid())

@@ -7618,7 +7618,16 @@ models:
       and danil-van's compact single-file mc quants target ds4 PR 1421. start with
       `MXFP4_MOE` to keep the native packed expert weights losslessly.
     repos:
-    - mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF
+    - repo: mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF
+      files:
+        MXFP4_MOE:
+          note: preserves mistral's native MXFP4 routed experts losslessly with Q8_0
+            non-experts ({gib}); recommended over the larger upcast rungs
+            {card@mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF}
+        Q8_0:
+          note: dequantized from native MXFP4 experts to BF16 and re-quantized to Q8_0
+            ({gib}); nearly 2x the size of `MXFP4_MOE` with no quality gain
+            {card@mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF}
     - repo: AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF
       files:
         NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.gguf:

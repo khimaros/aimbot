@@ -180,7 +180,7 @@ verdict.
 | 5 | qwen3.8 27b | UD-Q8_K_XL | 29.3 | 256k | 80% | **60.2** |
 | 6 | mimo v2.6 flash | IQ2_XS | 91.9 | 162k | 85% | **58.8** |
 | 7 | ling 3.2 air | Q6_K | 103.8 | 256k | 50% | **57.5** |
-| 8 | inkling 2 mini | Q8_0 | 25.8 | 1024k | 65% | **51.6** |
+| 8 | inkling 2 mini | UD-Q8_K_XL | 21.3 | 1024k | 65% | **51.7** |
 | 9 | deepseek v4 flash 0731 | UD-IQ3_XXS | 97.0 | 186k | 45% | **50.1** |
 | 10 | inkling small | UD-Q3_K_XL | 111.3 | 167k | 70% | **46.8** |
 | 11 | qwen3.6 27b | UD-Q8_K_XL | 33.3 | 256k | 35% | **45.3** |
@@ -630,10 +630,10 @@ so picking one here and picking it on screen give the same answer.
 | agentic and tool use | **ling 3.2 air 69.2** > nanbeige4.3 33b 65.4 > qwen3.8 flash next 64.9 > mimo v2.6 flash 64.4 |
 | ml development and kernels | **qwen3.8 flash next 71.3** > qwen4 35b a3b 60.9 > ling 3.2 air 58.0 > glm-5.3-flash 56.6 |
 | cybersecurity | **qwen3.8 flash next 61.5** > nanbeige4.3 33b 56.9 > ling 3.2 air 56.3 > qwen4 35b a3b 56.2 |
-| research and knowledge work | **qwen4 35b a3b 69.7** > qwen3.8 27b 67.9 > qwen3.8 flash next 66.2 > inkling 2 mini 60.6 |
+| research and knowledge work | **qwen4 35b a3b 69.7** > qwen3.8 27b 67.9 > qwen3.8 flash next 66.2 > inkling 2 mini 60.7 |
 | chat and general assistant | **glm-5.3-flash 68.3** > qwen3.8 27b 65.5 > qwen4 35b a3b 59.2 > nemotron 3.5 super vl 56.4 |
 | factual and careful | **qwen4 35b a3b 69.4** > lfm3 1.7b 64.4 > nanbeige4.3 33b 63.1 > ling 3.0 flash vl 62.6 |
-| science and math | **qwen3.8 flash next 72.8** > glm-5.3-flash 64.7 > qwen3.8 27b 60.4 > ling 3.2 air 55.9 |
+| science and math | **qwen3.8 flash next 72.8** > glm-5.3-flash 64.7 > qwen3.8 27b 60.3 > ling 3.2 air 55.9 |
 | long documents | **muse glimmer 78.3** > qwen3.8 27b 69.7 > qwen3.8 flash next 68.4 > nemotron 3.5 super vl 52.1 |
 | third-party measurement only | **qwen3.8 flash next 66.6** > qwen4 35b a3b 64.4 > glm-5.3-flash 64.1 > nanbeige4.3 33b 62.3 |
 | artificial analysis v5 | **qwen3.8 flash next 69.0** > glm-5.3-flash 67.0 > mimo v2.6 flash 65.0 > qwen4 35b a3b 59.0 |
@@ -755,7 +755,7 @@ adjusting them would be extrapolation.
 | qwen3.8 27b | **60.2** | 46.6 | 79.7 | 0.336 | 1438 | - | 0.8 | 73 | 80% |
 | mimo v2.6 flash | **58.8** | 42.5 | - | 0.512 | 1450 | - | 0.5 | 45 | 85% |
 | ling 3.2 air | **57.5** | - | - | - | - | - | - | - | 50% |
-| inkling 2 mini | **51.6** | - | - | - | 1366 | - | 0.5 | 49 | 65% |
+| inkling 2 mini | **51.7** | - | - | - | 1366 | - | 0.5 | 49 | 65% |
 | deepseek v4 flash 0731 | **50.1** | 43.9 | 68.6 | 0.420 | 1436 | 33.6 | 0.8 | 35 | 45% |
 | inkling small | **46.8** | 47.6 | 52.7 | - | 1405 | - | 0.6 | 57 | 70% |
 | qwen3.6 27b | **45.3** | 42.8 | 60.6 | 0.356 | - | 34.3 | 0.8 | 71 | 35% |
@@ -4090,7 +4090,7 @@ the way a model is supposed to: AA scored it.
 | kolibri-1 | Q8_0 | 77.4 | 78.1b / ? | - | - | aleph alpha's reasoning model "with a focus on German and English" https://huggingface.co/Hob-forge/Kolibri-1-GGUF, which is the reason to carry it: it reasons in german rather than translating an english trace. no collected board measures german, so the thing that sets it apart goes unscored here. |
 | kolibri 1.1 | Q8_0 | 74.5 | 75.11b / ? | - | - | kolibri 1 continued from a mid-training checkpoint with sparse attention, a 4:1 mix of sliding-window and sparse layers https://huggingface.co/Aleph-Alpha/Kolibri-1.1-GGUF, which is what makes its files a different model to llama.cpp than kolibri 1's under the same `kolibri1` arch string. |
 | mellum2.1 12b | Q8_0 | 12.0 | 12.15b / 2.5b | 113,989 | 205 | jetbrains' coding model, with the architecture of mellum2 and "almost all of the work for this version went into post-training" https://huggingface.co/JetBrains/Mellum2.1-12B-A2.5B-Thinking-GGUF. the release below is when mainline learned that architecture, and the drafter support for 2.1 came later, in PR 30612. |
-| mistral 5 nano | Q8_0 | 94.4 | 95b / 7b | - | - | mistral 5 nano preview (nemochonk 95b), jointly pretrained with nvidia under the nemotron coalition: 95.2b total and 6.7b active parameters (512 routed experts, 10 active plus 1 shared, native mxfp4 routed experts), hybrid gated deltaproduct linear attention and sparse attention with a 1m-token context, image input, and a 3-token mtp head https://huggingface.co/mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF. the card reports preliminary artificial analysis v5 (35.7) and cyber index (64.4) scores. `mistral5` support is not yet merged into mainline llama.cpp (tracked in PR 35028); mrfakename's ladder runs on fakerybakery's `nemochonk` fork, atomicchat's builds target PR 35028 (text only up to 2,048 tokens), and danil-van's compact single-file mc quants target ds4 PR 1421. start with `MXFP4_MOE` to keep the native packed expert weights losslessly. |
+| mistral 5 nano | MXFP4_MOE | 49.7 | 95b / 7b | - | - | preserves mistral's native MXFP4 routed experts losslessly with Q8_0 non-experts (49.74 gib); recommended over the larger upcast rungs https://huggingface.co/mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF |
 | k2 horizon 32b | Q8_0 | 34.4 | 34.78b / ? | - | - | the dense 32b of the family, on the same `k2-horizon` architecture as the 3.7b and the 375b. ifm's card asks for high reasoning effort on every request and calls the lower levels "not recommended except for research on reasoning" https://huggingface.co/IFM/K2-Horizon-32B-GGUF. |
 | sensenova u1.5 8b | Q6_K | 7.2 | 17.53b / ? | - | - | built "for more accurate, consistent, reliable, and aesthetically compelling visual creation" https://huggingface.co/mradermacher/SenseNova-U1.5-8B-MoT-i1-GGUF, and image generation is the point of it. this entry does not carry that: llama.cpp took the understanding and text branch only, so these files read images and answer in text. stable-diffusion.cpp's detector knows u1.5 for generation, and no file for it is pinned here. mainline's support was written against u1, and no file listed here has been loaded. |
 | minicpm-ocr 1.0 | Q8_0 | 0.8 | 1.3b / ? | - | - | openbmb's document parser https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf, which writes its transcription inside the thinking block, so llama.cpp has to run it with `--reasoning off` or the text lands in reasoning_content and `content` comes back empty. the release below is when mainline learned the backbone. the projector came with PR 30979, merged 2026-10-22. |
@@ -4399,7 +4399,7 @@ takes images in, according to its own config
 |--:|---|---|--:|---|--:|--:|
 | 1 | kimi k3.1 pro | IQ1_S KarLexAI, over the box | 552.0 | llama.cpp, unslothai/llama.cpp, vllm | 80% | **83.9** |
 | 2 | deepseek v4.1 flash 1214 | UD-IQ1_S unsloth, over the box | 114.0 | llama.cpp, unslothai/llama.cpp, vllm | 50% | **82.0** |
-| 3 | mistral 5 nano | Q8_0 mrfakename | 94.4 | vllm | 50% | **80.2** |
+| 3 | mistral 5 nano | MXFP4_MOE mrfakename | 49.7 | vllm | 50% | **80.2** |
 | 4 | hy4 | IQ2_XXS Xylolabs, over the box | 204.3 | vllm | 55% | **79.0** |
 | 5 | mimo v2.6 pro | Q2_K ggml-org, over the box | 390.0 | llama.cpp, unslothai/llama.cpp, vllm | 85% | **77.7** |
 | 6 | mistral 5 flash | MXFP4_MOE mrfakename, over the box | 217.4 | vllm | 50% | **77.5** |
@@ -4418,8 +4418,8 @@ takes images in, according to its own config
 | 19 | mimo v2.6 flash | IQ2_XS TrevorJS | 91.9 | llama.cpp, unslothai/llama.cpp, vllm | 85% | **60.3** |
 | 20 | ling 3.2 air | Q6_K bartowski | 103.8 | llama.cpp, unslothai/llama.cpp, vllm | 50% | **58.8** |
 | 21 | hy4 flash | AD-IQ2_S-IQ2_XXS AtomicChat | 45.7 | vllm | 55% | **54.0** |
-| 22 | minimax m3 | UD-IQ1_M unsloth, over the box | 120.4 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **52.6** |
-| 23 | inkling 2 mini | Q8_0 AtomicChat | 25.8 | llama.cpp, unslothai/llama.cpp, vllm | 65% | **52.5** |
+| 22 | inkling 2 mini | UD-Q8_K_XL unsloth | 21.3 | unslothai/llama.cpp, vllm | 65% | **52.6** |
+| 23 | minimax m3 | UD-IQ1_M unsloth, over the box | 120.4 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **52.6** |
 | 24 | inkling | UD-IQ1_S unsloth, over the box | 251.6 | unslothai/llama.cpp, vllm | 95% | **47.9** |
 | 25 | inkling small | UD-Q3_K_XL unsloth | 111.3 | unslothai/llama.cpp, vllm | 70% | **47.4** |
 | 26 | qwen3.6 27b | UD-Q8_K_XL unsloth | 33.3 | llama.cpp, unslothai/llama.cpp, vllm | 35% | **45.8** |
@@ -5069,7 +5069,7 @@ values as indicative.
 | qwen4 35b a3b | 56.82b / 3b | UD-Q8_K_XL | 37.7 | 8.77 | - | 0.997 | **-** |
 | nanbeige4.3 33b | 33.12b / 33.12b | Q8_0 | 32.8 | 8.50 | - | 0.996 | **-** |
 | ling 3.2 air | 127.92b / 5.5b | Q6_K | 103.8 | 6.97 | - | 0.994 | **-** |
-| inkling 2 mini | 26.39b / 3.4b | Q8_0 | 25.8 | 8.41 | - | 1.000 | **-** |
+| inkling 2 mini | 26.39b / 3.4b | UD-Q8_K_XL | 21.3 | 6.93 | - | 1.000 | **-** |
 | k2 horizon 32b | 34.78b / 34.78b | Q8_0 | 34.4 | 8.50 | - | 0.998 | **-** |
 | minicpm5 15b a2.5b | 15b / 2.5b | Q8_0 | 14.9 | 8.52 | - | 0.995 | **-** |
 | lfm3 1.7b | 1.73b / 1.73b | Q8_0 | 1.7 | 8.54 | - | 0.991 | **-** |

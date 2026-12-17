@@ -996,15 +996,19 @@ const byQuality = (list, m) => {
   const rank = c => order.includes(c.repo) ? order.indexOf(c.repo) : order.length;
   const best = {};
   list.forEach(c => {
-    const t = best[c.quant] ||= {kept: -Infinity, bits: -Infinity};
+    const t = best[c.quant] ||= {kept: -Infinity, nl: 0, bits: -Infinity};
     t.kept = Math.max(t.kept, kept(c));
+    if (c.nativeLossless) t.nl = 1;
     t.bits = Math.max(t.bits, bits(c));
   });
   return [...list].sort((a, b) => (best[b.quant].kept - best[a.quant].kept)
+  || (best[b.quant].nl - best[a.quant].nl)
   || (best[b.quant].bits - best[a.quant].bits)
   || ((a.speculative === false ? 1 : 0) - (b.speculative === false ? 1 : 0))
   || (rank(a) - rank(b))
-  || (kept(b) - kept(a)) || (bits(b) - bits(a))
+  || (kept(b) - kept(a))
+  || ((b.nativeLossless ? 1 : 0) - (a.nativeLossless ? 1 : 0))
+  || (bits(b) - bits(a))
   || ((a.gib ?? Infinity) - (b.gib ?? Infinity))
   || String(a.repo).localeCompare(String(b.repo))
   || String(a.quant).localeCompare(String(b.quant)));

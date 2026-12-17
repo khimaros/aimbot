@@ -2392,14 +2392,17 @@ test('the diarization roster says which weights are a whole diarizer', () => {
 
 test('a lookup table is not counted as weights the curve was fitted on', () => {
   RESET();
-  // smalinin's MXFP4 keeps v4.1 flash's engram at 8.5 bits: the file reads 5.43
-  // and the weights a token is computed with are 4.33
+  // smalinin's rungs keep v4.1 flash's engram at 8.5 bits: coreBpw excludes the
+  // engram rows, and a fitted sub-MXFP4 rung reads the fitted curve at coreBpw
   const v41 = model('deepseek v4.1 flash');
   const q = quantChoices(v41).find(c => c.repo.startsWith('smalinin/') && c.quant === 'MXFP4');
   ok(q && q.coreBpw, 'the rung carries the bits of its weights alone');
   near(q.coreBpw, 4.33, 0.01, 'and they are the weights without the engram rows');
-  ok(curveFor(v41, q).kind !== 'measured', 'v4.1 flash has no sweep of its own');
-  eq(retentionBpw(v41, q), q.coreBpw, 'so the fitted curve is read at those bits');
+  eq(curveFor(v41, q).kind, 'native', 'native MXFP4 rung uses native lossless curve');
+  const qSub = quantChoices(v41).find(c => c.repo.startsWith('smalinin/') && c.quant === 'IQ3_XS');
+  ok(qSub && qSub.coreBpw, 'sub-MXFP4 rung carries coreBpw without engram rows');
+  eq(curveFor(v41, qSub).kind, 'fitted', 'sub-MXFP4 rung uses the fitted curve');
+  eq(retentionBpw(v41, qSub), qSub.coreBpw, 'so the fitted curve is read at those bits');
 
   // a sweep measured on this model was drawn against whole files, so its own
   // curve keeps reading whole files: the axis has to be the one it was drawn on.
@@ -5188,6 +5191,27 @@ test('quality discounting prefers measured -> kld -> native lossless before gene
   const mimo = model('mimo v2.6 flash');
   const mimoMxfp4 = quantChoices(mimo).find(c => c.quant === 'MXFP4');
   ok(mimoMxfp4 && mimoMxfp4.nativeLossless, 'mimo v2.6 flash MXFP4 is marked nativeLossless');
+
+  // Mistral 5 Nano is native MXFP4: pick native MXFP4_MOE (~50 GiB, 100%) over bloated upcast Q8_0 (~94 GiB)
+  setHardware({...DEFAULT_HARDWARE, budget: 0, reserve: 0, sram: 0, minCtx: 0});
+  filters.engines = new Set();
+  const m5n = model('mistral 5 nano');
+  const m5q = activeQuant(m5n);
+  ok(m5q && m5q.quant === 'MXFP4_MOE' && m5q.nativeLossless,
+     'mistral 5 nano picks native MXFP4_MOE over upcast Q8_0: ' + JSON.stringify(m5q && {q: m5q.quant, nl: m5q.nativeLossless, gib: m5q.gib}));
+  const m5q8 = quantChoices(m5n).find(c => c.quant === 'Q8_0');
+  eq(m5q8 && m5q8.nativeLossless, false, 'upcast Q8_0 on mistral 5 nano is not nativeLossless');
+
+  // Native NVFP4 models (Inkling-2-Mini, Inkling-2-Small, MiniMax-M3.1-Flash) tag native NVFP4 rungs lossless
+  // and Inkling-2-Mini prefers native NVFP4 over bloated upcast BF16 even with unlimited RAM
+  const inkMini = model('inkling 2 mini');
+  const inkMiniQ = activeQuant(inkMini);
+  ok(inkMiniQ && inkMiniQ.nativeLossless && (inkMiniQ.gib || 99) < 30,
+     'inkling 2 mini picks native NVFP4 over bloated 48.6 GiB upcast BF16: '
+     + JSON.stringify(inkMiniQ && {q: inkMiniQ.quant, nl: inkMiniQ.nativeLossless, gib: inkMiniQ.gib}));
+  const mm31 = model('minimax m3.1 flash');
+  ok(quantChoices(mm31).some(c => c.quant === 'UD-Q8_K_XL' && c.nativeLossless),
+     'minimax-m3.1-flash UD-Q8_K_XL (native NVFP4) is marked nativeLossless');
   eq(retention(retentionBpw(mimo, mimoMxfp4), mimo, mimoMxfp4), 1,
      'mimo v2.6 flash MXFP4 retains 100%');
 

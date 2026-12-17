@@ -171,12 +171,26 @@ def key_spaces(data=None, listed=False):
 
     aa = load("artificial-analysis", data, listed)
     out["aa"] = {}
-    for slug, r in aa.items():
+    # prefer v5 and reasoning rows when multiple slugs share a huggingfaceUrl
+    aa_ranked = sorted(
+        aa.items(),
+        key=lambda kv: (
+            1 if "(non-reasoning)" in (kv[1].get("name") or "").lower() else 0,
+            0 if kv[1].get("intelligenceIndexV5") is not None else 1,
+            -(kv[1].get("intelligenceIndexV5") or kv[1].get("intelligenceIndex") or 0),
+        ),
+    )
+    for slug, r in aa_ranked:
         # skip the non-reasoning twins: the roster scores reasoning mode
         if slug.endswith("-non-reasoning"):
             continue
         out["aa"].setdefault(norm(r.get("name")), slug)
         out["aa"].setdefault(norm(slug), slug)
+        hf = (r.get("huggingfaceUrl") or "").strip().rstrip("/")
+        if "huggingface.co/" in hf:
+            repo_tail = hf.split("huggingface.co/", 1)[1].split("/")[1:2]
+            if repo_tail:
+                out["aa"].setdefault(norm(repo_tail[0]), slug)
 
     gb = load("gbench", data, listed)
     out["gbench"] = {}

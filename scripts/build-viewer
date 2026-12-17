@@ -1304,30 +1304,39 @@ def unsloth_loads(rt, support, by_arch=True):
 
 
 # lossless tensor types for models whose official checkpoint stores MoE experts
-# natively in MXFP4 (e.g. DeepSeek-V4.1, MiMo-V2.6, Kimi-K3).
+# or linear weights natively in MXFP4 or NVFP4 (e.g. DeepSeek-V4.1, MiMo-V2.6,
+# Kimi-K3, Mistral 5, Inkling-2, MiniMax-M3.1-Flash).
 NATIVE_MXFP4_LOSSLESS_TYPES = frozenset(
-    ("MXFP4", "F8_E4M3", "Q8_0", "BF16", "F16", "F32", "I32", "type43")
+    ("MXFP4", "NVFP4", "F8_E4M3", "Q8_0", "BF16", "F16", "F32", "I32", "type43")
 )
 NATIVE_MXFP4_MIN_SHARE = 0.50
 NATIVE_LOSSLESS_MIN_SHARE = 0.99
 
 
-def mark_native_lossless(rows):
-    """Tag rungs that reconstruct a native-MXFP4 checkpoint without sub-MXFP4 loss."""
+def mark_native_lossless(rows, native_quant=None):
+    """Tag rungs that reconstruct a native-MXFP4/NVFP4 checkpoint losslessly.
+
+    When `native_quant` is known from upstream config.json/params.json
+    (`mxfp4` or `nvfp4`), trust it directly so community upcast BF16/Q8_0
+    rungs neither hide native-precision rungs nor get tagged lossless.
+    Without `native_quant`, fall back to MXFP4 detection only when no genuine
+    full-precision (>=12 bpw) non-MXFP4 rung exists.
+    """
     rungs = [a for r in rows for a in (r.get("available") or []) if a.get("types")]
     if not rungs:
         return rows
-    top = max(rungs, key=lambda a: a.get("core_bpw") or a.get("real_bpw") or a.get("bpw") or 0)
-    if (top["types"].get("MXFP4") or 0) < NATIVE_MXFP4_MIN_SHARE:
-        return rows
-    if any((a.get("core_bpw") or a.get("real_bpw") or 0) >= 12.0
-           and (a["types"].get("MXFP4") or 0) < NATIVE_MXFP4_MIN_SHARE for a in rungs):
-        return rows
+    if native_quant in ("mxfp4", "nvfp4"):
+        target_type = native_quant.upper()
+    else:
+        if any((a.get("core_bpw") or a.get("real_bpw") or a.get("bpw") or 0) >= 12.0
+               and (a["types"].get("MXFP4") or 0) < NATIVE_MXFP4_MIN_SHARE for a in rungs):
+            return rows
+        target_type = "MXFP4"
     for a in rungs:
         t = a["types"]
+        share = t.get(target_type) or 0
         lossless = sum(v for k, v in t.items() if k in NATIVE_MXFP4_LOSSLESS_TYPES)
-        dense_native = (t.get("BF16") or 0) + (t.get("F16") or 0) >= 0.005
-        if lossless >= NATIVE_LOSSLESS_MIN_SHARE and (dense_native or (t.get("MXFP4") or 0) >= 0.95):
+        if share >= NATIVE_MXFP4_MIN_SHARE and lossless >= NATIVE_LOSSLESS_MIN_SHARE:
             a["native_lossless"] = True
     return rows
 
@@ -1737,7 +1746,8 @@ def build_model(repo, model, ctx):
     lora = adapter(model, ctx["sizes"])
     total_b = facts.get("params_total_b") or use_params.get("advertised_total_b")
     rows = mark_native_lossless(off_mainline(with_bpw(built_on(rows, lora), total_b),
-                                             ctx["unsloth"]))
+                                             ctx["unsloth"]),
+                                native_quant=facts.get("native_quant"))
     gufo = gufo_block(repo, model, ctx["gufo"])
     if gufo:
         gufo["rungs"] = gufo_rungs(gufo, rows)
