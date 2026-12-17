@@ -651,6 +651,200 @@ def prefetch_streams_progress_reports_scan_and_polls_non_tty_blobs():
         eq("  ... " in rq.stderr, False, "-q disables non-tty poller: %s" % rq.stderr)
 
 
+@test
+def cleanup_prunes_stale_incomplete_and_download_in_progress_blobs_but_keeps_active():
+    aborted_repo = "unsloth/Aborted-First-Pull-GGUF"
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        cache = tmp / "cache"
+        snaps = build_cache(cache, {MODEL_REPO: ["z-image-turbo-Q8_0.gguf"]})
+        model_blobs = cache / ("models--" + MODEL_REPO.replace("/", "--")) / "blobs"
+        stale_inc = model_blobs / "deadbeef.incomplete"
+        stale_dip = model_blobs / "cafebabe.downloadInProgress"
+        active_inc = model_blobs / "live1234.incomplete"
+        stale_inc.write_bytes(b"x" * (2 * 1024 * 1024))
+        stale_dip.write_bytes(b"y" * (1024 * 1024))
+
+        # repo aborted on first pull: blobs/*.incomplete exists, no snapshots/ dir at all
+        aborted_blobs = cache / ("models--" + aborted_repo.replace("/", "--")) / "blobs"
+        aborted_blobs.mkdir(parents=True, exist_ok=True)
+        aborted_inc = aborted_blobs / "feedface.incomplete"
+        aborted_inc.write_bytes(b"z" * (3 * 1024 * 1024))
+
+        cache_json = tmp / "cache.json"
+        cache_json.write_text(json.dumps([
+            {"repo_id": MODEL_REPO, "repo_type": "model", "size_on_disk": 1024,
+             "snapshot_path": str(snaps[MODEL_REPO])},
+        ]))
+        hf = bindir / "hf"
+        hf.write_text(textwrap.dedent("""\
+            #!/usr/bin/env python3
+            import os, sys
+            if sys.argv[1:3] == ["cache", "ls"]:
+                sys.stdout.write(open(os.environ["HF_JSON"]).read())
+                sys.exit(0)
+            sys.exit(1)
+        """))
+        hf.chmod(0o755)
+        swap = tmp / "swap.yaml"
+        swap.write_text("models:\n  m:\n    cmd: |\n      llama-server --hf-repo %s:Q8_0\n" % MODEL_REPO)
+        env = dict(os.environ, PATH="%s:%s" % (bindir, os.environ["PATH"]),
+                   HF_HUB_CACHE=str(cache), HF_JSON=str(cache_json))
+
+        # hold active_inc open as an in-progress download
+        with open(active_inc, "wb") as live_fh:
+            live_fh.write(b"a" * (512 * 1024))
+            live_fh.flush()
+
+            dry = aimbot(env, "cleanup", "--swap", str(swap), "--dry-run")
+            eq(dry.returncode, 0, "cleanup --dry-run exits 0: %s" % dry.stderr)
+            eq("deadbeef.incomplete" in dry.stdout, True,
+               "dry-run lists stale .incomplete blob:\n%s" % dry.stdout)
+            eq("cafebabe.downloadInProgress" in dry.stdout, True,
+               "dry-run lists stale .downloadInProgress blob:\n%s" % dry.stdout)
+            eq("feedface.incomplete" in dry.stdout, True,
+               "dry-run lists orphaned repo .incomplete blob:\n%s" % dry.stdout)
+            eq("active download" in dry.stdout, True,
+               "dry-run reports actively-open incomplete blob as kept:\n%s" % dry.stdout)
+            eq(stale_inc.exists() and stale_dip.exists() and aborted_inc.exists(), True,
+               "dry-run deletes nothing")
+
+            r = aimbot(env, "cleanup", "--swap", str(swap), "--yes")
+            eq(r.returncode, 0, "cleanup --yes exits 0: %s" % r.stderr)
+            eq(stale_inc.exists(), False, "pruned stale .incomplete blob")
+            eq(stale_dip.exists(), False, "pruned stale .downloadInProgress blob")
+            eq(aborted_inc.exists(), False, "pruned orphaned repo .incomplete blob")
+            eq(active_inc.exists(), True, "kept actively-open .incomplete blob")
+            eq((snaps[MODEL_REPO] / "z-image-turbo-Q8_0.gguf").exists(), True, "kept complete model")
+
+        # once the active download handle closes, cleanup prunes it too
+        r2 = aimbot(env, "cleanup", "--swap", str(swap), "--yes")
+        eq(r2.returncode, 0, "second cleanup --yes exits 0: %s" % r2.stderr)
+        eq(active_inc.exists(), False, "pruned previously-active blob after close")
+
+
+@test
+def prefetch_and_cleanup_narrow_sidecar_includes_and_skip_subdir_variants():
+    ds_repo = "unsloth/DeepSeek-V4.1-Flash-1214-GGUF"
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        cache = tmp / "cache"
+        log_file = tmp / "hf.log"
+        # fake hf that filters a realistic repo tree with fnmatch and prints the real dry-run table
+        hf = bindir / "hf"
+        hf.write_text(textwrap.dedent("""\
+            #!/usr/bin/env python3
+            import fnmatch, json, os, sys
+            from pathlib import Path
+            with open(os.environ["HF_LOG"], "a") as f:
+                f.write(" ".join(sys.argv[1:]) + "\\n")
+            if sys.argv[1:3] == ["cache", "ls"]:
+                sys.stdout.write(open(os.environ["HF_JSON"]).read())
+                sys.exit(0)
+            repo = sys.argv[2]
+            includes = []
+            i = 3
+            while i < len(sys.argv):
+                if sys.argv[i] == "--include" and i + 1 < len(sys.argv):
+                    includes.append(sys.argv[i + 1])
+                    i += 2
+                else:
+                    i += 1
+            tree = [
+                ("UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00001-of-00002.gguf", "1.0G", 10**9),
+                ("UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00002-of-00002.gguf", "1.0G", 10**9),
+                ("dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf", "8.0G", 8 * 10**9),
+                ("dspark-DeepSeek-V4.1-Flash-1214-Q8_0_Old.gguf", "7.5G", 75 * 10**8),
+                ("dspark/dspark-DeepSeek-V4.1-Flash-1214-BF16.gguf", "8.5G", 85 * 10**8),
+                ("dspark/dspark-DeepSeek-V4.1-Flash-1214-BF16.gguf_file", "8.5G", 85 * 10**8),
+                ("mmproj-BF16.gguf", "972.2M", 972200000),
+                ("mmproj-F16.gguf", "971.0M", 971000000),
+            ]
+            snap = Path(os.environ["HF_HUB_CACHE"]) / ("models--" + repo.replace("/", "--")) / "snapshots" / "rev_head"
+            matched = []
+            for path, hsz, bsz in tree:
+                if not includes or any(fnmatch.fnmatchcase(path, p) for p in includes):
+                    if not (snap / path).exists():
+                        matched.append((path, hsz, bsz))
+            if "--dry-run" in sys.argv:
+                tot = sum(b for _, _, b in matched)
+                tot_s = "%.1fG" % (tot / 1e9) if tot >= 1e9 else "%.1fM" % (tot / 1e6) if tot >= 1e6 else "0 B"
+                print("[dry-run] Will download %d files (out of %d) totalling %s." % (len(matched), len(matched), tot_s))
+                if matched:
+                    print("file\\tsize")
+                    for path, hsz, _ in matched:
+                        print("%s\\t%s" % (path, hsz))
+                sys.exit(0)
+            sys.exit(0)
+        """))
+        hf.chmod(0o755)
+        swap = tmp / "swap.yaml"
+        swap.write_text(textwrap.dedent(f"""\
+            models:
+              "ds1214":
+                cmd: |
+                  llama-server --hf-repo {ds_repo}:UD-IQ2_XXS --spec-type draft-dspark
+        """))
+        cache_json = tmp / "cache.json"
+        env = dict(os.environ, PATH="%s:%s" % (bindir, os.environ["PATH"]),
+                   HF_HUB_CACHE=str(cache), HF_LOG=str(log_file), HF_JSON=str(cache_json))
+
+        # 1. fresh prefetch: never passes */dspark-*, narrows sidecars to the single winning mmproj & dspark
+        r = aimbot(env, "prefetch", "--swap", str(swap), "--yes")
+        eq(r.returncode, 0, "prefetch exits 0: %s" % r.stderr)
+        lines = log_file.read_text().splitlines()
+        dry_lines = [l for l in lines if "--dry-run" in l]
+        real_lines = [l for l in lines if "--dry-run" not in l]
+        eq(any("*/[Dd][Ss][Pp][Aa][Rr][Kk]" in l for l in dry_lines), False,
+           "dry-run must not match subdir dspark/ variants: %s" % dry_lines)
+        eq(len(real_lines), 1, "runs one narrowed hf download: %s" % real_lines)
+        dl = real_lines[0]
+        eq("dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf" in dl, True,
+           "fetches winning root dspark Q8_0: %s" % dl)
+        eq("mmproj-BF16.gguf" in dl, True,
+           "fetches winning mmproj-BF16: %s" % dl)
+        eq("mmproj-F16.gguf" in dl, False,
+           "does not fetch duplicate mmproj-F16: %s" % dl)
+        eq("Q8_0_Old" in dl, False,
+           "does not fetch duplicate Q8_0_Old dspark: %s" % dl)
+        eq("dspark/dspark-" in dl, False,
+           "does not fetch subdir dspark/BF16: %s" % dl)
+
+        # 2. once winning files are cached, a second prefetch skips the repo instead of pulling mmproj-F16
+        snaps = build_cache(cache, {
+            ds_repo: [
+                "UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00001-of-00002.gguf",
+                "UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00002-of-00002.gguf",
+                "dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf",
+                "mmproj-BF16.gguf",
+                "dspark/dspark-DeepSeek-V4.1-Flash-1214-BF16.gguf",
+            ],
+        })
+        log_file.write_text("")
+        r2 = aimbot(env, "prefetch", "--swap", str(swap), "--yes")
+        eq(r2.returncode, 0, "second prefetch exits 0: %s" % r2.stderr)
+        real2 = [l for l in log_file.read_text().splitlines() if "--dry-run" not in l]
+        eq(real2, [], "skips download when winning sidecars are already cached: %s" % real2)
+
+        # 3. cleanup prunes previously-fetched subdir dspark/BF16 while keeping root dspark Q8_0 + mmproj-BF16
+        cache_json.write_text(json.dumps([
+            {"repo_id": ds_repo, "repo_type": "model", "size_on_disk": 5120,
+             "snapshot_path": str(snaps[ds_repo])},
+        ]))
+        rc = aimbot(env, "cleanup", "--swap", str(swap), "--yes")
+        eq(rc.returncode, 0, "cleanup exits 0: %s" % rc.stderr)
+        eq((snaps[ds_repo] / "dspark/dspark-DeepSeek-V4.1-Flash-1214-BF16.gguf").exists(), False,
+           "cleanup prunes subdir dspark/BF16")
+        eq((snaps[ds_repo] / "dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf").exists(), True,
+           "cleanup keeps root dspark Q8_0")
+        eq((snaps[ds_repo] / "mmproj-BF16.gguf").exists(), True,
+           "cleanup keeps mmproj-BF16")
+
+
 def main():
     build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
                            cwd=ROOT)

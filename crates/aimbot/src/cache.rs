@@ -14,6 +14,7 @@ use std::process::Command;
 const HF_BIN: &str = "hf";
 const MMPROJ_GLOB: &str = "mmproj*";
 const WEIGHT_SUFFIXES: [&str; 3] = [".gguf", ".safetensors", ".bin"];
+const DRAFT_SIDECAR_PREFIXES: [&str; 4] = ["dspark-", "dflash-", "mtp-", "eagle3-"];
 
 pub const EXIT_MISSING: u8 = 1;
 pub const EXIT_INCOMPLETE: u8 = 2;
@@ -184,6 +185,38 @@ fn is_weight(p: &Path) -> bool {
     WEIGHT_SUFFIXES.iter().any(|s| name.ends_with(s))
 }
 
+/// whether a fragment is an auto-emitted root draft sidecar glob (`dspark-*`, `mtp-*`, etc.).
+pub fn is_draft_sidecar_glob(fragment: &str) -> bool {
+    let lower = fragment.to_ascii_lowercase();
+    !lower.contains('/')
+        && lower.ends_with('*')
+        && DRAFT_SIDECAR_PREFIXES.iter().any(|p| lower.starts_with(p))
+}
+
+/// whether a fragment is the auto-emitted `mmproj` sidecar token.
+pub fn is_mmproj_fragment(fragment: &str) -> bool {
+    fragment.eq_ignore_ascii_case("mmproj")
+}
+
+/// relative `/` paths of all files currently present in a repo's cached snapshot.
+pub fn cached_rel_files(repo_base: &str) -> Vec<String> {
+    let Some(snapshot) = scan_snapshot(repo_base) else {
+        return vec![];
+    };
+    let mut all = Vec::new();
+    collect_files(&snapshot, &mut all);
+    let mut out: Vec<String> = all
+        .into_iter()
+        .filter_map(|p| {
+            p.strip_prefix(&snapshot)
+                .ok()
+                .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
 fn resolve_primary(snapshot: &Path, quant: Option<&str>) -> Vec<PathBuf> {
     let Some(quant) = quant.filter(|q| !q.is_empty()) else {
         let mut items: Vec<PathBuf> = fs::read_dir(snapshot)
@@ -197,7 +230,21 @@ fn resolve_primary(snapshot: &Path, quant: Option<&str>) -> Vec<PathBuf> {
     };
     let matches = iglob(snapshot, &as_glob(quant));
     if quant.to_ascii_lowercase().starts_with("mmproj") {
-        return matches.into_iter().filter(|p| is_mmproj(p)).collect();
+        return matches
+            .into_iter()
+            .filter(|p| is_mmproj(p) && p.parent() == Some(snapshot))
+            .collect();
+    }
+    if is_draft_sidecar_glob(quant) {
+        return matches
+            .into_iter()
+            .filter(|p| {
+                p.parent() == Some(snapshot)
+                    && p.extension()
+                        .and_then(OsStr::to_str)
+                        .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
+            })
+            .collect();
     }
     let primary: Vec<PathBuf> = matches.into_iter().filter(|p| !is_mmproj(p)).collect();
     let weights: Vec<PathBuf> = primary.iter().filter(|p| is_weight(p)).cloned().collect();
@@ -343,10 +390,8 @@ pub fn locate_all_in(ref_str: &str, snapshot_dir: Option<&Path>) -> (Vec<PathBuf
     (files, complete)
 }
 
-/// case-insensitive `--include` globs for `hf download`, since hf's fnmatch is case-sensitive.
-pub fn includes_for(fragment: &str) -> Vec<String> {
-    let pat: String = fragment
-        .chars()
+fn ci_pattern(s: &str) -> String {
+    s.chars()
         .map(|c| {
             if c.is_ascii_alphabetic() {
                 format!("[{}{}]", c.to_ascii_uppercase(), c.to_ascii_lowercase())
@@ -354,9 +399,29 @@ pub fn includes_for(fragment: &str) -> Vec<String> {
                 c.to_string()
             }
         })
-        .collect();
+        .collect()
+}
+
+/// case-insensitive `--include` globs for `hf download`, since hf's fnmatch is case-sensitive.
+///
+/// llama.cpp only auto-loads sidecars (`mmproj`, `dspark-*`, `mtp-*`, `dflash-*`,
+/// `eagle3-*`) from the repo root or a directory prefix of the primary model (which
+/// the primary quant pattern already covers), so auto-sidecars stay root-only `.gguf`
+/// and never pull sibling archive folders like `dspark/` or `MTP/`.
+pub fn includes_for(fragment: &str) -> Vec<String> {
+    if is_mmproj_fragment(fragment) {
+        return vec![format!("{}*.gguf", ci_pattern(fragment))];
+    }
+    if is_draft_sidecar_glob(fragment) {
+        return vec![format!("{}.gguf", ci_pattern(fragment))];
+    }
+    let pat = ci_pattern(fragment);
     if fragment.contains('*') {
-        vec![pat.clone(), format!("*/{}", pat)]
+        if fragment.contains('/') {
+            vec![pat]
+        } else {
+            vec![pat.clone(), format!("*/{}", pat)]
+        }
     } else {
         vec![format!("*{}*", pat)]
     }

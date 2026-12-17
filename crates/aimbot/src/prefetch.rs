@@ -49,21 +49,48 @@ fn parse_size(s: &str) -> u64 {
     (num * mult) as u64
 }
 
-/// parse `"Will download N file(s) (out of M) totalling <size>."`.
-fn parse_dry_run(out: &str) -> Option<(u64, u64)> {
+/// parsed output of `hf download <repo> --dry-run`.
+struct DryRun {
+    count: u64,
+    bytes: u64,
+    files: Vec<(String, u64)>,
+}
+
+/// parse `"Will download N file(s) (out of M) totalling <size>."` and the optional
+/// `file\tsize` table emitted by `hf download --dry-run`.
+fn parse_dry_run(out: &str) -> Option<DryRun> {
     let after = out.split("Will download ").nth(1)?;
     let count: u64 = after.split_whitespace().next()?.parse().ok()?;
     let total_part = after.split("totalling ").nth(1)?;
-    let size_str = total_part.split('.').next().unwrap_or(total_part);
-    // keep decimal point in e.g. "1.5 G."
     let size_str = total_part
-        .strip_suffix('.')
-        .or_else(|| total_part.lines().next().map(|l| l.trim_end_matches('.')))
-        .unwrap_or(size_str);
-    Some((count, parse_size(size_str)))
+        .lines()
+        .next()
+        .unwrap_or(total_part)
+        .trim()
+        .trim_end_matches('.');
+    let mut files = Vec::new();
+    let mut in_table = false;
+    for line in out.lines() {
+        let trimmed = line.trim();
+        if trimmed == "file\tsize" {
+            in_table = true;
+            continue;
+        }
+        if in_table && let Some((path, sz)) = trimmed.split_once('\t') {
+            let path = path.trim();
+            if !path.is_empty() {
+                files.push((path.to_string(), parse_size(sz)));
+            }
+        }
+    }
+    Some(DryRun {
+        count,
+        bytes: parse_size(size_str),
+        files,
+    })
 }
 
-fn dry_run(repo: &str, includes: &[String]) -> Option<(u64, u64)> {
+fn dry_run(repo: &str, includes: &[String]) -> Option<DryRun> {
     let mut cmd = Command::new(HF_BIN);
     cmd.args(["download", repo, "--dry-run"]);
     for inc in includes {
@@ -79,6 +106,186 @@ fn dry_run(repo: &str, includes: &[String]) -> Option<(u64, u64)> {
         String::from_utf8_lossy(&out.stderr)
     );
     parse_dry_run(&combined)
+}
+
+fn sidecar_keyword(frag: &str) -> Option<(&'static str, bool)> {
+    let lower = frag.to_ascii_lowercase();
+    if lower == SIDECAR_FRAGMENT {
+        return Some(("mmproj", false));
+    }
+    if !cache::is_draft_sidecar_glob(frag) {
+        return None;
+    }
+    for kw in ["dspark-", "dflash-", "mtp-", "eagle3-"] {
+        if lower.starts_with(kw) {
+            return Some((kw, true));
+        }
+    }
+    None
+}
+
+fn is_any_sidecar_file(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    ["mmproj", "dspark-", "dflash-", "mtp-", "eagle3-"]
+        .iter()
+        .any(|kw| name.contains(kw))
+}
+
+/// mirror llama.cpp's `extract_quant_bits`: first digit run inside the quant token.
+fn extract_quant_bits(name: &str) -> i32 {
+    let base = name.rsplit('/').next().unwrap_or(name);
+    let stem = base
+        .strip_suffix(".gguf")
+        .or_else(|| base.strip_suffix(".GGUF"))
+        .unwrap_or(base);
+    let stem = if stem.len() > 15 && &stem.as_bytes()[stem.len() - 9..stem.len() - 5] == b"-of-" {
+        &stem[..stem.len() - 15]
+    } else {
+        stem
+    };
+    let stem = stem
+        .strip_suffix("_Old")
+        .or_else(|| stem.strip_suffix("_old"))
+        .unwrap_or(stem);
+    let token = stem
+        .rsplit('-')
+        .find(|t| t.bytes().any(|b| b.is_ascii_digit()))
+        .unwrap_or(stem);
+    let digits: String = token
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    digits.parse::<i32>().unwrap_or(0)
+}
+
+fn dir_parts(path: &str) -> Vec<&str> {
+    let mut parts: Vec<&str> = path.split('/').collect();
+    parts.pop();
+    parts
+}
+
+/// pick the single sidecar gguf llama.cpp's `find_best_sibling` loads for `(model_dir, tag)`.
+fn best_sibling(
+    candidates: &[String],
+    model_dir: &[&str],
+    tag: &str,
+    keyword: &str,
+    is_draft: bool,
+) -> Option<String> {
+    let model_bits = extract_quant_bits(tag);
+    let tag_needle = format!("-{}.", tag.to_ascii_uppercase());
+    let mut best: Option<(usize, bool, bool, i32, String)> = None;
+    for path in candidates {
+        let lower = path.to_ascii_lowercase();
+        let name = lower.rsplit('/').next().unwrap_or(&lower);
+        if !lower.ends_with(".gguf") || !name.contains(keyword) {
+            continue;
+        }
+        let sib_dir = dir_parts(path);
+        if sib_dir.len() > model_dir.len() || model_dir[..sib_dir.len()] != sib_dir[..] {
+            continue;
+        }
+        let depth = sib_dir.len();
+        let exact = is_draft && !tag.is_empty() && path.to_ascii_uppercase().contains(&tag_needle);
+        let not_old = !lower.ends_with("_old.gguf");
+        let neg_diff = -(extract_quant_bits(path) - model_bits).abs();
+        let key = (depth, exact, not_old, neg_diff);
+        if best.as_ref().is_none_or(|b| key > (b.0, b.1, b.2, b.3)) {
+            best = Some((depth, exact, not_old, neg_diff, path.clone()));
+        }
+    }
+    best.map(|b| b.4)
+}
+
+/// narrow broad auto-sidecar globs (`mmproj`, `dspark-*`, etc.) to the exact
+/// single file(s) llama-server loads, dropping duplicate variants before fetch.
+fn narrow_job(
+    repo: &str,
+    frags: &[String],
+    includes: &[String],
+    dry: &DryRun,
+) -> (Vec<String>, u64, u64) {
+    if dry.files.is_empty() || frags.is_empty() {
+        return (includes.to_vec(), dry.count, dry.bytes);
+    }
+    let sidecars: Vec<(&str, (&'static str, bool))> = frags
+        .iter()
+        .filter_map(|f| Some((f.as_str(), sidecar_keyword(f)?)))
+        .collect();
+    let primaries: Vec<&str> = frags
+        .iter()
+        .filter(|f| !f.is_empty() && sidecar_keyword(f).is_none())
+        .map(String::as_str)
+        .collect();
+    if sidecars.is_empty() || primaries.is_empty() {
+        return (includes.to_vec(), dry.count, dry.bytes);
+    }
+    let cached = cache::cached_rel_files(repo);
+    let mut all_files: Vec<String> = cached
+        .iter()
+        .cloned()
+        .chain(dry.files.iter().map(|(p, _)| p.clone()))
+        .collect();
+    all_files.sort();
+    all_files.dedup();
+
+    let primary_dirs: Vec<(&str, Vec<&str>)> = primaries
+        .iter()
+        .map(|p| {
+            let pat = format!("*{}*", p);
+            let dir = all_files
+                .iter()
+                .find(|f| {
+                    f.to_ascii_lowercase().ends_with(".gguf")
+                        && !is_any_sidecar_file(f)
+                        && cache::glob_match(&pat, f)
+                })
+                .map(|f| dir_parts(f.as_str()))
+                .unwrap_or_default();
+            (*p, dir)
+        })
+        .collect();
+
+    let mut narrowed_inc: Vec<String> = primaries
+        .iter()
+        .flat_map(|p| cache::includes_for(p))
+        .collect();
+    let mut dropped: BTreeSet<String> = BTreeSet::new();
+    for (sfrag, (kw, is_draft)) in sidecars {
+        let mut winners: BTreeSet<String> = BTreeSet::new();
+        for (ptag, pdir) in &primary_dirs {
+            if let Some(w) = best_sibling(&all_files, pdir, ptag, kw, is_draft) {
+                winners.insert(w);
+            }
+        }
+        if winners.is_empty() {
+            narrowed_inc.extend(cache::includes_for(sfrag));
+            continue;
+        }
+        for (path, _) in &dry.files {
+            let lower = path.to_ascii_lowercase();
+            let name = lower.rsplit('/').next().unwrap_or(&lower);
+            if lower.ends_with(".gguf") && name.contains(kw) && !winners.contains(path) {
+                dropped.insert(path.clone());
+            }
+        }
+        narrowed_inc.extend(winners);
+    }
+    narrowed_inc.sort();
+    narrowed_inc.dedup();
+
+    if dropped.is_empty() {
+        return (narrowed_inc, dry.count, dry.bytes);
+    }
+    let kept_files: Vec<&(String, u64)> = dry
+        .files
+        .iter()
+        .filter(|(p, _)| !dropped.contains(p))
+        .collect();
+    let new_count = kept_files.len() as u64;
+    let new_bytes: u64 = kept_files.iter().map(|(_, s)| *s).sum();
+    (narrowed_inc, new_count, new_bytes)
 }
 
 /// whether `refs/main` names a revision whose snapshot directory is not on disk.
@@ -180,9 +387,9 @@ fn spawn_blob_poller(
     })
 }
 
-type DryRunResult = Option<(u64, u64)>;
+type DryRunResult = Option<(Vec<String>, u64, u64)>;
 
-fn scan_dry_runs(unique: &[(String, Vec<String>)], quiet: bool) -> Vec<DryRunResult> {
+fn scan_dry_runs(unique: &[(String, Vec<String>, Vec<String>)], quiet: bool) -> Vec<DryRunResult> {
     let total = unique.len();
     if total == 0 {
         return Vec::new();
@@ -200,13 +407,13 @@ fn scan_dry_runs(unique: &[(String, Vec<String>)], quiet: bool) -> Vec<DryRunRes
                     if i >= total {
                         break;
                     }
-                    let (repo, inc) = &unique[i];
-                    let res = dry_run(repo, inc);
+                    let (repo, frags, inc) = &unique[i];
+                    let res = dry_run(repo, inc).map(|d| narrow_job(repo, frags, inc, &d));
                     let n = done_cnt.fetch_add(1, Ordering::Relaxed) + 1;
                     if !quiet {
-                        let summary = match res {
-                            Some((0, _)) => "up to date".to_string(),
-                            Some((c, sz)) => format!("{} files ({})", c, format_size(sz)),
+                        let summary = match &res {
+                            Some((_, 0, _)) => "up to date".to_string(),
+                            Some((_, c, sz)) => format!("{} files ({})", c, format_size(*sz)),
                             None => "unknown".to_string(),
                         };
                         println!("checking [{}/{}] {}: {}", n, total, repo, summary);
@@ -331,7 +538,7 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
 
     let (adhoc, names): (Vec<String>, Vec<String>) =
         positional.into_iter().partition(|a| a.contains('/'));
-    let mut jobs: Vec<(String, Vec<String>)> = Vec::new();
+    let mut jobs: Vec<(String, Vec<String>, Vec<String>)> = Vec::new();
     let mut doc_opt = None;
     if adhoc.is_empty() || !names.is_empty() {
         let doc = load_swap_doc(config, swap, data.as_deref())?;
@@ -346,45 +553,48 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
             }
         };
         for (repo, frags) in refs {
-            let inc = if frags.is_empty() || frags.contains("") {
-                vec![]
+            let (frag_list, inc) = if frags.is_empty() || frags.contains("") {
+                (vec![], vec![])
             } else {
-                frags.iter().flat_map(|f| cache::includes_for(f)).collect()
+                let fl: Vec<String> = frags.into_iter().collect();
+                let ic = fl.iter().flat_map(|f| cache::includes_for(f)).collect();
+                (fl, ic)
             };
-            jobs.push((repo, inc));
+            jobs.push((repo, frag_list, inc));
         }
         doc_opt = Some(doc);
     }
     for spec in adhoc {
         let (repo, tag) = spec.split_once(':').unwrap_or((&spec, ""));
-        let mut inc = if tag.is_empty() {
-            vec![]
+        let (frag_list, inc) = if tag.is_empty() {
+            (vec![], vec![])
         } else {
-            cache::includes_for(tag)
+            let fl = vec![tag.to_string(), SIDECAR_FRAGMENT.to_string()];
+            let ic = fl.iter().flat_map(|f| cache::includes_for(f)).collect();
+            (fl, ic)
         };
-        if !tag.is_empty() {
-            inc.extend(cache::includes_for(SIDECAR_FRAGMENT));
-        }
-        jobs.push((repo.to_string(), inc));
+        jobs.push((repo.to_string(), frag_list, inc));
     }
 
     let mut seen: BTreeSet<(String, Vec<String>)> = BTreeSet::new();
     let mut unique = Vec::new();
-    for (repo, mut inc) in jobs {
+    for (repo, mut frags, mut inc) in jobs {
+        frags.sort();
+        frags.dedup();
         inc.sort();
         inc.dedup();
         if seen.insert((repo.clone(), inc.clone())) {
-            unique.push((repo, inc));
+            unique.push((repo, frags, inc));
         }
     }
 
     let scanned = scan_dry_runs(&unique, quiet);
     let mut to_fetch = Vec::new();
     let mut to_skip = Vec::new();
-    for ((repo, inc), res) in unique.into_iter().zip(scanned) {
+    for ((repo, _, inc), res) in unique.into_iter().zip(scanned) {
         match res {
-            Some((0, _)) if !force => to_skip.push((repo, inc)),
-            Some((c, s)) => to_fetch.push((repo, inc, c, s)),
+            Some((ninc, 0, _)) if !force => to_skip.push((repo, ninc)),
+            Some((ninc, c, s)) => to_fetch.push((repo, ninc, c, s)),
             None => to_fetch.push((repo, inc, 0, 0)),
         }
     }

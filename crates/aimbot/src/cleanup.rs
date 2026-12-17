@@ -14,11 +14,18 @@ use std::process::Command;
 
 const HF_BIN: &str = "hf";
 const WEIGHT_EXTS: [&str; 3] = ["gguf", "safetensors", "bin"];
+const PARTIAL_SUFFIXES: [&str; 2] = [".incomplete", ".downloadInProgress"];
 
 struct Repair {
     kind: &'static str,
     path: PathBuf,
     why: String,
+}
+
+struct IncompleteBlob {
+    repo_id: String,
+    path: PathBuf,
+    size: u64,
 }
 
 fn walk_all(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -151,6 +158,105 @@ fn repo_name(base: &Path) -> String {
     name.strip_prefix("models--")
         .unwrap_or(name)
         .replacen("--", "/", 1)
+}
+
+fn is_partial_blob(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| PARTIAL_SUFFIXES.iter().any(|s| n.ends_with(s)))
+}
+
+/// paths currently held open by live processes on this host (best-effort, linux `/proc`).
+fn open_paths() -> BTreeSet<PathBuf> {
+    let mut out = BTreeSet::new();
+    #[cfg(target_os = "linux")]
+    if let Ok(proc_rd) = fs::read_dir("/proc") {
+        for pid_entry in proc_rd.flatten() {
+            let is_pid = pid_entry
+                .file_name()
+                .to_str()
+                .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
+            if !is_pid {
+                continue;
+            }
+            let Ok(fd_rd) = fs::read_dir(pid_entry.path().join("fd")) else {
+                continue;
+            };
+            for fd in fd_rd.flatten() {
+                if let Ok(target) = fs::read_link(fd.path()) {
+                    if let Ok(canon) = fs::canonicalize(&target) {
+                        out.insert(canon);
+                    }
+                    out.insert(target);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// find `*.incomplete` and `*.downloadInProgress` blobs under `root/models--*/blobs/`,
+/// splitting stale leftovers from files currently open by an active download.
+fn find_incomplete_blobs(
+    root: &Path,
+    skip_repos: &BTreeSet<&str>,
+) -> (Vec<IncompleteBlob>, Vec<IncompleteBlob>) {
+    let Ok(rd) = fs::read_dir(root) else {
+        return (vec![], vec![]);
+    };
+    let mut found = Vec::new();
+    for entry in rd.flatten() {
+        let base = entry.path();
+        if !base
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("models--"))
+        {
+            continue;
+        }
+        let repo_id = repo_name(&base);
+        if skip_repos.contains(repo_id.as_str()) {
+            continue;
+        }
+        let blobs = base.join("blobs");
+        let Ok(brd) = fs::read_dir(&blobs) else {
+            continue;
+        };
+        for b in brd.flatten() {
+            let p = b.path();
+            if !is_partial_blob(&p) {
+                continue;
+            }
+            let Ok(meta) = fs::symlink_metadata(&p) else {
+                continue;
+            };
+            if meta.file_type().is_file() {
+                found.push(IncompleteBlob {
+                    repo_id: repo_id.clone(),
+                    path: p,
+                    size: meta.len(),
+                });
+            }
+        }
+    }
+    if found.is_empty() {
+        return (vec![], vec![]);
+    }
+    found.sort_by(|a, b| a.repo_id.cmp(&b.repo_id).then_with(|| a.path.cmp(&b.path)));
+    let open = open_paths();
+    let (mut stale, mut active) = (Vec::new(), Vec::new());
+    for item in found {
+        let in_use = open.contains(&item.path)
+            || fs::canonicalize(&item.path)
+                .ok()
+                .is_some_and(|c| open.contains(&c));
+        if in_use {
+            active.push(item);
+        } else {
+            stale.push(item);
+        }
+    }
+    (stale, active)
 }
 
 fn find_repairs(root: &Path) -> Vec<Repair> {
@@ -508,11 +614,28 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
         .into_iter()
         .filter(|(b, _)| !deleted_ids.contains(repo_name(b).as_str()))
         .collect();
+    let (incomplete_stale, incomplete_active) = find_incomplete_blobs(&root, &deleted_ids);
 
     let stale_links = links::find_stale_links(&doc);
     println!("managed repos to keep (fully): {}", full_keep.len());
     println!("managed repos with stale files to prune: {}", partial.len());
     println!("managed repos to delete: {}", full_delete.len());
+    if !incomplete_stale.is_empty() {
+        let total: u64 = incomplete_stale.iter().map(|b| b.size).sum();
+        println!(
+            "incomplete blobs to prune: {} ({})",
+            incomplete_stale.len(),
+            format_size(total)
+        );
+    }
+    if !incomplete_active.is_empty() {
+        let total: u64 = incomplete_active.iter().map(|b| b.size).sum();
+        println!(
+            "kept (active download): {} incomplete blob(s) ({})",
+            incomplete_active.len(),
+            format_size(total)
+        );
+    }
     if !stale_links.is_empty() {
         println!("stale model symlinks to prune: {}", stale_links.len());
     }
@@ -523,6 +646,7 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
     if full_delete.is_empty()
         && partial.is_empty()
         && superseded.is_empty()
+        && incomplete_stale.is_empty()
         && stale_links.is_empty()
     {
         println!("\nnothing to delete");
@@ -542,6 +666,14 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
                 let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
                 println!("  {}: {}", e.repo_id, name);
             }
+        }
+    }
+    if !incomplete_stale.is_empty() {
+        let total: u64 = incomplete_stale.iter().map(|b| b.size).sum();
+        println!("\nwould prune incomplete blobs ({}):", format_size(total));
+        for b in &incomplete_stale {
+            let name = b.path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            println!("  {}: {} ({})", b.repo_id, name, format_size(b.size));
         }
     }
     if !stale_links.is_empty() {
@@ -568,6 +700,23 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
         println!(">>> pruning {} ({} file(s))", e.repo_id, stale.len());
         for f in stale {
             delete_file_and_blob(f);
+        }
+    }
+    if !incomplete_stale.is_empty() {
+        let total: u64 = incomplete_stale.iter().map(|b| b.size).sum();
+        println!(
+            ">>> pruning {} incomplete blob(s) ({})",
+            incomplete_stale.len(),
+            format_size(total)
+        );
+        for b in &incomplete_stale {
+            if let Err(e) = fs::remove_file(&b.path) {
+                eprintln!(
+                    "!!! could not remove incomplete blob {}: {}",
+                    b.path.display(),
+                    e
+                );
+            }
         }
     }
     for (base, snap) in &superseded {

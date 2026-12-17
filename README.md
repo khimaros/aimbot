@@ -642,10 +642,13 @@ the operational subcommands share the same registry and cache rules:
   cache natively (`HF_HUB_CACHE` / `HF_HOME`), handle sharded ggufs and scaled
   lora refs, shell out to `hf` only for downloads and full-repo deletions, and
   include `--repair` for unlistable cache pointers. `prefetch` scans repos in
-  parallel with `[i/N]` progress, streams `hf`'s native live progress bar on a
-  TTY, polls cache `blobs/` for periodic single-line progress when redirected
-  to a non-TTY log (`AIMBOT_PROGRESS_SECS`), and accepts `-q` to silence live
-  progress or `-v` to include `hf` stdout.
+  parallel with `[i/N]` progress, narrows root sidecars (`mmproj`, `dspark`,
+  `mtp`, `dflash`, `eagle3`) to the single `.gguf` `llama-server` loads, streams
+  `hf`'s native live progress bar on a TTY, polls cache `blobs/` for periodic
+  single-line progress when redirected to a non-TTY log (`AIMBOT_PROGRESS_SECS`),
+  and accepts `-q` to silence live progress or `-v` to include `hf` stdout.
+  `cleanup` also detects and prunes orphaned `*.incomplete` and
+  `*.downloadInProgress` blobs while skipping files held open by active downloads.
 - `clients` syncs `pi`, `opencode`, `goose`, `qwen`, and `llm` client configs
   from a live `/v1/models` endpoint (`--api-base`) or offline from a host
   config (`--config`), using atomic temp-file + rename writes so live file
