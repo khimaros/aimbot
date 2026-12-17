@@ -39,6 +39,7 @@ SPEECH_OUT = "data/artificial-analysis-speech.json"
 IMAGE_OUT = "data/artificial-analysis-image.json"
 VIDEO_OUT = "data/artificial-analysis-video.json"
 DECISION_OUT = "data/artificial-analysis-decision.json"
+CYBER_OUT = "data/artificial-analysis-cyber.json"
 
 # the leaderboard row no longer carries the model's metadata, and the coding and
 # agentic indices are gone from the site entirely -- artificial analysis publishes
@@ -328,6 +329,33 @@ BOARDS = {
             "omniscience": "scores.omniscienceDecisionScore",
             "hle": "scores.hleDecisionScore",
             "symmetry": "scores.invarianceSymmetry",
+        },
+    },
+    # defensive cybersecurity composite: equal-weight average of CWE-Bench-AA,
+    # DeepsecBench-AA, and CyberGym-E2E-AA. each row carries its own slug
+    # matching ids.aa (with release dates where AA reused a bare slug) plus
+    # per-eval pass rates and refusal rates.
+    "cyber": {
+        "url": "https://artificialanalysis.ai/evaluations/artificial-analysis-cyber-index",
+        "cache": "aa-cyber-index",
+        "match": '"scoreByEvaluation":',
+        "require": "score",
+        "out": CYBER_OUT,
+        "key": ["slug", "name"],
+        "fields": {
+            "name": "name",
+            "slug": "slug",
+            "creator": "creator.name",
+            "isOpenWeights": "isOpenWeights",
+            "deprecated": "deprecated",
+            "isReasoning": "isReasoning",
+            "releaseDate": "releaseDate",
+            "mitigationStatus": "mitigationStatus",
+            "cyberIndex": "score",
+            "refusalRate": "refusalRate",
+            "cweBench": "scoreByEvaluation.cwe-bench-aa",
+            "deepsecBench": "scoreByEvaluation.deepsecbench-aa",
+            "cyberGym": "scoreByEvaluation.cybergym-e2e-aa",
         },
     },
 }

@@ -582,6 +582,75 @@ def link_prefetch_and_cleanup_manage_stable_model_symlinks():
         eq((models_dir / MODEL_REPO / "Q8_0.gguf").is_symlink(), True, "cleanup kept active symlink")
 
 
+@test
+def prefetch_streams_progress_reports_scan_and_polls_non_tty_blobs():
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        cache = tmp / "cache"
+
+        hf = bindir / "hf"
+        hf.write_text(textwrap.dedent("""\
+            #!/usr/bin/env python3
+            import os, sys, time
+            from pathlib import Path
+            repo = sys.argv[2]
+            if "--dry-run" in sys.argv:
+                print("Will download 2 files (out of 2) totalling 2.0 MB.")
+                sys.exit(0)
+            sys.stderr.write("HF_PROGRESS_BAR %s\\n" % repo)
+            sys.stderr.flush()
+            blobs = Path(os.environ["HF_HUB_CACHE"]) / ("models--" + repo.replace("/", "--")) / "blobs"
+            blobs.mkdir(parents=True, exist_ok=True)
+            part = blobs / "abc.incomplete"
+            with open(part, "wb") as f:
+                f.write(b"x" * (512 * 1024))
+                f.flush()
+                time.sleep(0.15)
+                f.write(b"y" * (512 * 1024))
+                f.flush()
+                time.sleep(0.15)
+            sys.stdout.write("HF_STDOUT_PATH %s\\n" % repo)
+            sys.stdout.flush()
+            sys.exit(0)
+        """))
+        hf.chmod(0o755)
+        env = dict(
+            os.environ,
+            PATH="%s:%s" % (bindir, os.environ["PATH"]),
+            HF_HUB_CACHE=str(cache),
+            AIMBOT_PROGRESS_SECS="0.05",
+        )
+
+        # 1. default (non-tty): scan progress, [i/N] + cumulative fetch lines, live hf stderr, and blob poll line
+        r = aimbot(env, "prefetch", "--yes", "%s:Q8_0" % MODEL_REPO, VAE_REPO)
+        eq(r.returncode, 0, "prefetch --yes exits 0: %s" % r.stderr)
+        eq("checking [1/2]" in r.stdout and "checking [2/2]" in r.stdout, True,
+           "prints dry-run scan progress: %s" % r.stdout)
+        eq("[1/2] fetching" in r.stdout and "[2/2] fetching" in r.stdout, True,
+           "prints multi-repo [i/N] fetch counters: %s" % r.stdout)
+        eq("HF_PROGRESS_BAR " + MODEL_REPO in r.stderr, True,
+           "streams hf stderr live instead of swallowing it: %s" % r.stderr)
+        eq("HF_STDOUT_PATH" in r.stdout, False,
+           "hides noisy hf stdout path unless -v: %s" % r.stdout)
+        eq("  ... " + MODEL_REPO in r.stderr and "/s" in r.stderr, True,
+           "non-tty blob poller emits progress with rate: %s" % r.stderr)
+
+        # 2. -v streams hf stdout too
+        rv = aimbot(env, "prefetch", "--yes", "-v", "%s:Q8_0" % MODEL_REPO)
+        eq(rv.returncode, 0, "prefetch -v exits 0: %s" % rv.stderr)
+        eq("HF_STDOUT_PATH " + MODEL_REPO in rv.stdout, True,
+           "-v streams hf stdout: %s" % rv.stdout)
+
+        # 3. -q suppresses scan progress, hf stderr, and blob polling
+        rq = aimbot(env, "prefetch", "--yes", "-q", "%s:Q8_0" % MODEL_REPO)
+        eq(rq.returncode, 0, "prefetch -q exits 0: %s" % rq.stderr)
+        eq("checking [" in rq.stdout, False, "-q hides scan lines: %s" % rq.stdout)
+        eq("HF_PROGRESS_BAR" in rq.stderr, False, "-q suppresses hf stderr: %s" % rq.stderr)
+        eq("  ... " in rq.stderr, False, "-q disables non-tty poller: %s" % rq.stderr)
+
+
 def main():
     build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
                            cwd=ROOT)

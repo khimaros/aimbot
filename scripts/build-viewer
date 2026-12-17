@@ -221,6 +221,14 @@ QUANT_EVIDENCE = [
       "card.terminalbench_hard", "card.terminalbench_science",
       "card.terminalbench_v40", "card.terminalbench_v41"]),
 
+    ("cyber", True, 1.0,
+     "defensive cybersecurity pass rates (vulnerability patching, security "
+     "auditing, exploit reproduction); same quantization sensitivity as "
+     "software-agent code (exponent 1.0), kept separate from code so general "
+     "coding scores do not impute unmeasured cyber benchmarks",
+     ["aa-cyber.cwe_bench", "aa-cyber.deepsecbench", "aa-cyber.cybergym",
+      "card.cybergym"]),
+
     ("longctx", True, 1.35,
      "long-context retrieval degrades steepest under low-bit quantization, "
      "so it carries a steeper exponent (1.35) than single-turn code",
@@ -294,7 +302,7 @@ QUANT_EVIDENCE = [
     ("composite", False, 0.0,
      "a composite of the others, so discounting it would apply the curve "
      "again on top of components it does not cover",
-     ["aa4.intelligence", "aa5.intelligence",
+     ["aa4.intelligence", "aa5.intelligence", "aa-cyber.index",
       "livebench.score", "livebench2.score"]),
 
     ("elo", False, 0.0,
@@ -596,6 +604,10 @@ GROUPS = [
      "model v5 left out still has a score. scicode and terminal-bench 2.1 carry "
      "its default weight, below v5's, and the index and omniscience numbers are "
      "frozen at their last v4 values."),
+    ("artificial analysis cyber", "defensive cybersecurity composite over three "
+     "equal-weight evals: cwe-bench-aa (vulnerability patching), deepsecbench-aa "
+     "(security review), and cybergym-e2e-aa (exploit reproduction). weighted in "
+     "the cybersecurity preset and at zero in the default composite."),
     ("gbench", "models play generated games against each other, so there is no "
      "public problem set to train against and outcomes are decided by play."),
     ("gbench languages", "success rate per language, rolled up from the games "

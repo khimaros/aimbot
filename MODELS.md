@@ -626,9 +626,10 @@ so picking one here and picking it on screen give the same answer.
 | weighting | top four |
 |---|---|
 | balanced ranking | **qwen3.8 flash next 68.9** > glm-5.3-flash 67.5 > qwen4 35b a3b 66.6 > nanbeige4.3 33b 64.3 |
-| writing code | **qwen3.8 flash next 70.6** > glm-5.3-flash 66.3 > mimo v2.6 flash 61.1 > qwen4 35b a3b 58.9 |
+| writing code | **qwen3.8 flash next 70.6** > glm-5.3-flash 66.3 > mimo v2.6 flash 60.9 > qwen4 35b a3b 58.9 |
 | agentic and tool use | **ling 3.2 air 72.4** > qwen3.8 flash next 68.6 > nanbeige4.3 33b 68.6 > glm-5.3-flash 68.2 |
 | ml development and kernels | **qwen3.8 flash next 74.1** > qwen4 35b a3b 64.7 > ling 3.2 air 61.3 > glm-5.3-flash 60.0 |
+| cybersecurity | **qwen3.8 flash next 62.4** > nanbeige4.3 33b 58.7 > qwen4 35b a3b 58.0 > ling 3.2 air 57.9 |
 | research and knowledge work | **qwen4 35b a3b 74.0** > qwen3.8 27b 71.7 > qwen3.8 flash next 70.1 > glm-5.3-flash 64.5 |
 | chat and general assistant | **glm-5.3-flash 71.4** > qwen3.8 27b 67.3 > qwen4 35b a3b 60.5 > deepseek v4 flash 0731 58.6 |
 | factual and careful | **qwen4 35b a3b 78.0** > lfm3 1.7b 67.5 > nanbeige4.3 33b 66.3 > ling 3.0 flash vl 64.9 |
@@ -752,10 +753,10 @@ adjusting them would be extrapolation.
 | qwen4 35b a3b | **66.6** | - | - | - | - | - | - | - | 55% |
 | nanbeige4.3 33b | **64.3** | - | - | - | - | - | - | 66 | 55% |
 | qwen3.8 27b | **63.2** | 46.6 | 79.7 | 0.336 | 1435 | - | 0.8 | 74 | 80% |
-| mimo v2.6 flash | **62.4** | 42.5 | - | 0.512 | 1448 | - | 0.5 | 51 | 85% |
+| mimo v2.6 flash | **62.4** | 42.5 | - | 0.512 | 1448 | - | 0.5 | 48 | 85% |
 | ling 3.2 air | **60.8** | - | - | - | - | - | - | - | 50% |
 | inkling 2 mini | **54.2** | - | - | - | 1367 | - | 0.5 | 48 | 65% |
-| deepseek v4 flash 0731 | **53.3** | 43.9 | 68.6 | 0.420 | 1436 | 33.6 | 0.8 | 48 | 45% |
+| deepseek v4 flash 0731 | **53.3** | 43.9 | 68.6 | 0.420 | 1436 | 33.6 | 0.8 | 39 | 45% |
 | inkling small | **49.9** | 47.6 | 52.7 | - | 1405 | - | 0.6 | 58 | 70% |
 | qwen3.6 27b | **47.6** | 42.8 | 60.6 | 0.356 | - | 34.3 | 0.8 | 71 | 35% |
 | ling 3.0 flash vl | **46.7** | 44.0 | 64.1 | - | - | - | - | - | 35% |
@@ -802,7 +803,7 @@ adjusting them would be extrapolation.
 | bonsai 27b | **-** | - | - | - | - | - | 0.5 | - | 5% |
 | coder390 efficientthink 27b | **-** | - | - | - | - | - | - | - | 5% |
 | darwin 27b rsi | **-** | - | - | - | - | - | - | 3 | 0% |
-| deepseek v4 flash vision exp | **-** | - | - | - | - | - | 0.5 | 52 | 5% |
+| deepseek v4 flash vision exp | **-** | - | - | - | - | - | 0.5 | 37 | 5% |
 | diffusiongemma 26b a4b | **-** | - | 12.3 | - | - | - | 0.5 | 40 | 15% |
 | embeddinggemma-2 | **-** | - | - | - | - | - | 0.5 | - | 5% |
 | embeddinggemma-300m | **-** | - | - | - | - | - | 0.5 | - | 5% |
@@ -841,7 +842,7 @@ adjusting them would be extrapolation.
 | nemotron 3.5 bolt e4b | **-** | - | - | - | - | - | - | - | 5% |
 | nemotron-3-nano-30b-a3b | **-** | - | - | - | 1314 | - | 0.5 | 38 | 15% |
 | ornith 1.0 35b | **-** | - | - | - | - | - | 0.5 | 45 | 5% |
-| ornith 1.5 122b | **-** | - | - | - | - | - | 0.5 | 80 | 5% |
+| ornith 1.5 122b | **-** | - | - | - | - | - | 0.5 | 75 | 5% |
 | ornith 1.5 35b a3b | **-** | - | - | - | - | - | 0.5 | 53 | 5% |
 | ornith 1.5 9b | **-** | - | - | - | - | - | 0.6 | 41 | 5% |
 | ornith-1.0-9b | **-** | - | - | - | - | - | 0.5 | 20 | 5% |
@@ -6197,7 +6198,7 @@ method rather than a judgement.
 | gigachat4 37b a4b | - | no source measures it, so the composite has nothing to place it on |
 | ernie 5.5 flash preview | aa | no quant of it fits this box |
 | deepseek v4 pro 0813 | aa, epoch, gbench, livebench, lmarena, swerebench | no quant of it fits this box |
-| deepseek v4.1 flash | aa, epoch, gbench, livebench, seal | no quant of it fits this box |
+| deepseek v4.1 flash | aa, aa-cyber, epoch, gbench, livebench, seal | no quant of it fits this box |
 | deepseek v4.1 flash 1017 | aa, epoch, gbench, livebench2 | no quant of it fits this box |
 | deepseek v4.1 flash 1214 | aa | no quant of it fits this box |
 | ling 3.1 flash 1019 | aa | no quant of it fits this box |

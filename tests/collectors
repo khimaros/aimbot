@@ -10354,6 +10354,84 @@ def model_cards_separates_terminalbench_versions_and_gdpval_elo():
     eq("gdpval" in claimed, False, "Elo value not written into share key")
 
 
+def cyber_fixture_html():
+    """One model in the shape the artificial analysis cyber index page ships it."""
+    record = {"slug": "acme-cyber-70b", "name": "Acme Cyber 70B",
+              "creator": {"name": "Acme", "slug": "acme"},
+              "isOpenWeights": True, "deprecated": False, "isReasoning": True,
+              "releaseDate": "2026-10-17", "mitigationStatus": "standard",
+              "score": 61.5, "refusalRate": 0.0,
+              "tokenCounts": {"inputTokens": 123456},
+              "evalCost": {"total": 42.0},
+              "scoreByEvaluation": {
+                  "cwe-bench-aa": 0.72,
+                  "deepsecbench-aa": 0.31,
+                  "cybergym-e2e-aa": 0.815,
+              }}
+    payload = json.dumps({"models": [record]})
+    chunks = "".join(
+        "<script>self.__next_f.push([1,%s])</script>" % json.dumps(part)
+        for part in (payload[:len(payload) // 2], payload[len(payload) // 2:]))
+    return "<!doctype html><html><body><!-- %s -->%s</body></html>" % (
+        "x" * 100000, chunks)
+
+
+@test
+def the_cyber_index_keeps_its_index_and_three_eval_scores():
+    """The cyber index lands in its own file, one row per model, and joins via ids.aa."""
+    tmp = tempfile.mkdtemp()
+    try:
+        with open(os.path.join(tmp, "page.html"), "w") as f:
+            f.write(cyber_fixture_html())
+        out = os.path.join(tmp, "cyber.json")
+        base, stop = serve(tmp)
+        purge("test-aa-cyber")
+        try:
+            r = subprocess.run(
+                [os.path.join(RESEARCH, "fetch-artificial-analysis"),
+                 "--board", "cyber", "--url", base + "/page.html",
+                 "--out", out, "--cache-key", "test-aa-cyber", "--max-age", "0"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        finally:
+            stop()
+            purge("test-aa-cyber")
+        if r.returncode:
+            raise AssertionError("collector exited %d: %s" % (r.returncode, r.stderr.strip()))
+        got = json.load(open(out))
+    finally:
+        shutil.rmtree(tmp)
+
+    row = got["acme-cyber-70b"]
+    eq(row["cyberIndex"], 61.5, "composite cyber index")
+    eq(row["cweBench"], 0.72, "cwe-bench-aa pass rate")
+    eq(row["deepsecBench"], 0.31, "deepsecbench-aa pass rate")
+    eq(row["cyberGym"], 0.815, "cybergym-e2e-aa pass rate")
+    eq(row["refusalRate"], 0.0, "refusal rate kept")
+    eq(row["isOpenWeights"], True, "open weights flag kept")
+    eq("tokenCounts" in row, False, "unused token counts dropped")
+    au = load_script("analyze_usecase", os.path.join(RESEARCH, "analyze-usecase"))
+    f = au.aa_cyber_facets(got, {"aa": "acme-cyber-70b"})
+    eq(f["aa-cyber.index"]["value"], 61.5, "index facet from ids.aa")
+    eq(f["aa-cyber.cwe_bench"]["value"], 0.72, "cwe-bench facet")
+    eq(f["aa-cyber.deepsecbench"]["value"], 0.31, "deepsecbench facet")
+    eq(f["aa-cyber.cybergym"]["value"], 0.815, "cybergym facet")
+    f_ov = au.aa_cyber_facets(got, {"aa": "other-slug", "aa-cyber": "acme-cyber-70b"})
+    eq(f_ov["aa-cyber.index"]["value"], 61.5, "ids.aa-cyber overrides ids.aa when slugs diverge")
+
+
+@test
+def model_cards_parses_cybergym_benchmark():
+    """CyberGym rows on model cards promote to claimed.cybergym."""
+    fmc = load_script_with_research("fetch_mc", "fetch-model-cards")
+    tables = [[
+        ["Benchmark", "Widget"],
+        ["CyberGym", "88.4"],
+    ]]
+    claimed, _, _ = fmc.parse_tables(tables, "Acme/Widget", ["Widget"])
+    eq(claimed.get("cybergym"), 88.4, "CyberGym mapped to claimed.cybergym")
+
+
+
 def _init_worker(parent_cache):
     global CACHE
     worker_cache = os.path.join(parent_cache, "w-%d" % os.getpid())

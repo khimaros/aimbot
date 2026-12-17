@@ -209,6 +209,10 @@ SOURCES = {
                     "file": "data/artificial-analysis-decision.json",
                     "url": "https://artificialanalysis.ai/evaluations/"
                            "artificial-analysis-decision-index"},
+    "aa-cyber": {"label": "artificial analysis cyber index",
+                 "file": "data/artificial-analysis-cyber.json",
+                 "url": "https://artificialanalysis.ai/evaluations/"
+                        "artificial-analysis-cyber-index"},
     "livebench": {"label": "livebench",
                   "file": "data/livebench.json",
                   "url": "https://livebench.ai/"},
@@ -246,6 +250,9 @@ USE_FOR = {
     "aa5.hle_diamond": "science / reasoning",
     "aa5.critpt_hard": "physics",
     "aa5.mlcr": "long context",
+    "aa-cyber.cwe_bench": "cybersecurity",
+    "aa-cyber.deepsecbench": "cybersecurity",
+    "aa-cyber.cybergym": "cybersecurity",
     "gbench.agentic": "agentic / tool use",
     "gbench.oneshot": "one-shot coding", "swerebench.resolved": "real-world bug fixing",
     "seal.swe_atlas": "real-world bug fixing",
@@ -653,6 +660,34 @@ def aa_decision_facets(board, ids):
             if row.get(field) is not None}
 
 
+# defensive cybersecurity composite and its three equal-weight evals:
+# cwe-bench-aa (vulnerability patching), deepsecbench-aa (security auditing),
+# and cybergym-e2e-aa (end-to-end poc reproduction). joins via ids.aa, with an
+# optional ids.aa-cyber override where the cyber board dates a reused slug.
+AA_CYBER_AXES = [
+    ("index", "cyberIndex", "cyber index", "index"),
+    ("cwe_bench", "cweBench", "cwe-bench-aa (vulnerability patching)", "share"),
+    ("deepsecbench", "deepsecBench", "deepsecbench-aa (security auditing)", "share"),
+    ("cybergym", "cyberGym", "cybergym-e2e-aa (exploit reproduction)", "share"),
+]
+
+
+def aa_cyber_facets(board, ids):
+    """Artificial analysis' cyber index and its three defensive security evals."""
+    slug = ids.get("aa-cyber") or ids.get("aa")
+    row = board.get(slug) or {}
+    if not row:
+        return {}
+    refusal = row.get("refusalRate")
+    note = ("refusal rate %.1f%%" % (refusal * 100)) if refusal else None
+    return {"aa-cyber.%s" % suffix: {
+                "value": row[field], "label": label, "unit": unit,
+                "group": "artificial analysis cyber",
+                "ref": ref("aa-cyber", slug, note, row)}
+            for suffix, field, label, unit in AA_CYBER_AXES
+            if row.get(field) is not None}
+
+
 # one shape, two questions, so they are generated from a table rather than
 # written twice
 SHOWDOWN_BOARDS = [
@@ -974,6 +1009,7 @@ def build(bt, registry):
     jev = load("jevbench").get("systems") or {}
     jev_revision = (load("jevbench").get("meta") or {}).get("revision")
     decisions = load("artificial-analysis-decision")
+    cyber = load("artificial-analysis-cyber")
     livebench = load("livebench")
     livebench2 = load("livebench2")
     seal = load("seal")
@@ -1012,6 +1048,7 @@ def build(bt, registry):
         facets.update(video_facets(videos, lm_videos, ids, lm_open))
         facets.update(jev_facets(jev, ids, jev_revision))
         facets.update(aa_decision_facets(decisions, ids))
+        facets.update(aa_cyber_facets(cyber, ids))
         facets.update(livebench_facets(livebench, ids))
         facets.update(livebench2_facets(livebench2, ids))
         facets.update(seal_facets(seal, ids))

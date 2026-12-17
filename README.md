@@ -641,7 +641,11 @@ the operational subcommands share the same registry and cache rules:
 - `locate`, `refs`, `prefetch`, and `cleanup` read the local huggingface hub
   cache natively (`HF_HUB_CACHE` / `HF_HOME`), handle sharded ggufs and scaled
   lora refs, shell out to `hf` only for downloads and full-repo deletions, and
-  include `--repair` for unlistable cache pointers.
+  include `--repair` for unlistable cache pointers. `prefetch` scans repos in
+  parallel with `[i/N]` progress, streams `hf`'s native live progress bar on a
+  TTY, polls cache `blobs/` for periodic single-line progress when redirected
+  to a non-TTY log (`AIMBOT_PROGRESS_SECS`), and accepts `-q` to silence live
+  progress or `-v` to include `hf` stdout.
 - `clients` syncs `pi`, `opencode`, `goose`, `qwen`, and `llm` client configs
   from a live `/v1/models` endpoint (`--api-base`) or offline from a host
   config (`--config`), using atomic temp-file + rename writes so live file
@@ -916,8 +920,9 @@ half the mentions and less approval.
 the sliders are behind `custom ranking`, because most readers want a stance
 rather than sixty decisions. the stances are a dropdown in the ranking row:
 `balanced` is the composite above, and the others answer one question each --
-writing code, agentic and tool use, factual and careful, office and knowledge
-work, science and math, long documents, third-party measurement only, what
+writing code, agentic and tool use, ml development and kernels, cybersecurity,
+research and knowledge work, chat and general assistant, factual and careful,
+science and math, long documents, third-party measurement only, what
 people report. picking one replaces the weights outright, and moving any slider
 off a stance turns the dropdown to `custom ranking`.
 

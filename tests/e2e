@@ -5224,6 +5224,41 @@ test('offload capabilities enforce model-specific support separately from backen
      'decision model on llama.cpp exposes layers offload on operate tab');
   RESET();
 });
+
+test('cyber preset ranks on artificial analysis cyber index and discounts component shares', () => {
+  RESET();
+  ok(PRESETS.cyber, 'cyber preset exists');
+  eq(D.board_needs && D.board_needs['aa-cyber'], 'text', 'aa-cyber belongs to text capability');
+  const cw = PRESETS.cyber.w();
+  ok((cw['aa-cyber.cwe_bench'] || 0) > 0, 'cyber preset weights aa-cyber.cwe_bench');
+  ok((cw['aa-cyber.cybergym'] || 0) > 0, 'cyber preset weights aa-cyber.cybergym');
+  ok((cw['aa-cyber.deepsecbench'] || 0) > 0, 'cyber preset weights aa-cyber.deepsecbench');
+  // component pass rates are quant-discounted; composite index is unscaled;
+  // cyber facets are NOT in codeFacet so general coding never imputes unmeasured cyber scores
+  ['aa-cyber.cwe_bench', 'aa-cyber.cybergym', 'aa-cyber.deepsecbench', 'card.cybergym'].forEach(k => {
+    ok(scaledFacet(k), k + ' is quant-discounted');
+    eq(codeFacet(k), false, k + ' is not imputed from general coding scores');
+  });
+  eq(scaledFacet('aa-cyber.index'), false, 'aa-cyber.index composite stays unscaled');
+  const measured = D.models.filter(m => m.facets && m.facets['aa-cyber.cwe_bench']);
+  ok(measured.length >= 10, 'at least 10 roster models carry aa-cyber benchmarks, got ' + measured.length);
+  // ranking on cyber preset scores measured cyber models above unmeasured coding-only models
+  W = cw;
+  setHardware({...DEFAULT_HARDWARE, budget: 0, reserve: 0, sram: 0, minCtx: 0});
+  clearScores();
+  const ranked = visible().filter(m => score(m).value != null)
+    .sort((a, b) => score(b).value - score(a).value);
+  const top5 = ranked.slice(0, 5).map(m => m.short);
+  ok(top5.includes('kimi k3.1 pro'), 'kimi k3.1 pro lands in top 5 on cyber preset: ' + top5.join(', '));
+  effective = false;
+  clearScores();
+  const ds1017 = model('deepseek v4.1 flash 1017');
+  const ds1214 = model('deepseek v4.1 flash 1214');
+  ok(score(ds1017).value > score(ds1214).value + 5,
+     'measured cyber model deepseek v4.1 flash 1017 (' + score(ds1017).value.toFixed(1)
+     + ') outranks unmeasured deepseek v4.1 flash 1214 (' + score(ds1214).value.toFixed(1) + ') in raw');
+  RESET();
+});
 """
 
 

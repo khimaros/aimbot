@@ -51,7 +51,7 @@ host commands:
              locate cached huggingface files for a repo or quant
   refs     [--config FILE | --swap FILE] [--repos-only] [models ...]
              emit (repo, fragment) TSV referenced by a host or swap config
-  prefetch [--config FILE | --swap FILE] [-y] [-f] [-v] [models_or_repo_specs ...]
+  prefetch [--config FILE | --swap FILE] [-y] [-f] [-v] [-q] [models_or_repo_specs ...]
              download missing huggingface files referenced by a config or spec
   cleanup  [--config FILE | --swap FILE] [-y] [--dry-run] [--repair]
              prune unreferenced gguf repos, stale quants, and bad pointers
