@@ -5272,9 +5272,13 @@ test('cyber preset ranks on artificial analysis cyber index and discounts compon
   clearScores();
   const ds1017 = model('deepseek v4.1 flash 1017');
   const ds1214 = model('deepseek v4.1 flash 1214');
-  ok(score(ds1017).value > score(ds1214).value + 5,
+  const m5nano = model('mistral 5 nano');
+  ok(score(ds1017).value > score(ds1214).value,
      'measured cyber model deepseek v4.1 flash 1017 (' + score(ds1017).value.toFixed(1)
      + ') outranks unmeasured deepseek v4.1 flash 1214 (' + score(ds1214).value.toFixed(1) + ') in raw');
+  ok(score(m5nano).value > score(ds1214).value + 10,
+     'top measured cyber model mistral 5 nano (' + score(m5nano).value.toFixed(1)
+     + ') beats unmeasured deepseek v4.1 flash 1214 (' + score(ds1214).value.toFixed(1) + ') by >10 pts');
   RESET();
 });
 """

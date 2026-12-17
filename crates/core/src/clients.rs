@@ -363,6 +363,15 @@ pub fn detect_format(path: &str, config: &Value) -> Option<&'static str> {
 }
 
 pub fn process_pi(config: &mut Value, models: &[Value], api_base: &str) -> bool {
+    process_pi_named(config, models, api_base, None)
+}
+
+pub fn process_pi_named(
+    config: &mut Value,
+    models: &[Value],
+    api_base: &str,
+    provider_name: Option<&str>,
+) -> bool {
     let base_url = ensure_v1_url(api_base);
     let Some(root) = config.as_object_mut() else {
         return false;
@@ -376,10 +385,14 @@ pub fn process_pi(config: &mut Value, models: &[Value], api_base: &str) -> bool 
     let exists = pmap.values().any(|c| {
         c.get("baseUrl")
             .and_then(Value::as_str)
-            .is_some_and(|u| u.trim_end_matches('/') == base_url)
+            .is_some_and(|u| urls_match(u, api_base))
     });
     if !exists {
-        let name = unique_name(pmap, &provider_name_from_url(api_base));
+        let base_name = provider_name
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| provider_name_from_url(api_base));
+        let name = unique_name(pmap, &base_name);
         pmap.insert(
             name,
             json!({"baseUrl": base_url, "api": "openai-completions", "apiKey": "fake", "models": []}),
@@ -409,6 +422,15 @@ pub fn process_pi(config: &mut Value, models: &[Value], api_base: &str) -> bool 
 }
 
 pub fn process_opencode(config: &mut Value, models: &[Value], api_base: &str) -> bool {
+    process_opencode_named(config, models, api_base, None)
+}
+
+pub fn process_opencode_named(
+    config: &mut Value,
+    models: &[Value],
+    api_base: &str,
+    provider_name: Option<&str>,
+) -> bool {
     let base_url = ensure_v1_url(api_base);
     let Some(root) = config.as_object_mut() else {
         return false;
@@ -422,10 +444,14 @@ pub fn process_opencode(config: &mut Value, models: &[Value], api_base: &str) ->
     let exists = pmap.values().any(|c| {
         get(get(c, "options"), "baseURL")
             .as_str()
-            .is_some_and(|u| u.trim_end_matches('/') == base_url)
+            .is_some_and(|u| urls_match(u, api_base))
     });
     if !exists {
-        let name = unique_name(pmap, &provider_name_from_url(api_base));
+        let base_name = provider_name
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| provider_name_from_url(api_base));
+        let name = unique_name(pmap, &base_name);
         pmap.insert(
             name.clone(),
             json!({
@@ -517,13 +543,34 @@ pub fn process_qwen(config: &mut Value, models: &[Value], api_base: &str) -> boo
         }
         new_models.push(Value::Object(entry));
     }
-    let next = Value::Array(new_models);
     let Some(root) = config.as_object_mut() else {
         return false;
     };
     let mp = root
         .entry("modelProviders")
         .or_insert_with(|| Value::Object(Map::new()));
+    let mut merged = Vec::new();
+    let mut inserted = false;
+    if let Some(existing) = mp.get("openai").and_then(Value::as_array) {
+        for item in existing {
+            let matches = item
+                .get("baseUrl")
+                .and_then(Value::as_str)
+                .is_some_and(|bu| urls_match(bu, api_base));
+            if matches {
+                if !inserted {
+                    merged.extend(new_models.iter().cloned());
+                    inserted = true;
+                }
+            } else {
+                merged.push(item.clone());
+            }
+        }
+    }
+    if !inserted {
+        merged.extend(new_models);
+    }
+    let next = Value::Array(merged);
     if mp.get("openai") != Some(&next)
         && let Some(mp_obj) = mp.as_object_mut()
     {
@@ -531,6 +578,65 @@ pub fn process_qwen(config: &mut Value, models: &[Value], api_base: &str) -> boo
         return true;
     }
     false
+}
+
+fn split_llm_blocks(raw: &str) -> Vec<String> {
+    let mut blocks: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for line in raw.lines() {
+        if line.starts_with("- ") {
+            if !cur.trim().is_empty() {
+                blocks.push(cur.trim_end().to_string());
+            }
+            cur = line.to_string();
+        } else if !cur.is_empty() {
+            cur.push('\n');
+            cur.push_str(line);
+        }
+    }
+    if !cur.trim().is_empty() {
+        blocks.push(cur.trim_end().to_string());
+    }
+    blocks
+}
+
+fn llm_block_api_base(block: &str) -> Option<&str> {
+    block.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("api_base:")?.trim();
+        Some(rest.trim_matches(|c| c == '"' || c == '\''))
+    })
+}
+
+/// merge rendered blocks for one `api_base` into an existing `extra-openai-models.yaml`,
+/// preserving blocks from other endpoints in place.
+pub fn merge_llm_yaml(
+    existing: &str,
+    models: &[Value],
+    api_base: &str,
+    prefix: Option<&str>,
+) -> String {
+    let fresh = render_llm_yaml(models, api_base, prefix);
+    let fresh_blocks = split_llm_blocks(&fresh);
+    let mut out = Vec::new();
+    let mut inserted = false;
+    for block in split_llm_blocks(existing) {
+        if llm_block_api_base(&block).is_some_and(|bu| urls_match(bu, api_base)) {
+            if !inserted {
+                out.extend(fresh_blocks.iter().cloned());
+                inserted = true;
+            }
+        } else {
+            out.push(block);
+        }
+    }
+    if !inserted {
+        out.extend(fresh_blocks);
+    }
+    if out.is_empty() {
+        String::new()
+    } else {
+        out.join("\n") + "\n"
+    }
 }
 
 pub fn render_llm_yaml(models: &[Value], api_base: &str, prefix: Option<&str>) -> String {

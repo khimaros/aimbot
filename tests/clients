@@ -61,8 +61,10 @@ def eq(got, want, what):
         raise AssertionError("%s\n  got:  %r\n  want: %r" % (what, got, want))
 
 
-def aimbot(*args):
-    return subprocess.run([str(BINARY), *args], capture_output=True, text=True, check=False)
+def aimbot(*args, env=None):
+    return subprocess.run(
+        [str(BINARY), *args], capture_output=True, text=True, check=False, env=env
+    )
 
 
 class ModelsHandler(BaseHTTPRequestHandler):
@@ -183,6 +185,252 @@ def clients_can_update_directly_from_host_config_offline():
            "text model from host config reaches pi offline: %s" % models)
         eq("ernie-image-turbo:Q8_0" not in models, True,
            "image model excluded from text client")
+
+
+def make_handler(models):
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps({"data": models}).encode()
+            self.send_response(200 if self.path.endswith("/models") else 404)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    return Handler
+
+
+def closed_port():
+    import socket
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+@test
+def clients_reads_declarative_clients_yaml_with_multi_source_and_local_fallback():
+    models_a = [
+        {"id": "alpha-model:Q8_0", "meta": {"llamaswap": {
+            "max_tokens": "65536", "modsi": "text", "modso": "text",
+            "tuned": "instruct,tools", "think": ""}}},
+    ]
+    models_b = [
+        {"id": "beta-model:Q4_K_M", "meta": {"llamaswap": {
+            "max_tokens": "32768", "modsi": "text,image", "modso": "text",
+            "tuned": "instruct,reason,tools", "think": "off,high"}}},
+    ]
+    srv_a = HTTPServer(("127.0.0.1", 0), make_handler(models_a))
+    srv_b = HTTPServer(("127.0.0.1", 0), make_handler(models_b))
+    threading.Thread(target=srv_a.serve_forever, daemon=True).start()
+    threading.Thread(target=srv_b.serve_forever, daemon=True).start()
+    url_a = "http://127.0.0.1:%d/v1" % srv_a.server_port
+    url_b = "http://127.0.0.1:%d/v1" % srv_b.server_port
+    dead_local_url = "http://127.0.0.1:%d/v1" % closed_port()
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            cfg_dir = home / ".config" / "aimbot"
+            cfg_dir.mkdir(parents=True)
+            # host models.yaml for local: true offline fallback
+            (cfg_dir / "models.yaml").write_text(FIXTURE.read_text())
+
+            pi_path = home / ".pi" / "agent" / "models.json"
+            pi_path.parent.mkdir(parents=True)
+            pi_path.write_text(json.dumps({"providers": {}}))
+            oc_path = home / ".config" / "opencode" / "opencode.json"
+            oc_path.parent.mkdir(parents=True)
+            oc_path.write_text(json.dumps({"provider": {}}))
+            qwen_path = home / ".qwen" / "settings.json"
+            qwen_path.parent.mkdir(parents=True)
+            qwen_path.write_text(json.dumps({"security": {"auth": {}}, "$version": 1}))
+            llm_path = home / ".config" / "io.datasette.llm" / "extra-openai-models.yaml"
+            llm_path.parent.mkdir(parents=True)
+            llm_path.write_text("")
+            goose_path = home / ".config" / "goose" / "custom_providers" / "remote-a.json"
+            goose_path.parent.mkdir(parents=True)
+            goose_path.write_text(json.dumps({"models": []}))
+
+            (cfg_dir / "clients.yaml").write_text(
+                "files:\n"
+                "  - ~/.pi/agent/models.json\n"
+                "  - ~/.config/opencode/opencode.json\n"
+                "  - ~/.qwen/settings.json\n"
+                "  - ~/.config/io.datasette.llm/extra-openai-models.yaml\n"
+                "  - path: ~/.config/goose/custom_providers/remote-a.json\n"
+                "    source: remote-a\n"
+                "sources:\n"
+                "  - name: remote-a\n"
+                "    api_base: %s\n"
+                "  - name: remote-b\n"
+                "    api_base: %s\n"
+                "    prefix: custom-b\n"
+                "  - name: local\n"
+                "    local: true\n"
+                "    api_base: %s\n" % (url_a, url_b, dead_local_url)
+            )
+            env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"))
+
+            dry = aimbot("clients", "--dry-run", env=env)
+            eq(dry.returncode, 0, "bare dry-run exits clean: %s" % dry.stderr)
+            eq(json.loads(pi_path.read_text()), {"providers": {}}, "dry-run leaves pi untouched")
+
+            r = aimbot("clients", env=env)
+            eq(r.returncode, 0, "bare clients exits clean: %s" % r.stderr)
+
+            pi = json.loads(pi_path.read_text())["providers"]
+            eq(sorted(pi.keys()), ["local", "remote-a", "remote-b"],
+               "pi has all 3 named providers: %s" % list(pi.keys()))
+            eq([m["id"] for m in pi["remote-a"]["models"]], ["alpha-model:Q8_0"], "pi remote-a")
+            eq([m["id"] for m in pi["remote-b"]["models"]], ["beta-model:Q4_K_M"], "pi remote-b")
+            local_ids = [m["id"] for m in pi["local"]["models"]]
+            eq("qwen3.8-flash-next:UD-IQ4_XS" in local_ids, True,
+               "local fallback loaded host models.yaml into pi: %s" % local_ids)
+
+            oc = json.loads(oc_path.read_text())["provider"]
+            eq(sorted(oc.keys()), ["local", "remote-a", "remote-b"], "opencode has all 3 providers")
+            eq(list(oc["remote-a"]["models"].keys()), ["alpha-model:Q8_0"], "opencode remote-a")
+
+            qwen = json.loads(qwen_path.read_text())["modelProviders"]["openai"]
+            qwen_bases = {e["baseUrl"] for e in qwen}
+            eq(qwen_bases, {url_a, url_b, dead_local_url}, "qwen merges all 3 baseUrls")
+
+            llm_text = llm_path.read_text()
+            eq("model_id: remote-a/alpha-model:Q8_0" in llm_text, True, "llm uses source name prefix")
+            eq("model_id: custom-b/beta-model:Q4_K_M" in llm_text, True, "llm honors explicit prefix")
+            eq("model_id: local/qwen3.8-flash-next:UD-IQ4_XS" in llm_text, True, "llm includes local fallback")
+
+            goose = json.loads(goose_path.read_text())["models"]
+            eq([m["name"] for m in goose], ["alpha-model:Q8_0"],
+               "goose bound to source remote-a carries only remote-a models")
+
+            # second run is idempotent (no writes reported)
+            r2 = aimbot("clients", env=env)
+            eq(r2.returncode, 0, "second bare run exits clean: %s" % r2.stderr)
+            eq(r2.stdout.strip(), "", "second bare run makes no changes: %r" % r2.stdout)
+    finally:
+        srv_a.shutdown()
+        srv_b.shutdown()
+
+
+@test
+def clients_preserves_unreachable_sources_by_default_and_honors_optional_false():
+    models_live = [
+        {"id": "live-model:Q8_0", "meta": {"llamaswap": {
+            "max_tokens": "65536", "modsi": "text", "modso": "text",
+            "tuned": "instruct", "think": ""}}},
+    ]
+    srv = HTTPServer(("127.0.0.1", 0), make_handler(models_live))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    live_url = "http://127.0.0.1:%d/v1" % srv.server_port
+    dead_url = "http://127.0.0.1:%d/v1" % closed_port()
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            pi_path = tmp / "models.json"
+            pi_path.write_text(json.dumps({
+                "providers": {
+                    "offline-box": {
+                        "baseUrl": dead_url, "api": "openai-completions", "apiKey": "fake",
+                        "models": [{"id": "cached-remote:Q8_0", "name": "cached-remote:Q8_0"}],
+                    }
+                }
+            }))
+            qwen_path = tmp / "settings.json"
+            qwen_path.write_text(json.dumps({
+                "security": {"auth": {}}, "$version": 1,
+                "modelProviders": {"openai": [
+                    {"id": "cached-remote:Q8_0", "name": "cached-remote:Q8_0", "baseUrl": dead_url}
+                ]}
+            }))
+            llm_path = tmp / "extra-openai-models.yaml"
+            llm_path.write_text(
+                "- model_id: offline-box/cached-remote:Q8_0\n"
+                "  model_name: cached-remote:Q8_0\n"
+                "  api_base: \"%s\"\n"
+                "  audio: false\n"
+                "  vision: false\n"
+                "  supports_schema: true\n"
+                "  supports_tools: false\n"
+                "  can_stream: true\n" % dead_url
+            )
+            goose_path = tmp / "goose.json"
+            goose_path.write_text(json.dumps({"models": [{"name": "cached-remote:Q8_0", "context_limit": 8192}]}))
+
+            cfg_file = tmp / "clients.yaml"
+            cfg_file.write_text(
+                "files:\n"
+                "  - %s\n"
+                "  - %s\n"
+                "  - %s\n"
+                "  - path: %s\n"
+                "    source: offline-box\n"
+                "sources:\n"
+                "  - name: offline-box\n"
+                "    api_base: %s\n"
+                "  - name: live-box\n"
+                "    api_base: %s\n" % (pi_path, qwen_path, llm_path, goose_path, dead_url, live_url)
+            )
+            r = aimbot("clients", "--clients-config", str(cfg_file))
+            eq(r.returncode, 0, "unreachable remote warns and exits 0: %s" % r.stderr)
+            eq("offline-box" in r.stderr, True, "warns naming unreachable source: %s" % r.stderr)
+
+            pi = json.loads(pi_path.read_text())["providers"]
+            eq([m["id"] for m in pi["offline-box"]["models"]], ["cached-remote:Q8_0"],
+               "pi preserves unreachable provider")
+            eq([m["id"] for m in pi["live-box"]["models"]], ["live-model:Q8_0"],
+               "pi updates reachable provider")
+
+            qwen_ids = {e["id"] for e in json.loads(qwen_path.read_text())["modelProviders"]["openai"]}
+            eq(qwen_ids, {"cached-remote:Q8_0", "live-model:Q8_0"},
+               "qwen preserves unreachable entries while adding live ones")
+
+            llm_text = llm_path.read_text()
+            eq("offline-box/cached-remote:Q8_0" in llm_text, True, "llm preserves unreachable source blocks")
+            eq("live-box/live-model:Q8_0" in llm_text, True, "llm writes reachable source blocks")
+
+            goose = json.loads(goose_path.read_text())["models"]
+            eq([m["name"] for m in goose], ["cached-remote:Q8_0"],
+               "goose bound to unreachable source stays untouched")
+
+            # optional: false makes unreachable source a hard error
+            cfg_strict = tmp / "strict.yaml"
+            cfg_strict.write_text(
+                "files:\n  - %s\nsources:\n  - name: offline-box\n    api_base: %s\n    optional: false\n"
+                % (pi_path, dead_url)
+            )
+            r_strict = aimbot("clients", "--clients-config", str(cfg_strict))
+            eq(r_strict.returncode != 0, True, "optional: false fails when source unreachable")
+
+            # unbound goose file with >1 sources warns and is not clobbered
+            cfg_goose = tmp / "unbound-goose.yaml"
+            cfg_goose.write_text(
+                "files:\n  - %s\nsources:\n"
+                "  - name: s1\n    api_base: %s\n"
+                "  - name: s2\n    api_base: %s\n" % (goose_path, live_url, dead_url)
+            )
+            r_goose = aimbot("clients", "--clients-config", str(cfg_goose))
+            eq(r_goose.returncode, 0, "unbound goose warns cleanly: %s" % r_goose.stderr)
+            eq("goose is single-endpoint" in r_goose.stderr, True,
+               "warns about unbound goose: %s" % r_goose.stderr)
+            eq([m["name"] for m in json.loads(goose_path.read_text())["models"]],
+               ["cached-remote:Q8_0"], "unbound goose file stays intact")
+
+            # typo in file source reference fails cleanly
+            cfg_bad = tmp / "bad-ref.yaml"
+            cfg_bad.write_text(
+                "files:\n  - path: %s\n    source: typo-box\n"
+                "sources:\n  - name: live-box\n    api_base: %s\n" % (goose_path, live_url)
+            )
+            r_bad = aimbot("clients", "--clients-config", str(cfg_bad))
+            eq(r_bad.returncode != 0, True, "unknown source reference fails")
+            eq("unknown source" in r_bad.stderr, True, "names unknown source: %s" % r_bad.stderr)
+    finally:
+        srv.shutdown()
 
 
 def main():

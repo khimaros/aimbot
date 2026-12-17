@@ -593,6 +593,7 @@ target/release/aimbot locate --single unsloth/Z-Image-Turbo-GGUF:Q8_0
 target/release/aimbot refs --config host.yaml
 target/release/aimbot prefetch --config host.yaml --yes
 target/release/aimbot cleanup --config host.yaml --dry-run
+target/release/aimbot clients                                          # reads ~/.config/aimbot/clients.yaml
 target/release/aimbot clients --api-base http://localhost:7860/v1 ~/.pi/agent/models.json
 target/release/aimbot link --config host.yaml --prune
 ```
@@ -650,9 +651,15 @@ the operational subcommands share the same registry and cache rules:
   `cleanup` also detects and prunes orphaned `*.incomplete` and
   `*.downloadInProgress` blobs while skipping files held open by active downloads.
 - `clients` syncs `pi`, `opencode`, `goose`, `qwen`, and `llm` client configs
-  from a live `/v1/models` endpoint (`--api-base`) or offline from a host
-  config (`--config`), using atomic temp-file + rename writes so live file
-  watchers never read a partial config.
+  from live `/v1/models` endpoints (`--api-base`), offline host configs
+  (`--config` / `--swap`), or a declarative `$XDG_CONFIG_HOME/aimbot/clients.yaml`
+  (default `~/.config/aimbot/clients.yaml`, overrideable via `--clients-config`)
+  defining `files:` (with `~/` expansion and optional `source:` bindings for
+  single-endpoint `goose` files) and multi-endpoint `sources:` (`local: true`
+  tries live first and falls back to offline host `models.yaml`; unreachable
+  sources warn and preserve existing entries by default unless `optional: false`),
+  using atomic temp-file + rename writes so live file watchers never read a
+  partial config.
 - `link` syncs deterministic symlinks under `${models_dir}` (default
   `$XDG_CACHE_HOME/aimbot/models`, overrideable via `AIMBOT_MODELS_DIR` or
   `vars.models_dir`) pointing at cached huggingface hub snapshot files so

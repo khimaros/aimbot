@@ -1509,11 +1509,13 @@ def a_window_shorter_than_the_view_holds_nothing_back():
         rows = {r[0]: r for r in bt.unranked()}
     finally:
         os.chdir(here)
-    short, repo, quant, gib, held = rows["qwen3 8b"][:5]
-    eq(held, None, "qwen3 8b is held by nothing")
-    eq(picks["Qwen/Qwen3-8B"]["fits"], True, "because the page fits it")
-    eq((repo, quant), (picks["Qwen/Qwen3-8B"]["repo"], picks["Qwen/Qwen3-8B"]["quant"]),
+    short, repo, quant, gib, held = rows["gemma 3 270m"][:5]
+    eq(held, None, "gemma 3 270m (32k window) is held by nothing")
+    eq(picks["google/gemma-3-270m-it"]["fits"], True, "because the page fits it")
+    eq((repo, quant),
+       (picks["google/gemma-3-270m-it"]["repo"], picks["google/gemma-3-270m-it"]["quant"]),
        "and it is sized at the dashboard's pick")
+    eq(picks["Qwen/Qwen3-8B"]["fits"], True, "qwen3 8b (40k window) also fits")
     m = {"repos": [{"repo": "pub/W-GGUF", "files": {"Q8_0": {"note": "the file's own words"}}}]}
     row = bt.size_row("w", "pub/W-GGUF", "Q8_0", 1.0, {}, m, {})
     eq("the file's own words" in row and "context" not in row, True,

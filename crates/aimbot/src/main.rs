@@ -55,7 +55,8 @@ host commands:
              download missing huggingface files referenced by a config or spec
   cleanup  [--config FILE | --swap FILE] [-y] [--dry-run] [--repair]
              prune unreferenced gguf repos, stale quants, and bad pointers
-  clients  [--api-base URL | --config FILE] [--dry-run] [--prefix P] <files ...>
+  clients  [--clients-config FILE] [--api-base URL | --config FILE | --swap FILE]
+             [--dry-run] [--prefix P] [files ...]
              sync pi, opencode, goose, qwen, and llm client configs
   link     [--config FILE | --swap FILE] [--data FILE] [--prune]
              sync stable local model symlinks into the huggingface hub cache
