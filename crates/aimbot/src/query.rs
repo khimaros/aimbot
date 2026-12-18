@@ -436,8 +436,11 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
             let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {}", p.display(), e))?;
             serde_json::from_str(&text).map_err(|e| format!("{}: {}", p.display(), e))?
         }
-        None => serde_json::from_str(DATA_JSON)
-            .map_err(|e| format!("embedded docs/data.json: {}", e))?,
+        None => match crate::data::load_cached_roster() {
+            Some(v) => v,
+            None => serde_json::from_str(DATA_JSON)
+                .map_err(|e| format!("embedded docs/data.json: {}", e))?,
+        },
     };
     let mut roster = Roster::from_value(&payload)?;
     let vocab = roster.vocabulary_json();

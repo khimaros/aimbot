@@ -164,7 +164,7 @@ site: wasm
 
 # run the independent test suites concurrently once binaries and docs are built
 test-suites:
-	AIMBOT_NO_BUILD=1 ./scripts/run-parallel --jobs 8 \
+	AIMBOT_NO_BUILD=1 AIMBOT_NO_CACHED_DATA=1 ./scripts/run-parallel --jobs 8 \
 	  "./tests/e2e" \
 	  "./tests/collectors" \
 	  "$(CARGO) test --release --quiet" \
@@ -172,7 +172,9 @@ test-suites:
 	  "./tests/validate" \
 	  "./tests/cache" \
 	  "./tests/clients" \
-	  "./tests/query"
+	  "./tests/query" \
+	  "./tests/data" \
+	  "./tests/release_workflow"
 .PHONY: test-suites
 
 # the page shipped, booted under node against the real data.json. it needs the

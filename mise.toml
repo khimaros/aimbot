@@ -24,4 +24,4 @@ rust = { version = "1.99.1", targets = "wasm32-unknown-unknown", profile = "mini
 _.path = [".venv/bin"]
 VIRTUAL_ENV = "{{ cwd }}/.venv"
 # remap local workspace and home paths out of compiled binaries and docs/aimbot.wasm
-RUSTFLAGS = "--remap-path-prefix={{ cwd }}=/src --remap-path-prefix={{ env.HOME }}=/build"
+RUSTFLAGS = "{% set home = get_env(name='HOME', default=get_env(name='USERPROFILE', default='')) %}--remap-path-prefix={{ cwd }}=/src{% if home %} --remap-path-prefix={{ home }}=/build{% endif %}"

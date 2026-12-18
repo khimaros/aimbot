@@ -8,8 +8,17 @@ use aimbot_core::links::{DEFAULT_MODELS_REL, MODELS_DIR_MACRO, link_rel};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+
+#[cfg(unix)]
+fn symlink_file(target: &Path, link: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+#[cfg(windows)]
+fn symlink_file(target: &Path, link: &Path) -> std::io::Result<()> {
+    std::os::windows::fs::symlink_file(target, link)
+}
 
 /// resolve the host's symlink root directory.
 pub fn models_dir_for(doc: &Value) -> PathBuf {
@@ -45,7 +54,7 @@ fn atomic_symlink(target: &Path, link: &Path) -> Result<bool, String> {
     let name = link.file_name().and_then(|n| n.to_str()).unwrap_or("link");
     let tmp = parent.join(format!(".aimbot-{}-{}.tmp", std::process::id(), name));
     let _ = fs::remove_file(&tmp);
-    symlink(target, &tmp).map_err(|e| format!("{}: {}", tmp.display(), e))?;
+    symlink_file(target, &tmp).map_err(|e| format!("{}: {}", tmp.display(), e))?;
     if let Err(e) = fs::rename(&tmp, link) {
         let _ = fs::remove_file(&tmp);
         return Err(format!("{}: {}", link.display(), e));

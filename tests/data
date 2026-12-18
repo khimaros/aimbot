@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""end-to-end tests for `aimbot data` (update, status, reset) and cached data loading."""
+
+import hashlib
+import http.server
+import json
+import os
+import pathlib
+import subprocess
+import tempfile
+import threading
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+BINARY = ROOT / "target/release/aimbot"
+DATA_JSON = ROOT / "docs/data.json"
+RUNTIME_JSON = ROOT / "docs/runtime.json"
+
+
+def sha256_bytes(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+class FakeReleaseServer:
+    """local HTTP server simulating GitHub Releases redirects and direct mirrors."""
+
+    def __init__(self, routes: dict[str, tuple[int, bytes, dict[str, str]]]):
+        self.routes = routes
+        parent = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                entry = parent.routes.get(self.path)
+                if entry is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                code, body, headers = entry
+                self.send_response(code)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if body:
+                    self.wfile.write(body)
+
+            def log_message(self, fmt, *args):
+                pass
+
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.httpd.server_address[1]
+        self.base = f"http://127.0.0.1:{self.port}"
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+class AimbotDataTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.base_data = json.loads(DATA_JSON.read_text(encoding="utf-8"))
+        cls.base_runtime = json.loads(RUNTIME_JSON.read_text(encoding="utf-8"))
+
+    def run_aimbot(self, *args, data_dir: pathlib.Path, extra_env=None):
+        env = os.environ.copy()
+        env["AIMBOT_DATA_DIR"] = str(data_dir)
+        env.pop("AIMBOT_NO_CACHED_DATA", None)
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(
+            [str(BINARY), *args],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+
+    def _mutated_payloads(self):
+        # clone the first model with a unique marker so we can prove cached data is loaded
+        data = json.loads(json.dumps(self.base_data))
+        first = json.loads(json.dumps(data["models"][0]))
+        first["repo"] = "synthetic/Cached-Test-Model-7B"
+        first["short"] = "cached test 7b"
+        data["models"].append(first)
+
+        rt = json.loads(json.dumps(self.base_runtime))
+        sample_key = next(iter(rt["models"]))
+        rt["models"]["synthetic/Cached-Test-Model-7B"] = rt["models"][sample_key]
+        return (
+            json.dumps(data).encode("utf-8"),
+            json.dumps(rt).encode("utf-8"),
+        )
+
+    def test_status_embedded_then_update_from_release_and_reset(self):
+        data_bytes, rt_bytes = self._mutated_payloads()
+        sums = (
+            f"{sha256_bytes(data_bytes)}  data.json\n"
+            f"{sha256_bytes(rt_bytes)}  runtime.json\n"
+        ).encode("utf-8")
+        tag = "v99.0.0"
+        srv = FakeReleaseServer(
+            {
+                "/khimaros/aimbot/releases/latest": (
+                    302,
+                    b"",
+                    {"Location": f"/khimaros/aimbot/releases/tag/{tag}"},
+                ),
+                f"/khimaros/aimbot/releases/download/{tag}/SHA256SUMS": (200, sums, {}),
+                f"/khimaros/aimbot/releases/download/{tag}/data.json": (
+                    200,
+                    data_bytes,
+                    {},
+                ),
+                f"/khimaros/aimbot/releases/download/{tag}/runtime.json": (
+                    200,
+                    rt_bytes,
+                    {},
+                ),
+            }
+        )
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                ddir = pathlib.Path(td)
+                # 1. before update: status reports embedded
+                st0 = self.run_aimbot("data", "status", "--json", data_dir=ddir)
+                self.assertEqual(st0.returncode, 0, st0.stderr)
+                s0 = json.loads(st0.stdout)
+                self.assertEqual(s0["active"], "embedded")
+
+                # 2. update from simulated latest release
+                up = self.run_aimbot(
+                    "data",
+                    "update",
+                    data_dir=ddir,
+                    extra_env={"AIMBOT_RELEASE_BASE_URL": srv.base},
+                )
+                self.assertEqual(up.returncode, 0, up.stderr)
+                self.assertIn(tag, up.stdout)
+
+                # 3. status now reports cached with the resolved tag
+                st1 = self.run_aimbot("data", "status", "--json", data_dir=ddir)
+                self.assertEqual(st1.returncode, 0, st1.stderr)
+                s1 = json.loads(st1.stdout)
+                self.assertEqual(s1["active"], "cached")
+                self.assertEqual(s1["tag"], tag)
+
+                # 4. roster query sees the synthetic model from cached data.json
+                q = self.run_aimbot(
+                    "--all", "--grep", "Cached-Test-Model", "--json", data_dir=ddir
+                )
+                self.assertEqual(q.returncode, 0, q.stderr)
+                rows = json.loads(q.stdout)["rows"]
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["repo"], "synthetic/Cached-Test-Model-7B")
+
+                # 5. host command (`argv`) sees the synthetic model from cached runtime.json
+                av = self.run_aimbot(
+                    "argv", "synthetic/Cached-Test-Model-7B", data_dir=ddir
+                )
+                self.assertEqual(av.returncode, 0, av.stderr)
+                self.assertTrue(av.stdout.strip())
+
+                # 6. reset reverts to embedded
+                rs = self.run_aimbot("data", "reset", data_dir=ddir)
+                self.assertEqual(rs.returncode, 0, rs.stderr)
+                st2 = self.run_aimbot("data", "status", "--json", data_dir=ddir)
+                self.assertEqual(json.loads(st2.stdout)["active"], "embedded")
+        finally:
+            srv.close()
+
+    def test_rejects_bad_checksum_and_bad_runtime_version(self):
+        data_bytes, rt_bytes = self._mutated_payloads()
+        bad_sums = b"0" * 64 + b"  data.json\n" + b"0" * 64 + b"  runtime.json\n"
+        bad_rt = json.loads(rt_bytes.decode("utf-8"))
+        bad_rt["version"] = 999
+        bad_rt_bytes = json.dumps(bad_rt).encode("utf-8")
+        srv = FakeReleaseServer(
+            {
+                "/badsum/SHA256SUMS": (200, bad_sums, {}),
+                "/badsum/data.json": (200, data_bytes, {}),
+                "/badsum/runtime.json": (200, rt_bytes, {}),
+                "/badver/data.json": (200, data_bytes, {}),
+                "/badver/runtime.json": (200, bad_rt_bytes, {}),
+            }
+        )
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                ddir = pathlib.Path(td)
+                r1 = self.run_aimbot(
+                    "data", "update", "--url", f"{srv.base}/badsum", data_dir=ddir
+                )
+                self.assertNotEqual(r1.returncode, 0)
+                self.assertIn("sha256", r1.stderr.lower())
+                self.assertFalse((ddir / "runtime.json").exists())
+
+                r2 = self.run_aimbot(
+                    "data", "update", "--url", f"{srv.base}/badver", data_dir=ddir
+                )
+                self.assertNotEqual(r2.returncode, 0)
+                self.assertIn("version", r2.stderr.lower())
+                self.assertFalse((ddir / "runtime.json").exists())
+        finally:
+            srv.close()
+
+    def test_stale_cached_tag_falls_back_to_embedded(self):
+        data_bytes, rt_bytes = self._mutated_payloads()
+        with tempfile.TemporaryDirectory() as td:
+            ddir = pathlib.Path(td)
+            (ddir / "data.json").write_bytes(data_bytes)
+            (ddir / "runtime.json").write_bytes(rt_bytes)
+            # v0.0.1 is older than the binary's 0.1.0+ version -> must ignore stale cache
+            (ddir / "meta.json").write_text(
+                json.dumps({"tag": "v0.0.1", "source": "release"}), encoding="utf-8"
+            )
+            st = self.run_aimbot("data", "status", "--json", data_dir=ddir)
+            self.assertEqual(st.returncode, 0, st.stderr)
+            info = json.loads(st.stdout)
+            self.assertEqual(info["active"], "embedded")
+            self.assertTrue(info.get("stale"))
+
+
+if __name__ == "__main__":
+    unittest.main()

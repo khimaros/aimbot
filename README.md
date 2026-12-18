@@ -71,11 +71,15 @@ target/release/aimbot cleanup --config host.yaml --dry-run
 target/release/aimbot clients                                          # reads ~/.config/aimbot/clients.yaml
 target/release/aimbot clients --api-base http://localhost:7860/v1 ~/.pi/agent/models.json
 target/release/aimbot link --config host.yaml --prune
+target/release/aimbot data update                                      # refresh data.json + runtime.json from latest release
+target/release/aimbot data status
 ```
 
 ## the `aimbot` binary
 
 `aimbot` is a standalone Rust binary that embeds `docs/data.json`, `docs/runtime.json`, and example host configs (`examples/default.yaml`, `gpu-24.yaml`, `mac-64.yaml`, `strix-halo-128.yaml`). it runs without a git checkout, Node, or Python.
+
+prebuilt binaries (`aimbot-vX.Y.Z-<target>.tar.gz`), `data.json`, `runtime.json`, and `SHA256SUMS` are published automatically to GitHub Releases whenever a `vX.Y.Z` tag is pushed.
 
 ### querying the roster
 
@@ -99,6 +103,7 @@ a host config (`--config`, default `~/.config/aimbot/models.yaml`, fallback `/et
 - **`locate`, `refs`, `prefetch`, `cleanup`**: inspect the local Hugging Face cache (`HF_HUB_CACHE` / `HF_HOME`) directly, handling sharded GGUFs and scaled LoRAs, calling `hf` only for downloads and full-repo removals. `prefetch` scans repos in parallel with `[i/N]` progress, narrows sidecars (`mmproj`, `dspark`, `mtp`, `dflash`, `eagle3`) to the single `.gguf` file loaded by `llama-server`, streams native `hf` progress on a TTY, and polls `blobs/` periodically on non-TTY logs (`AIMBOT_PROGRESS_SECS`, `-q`, `-v`). `cleanup` prunes unreferenced repos, repairs broken pointers (`--repair`), and removes orphaned `*.incomplete` / `*.downloadInProgress` blobs while skipping active downloads.
 - **`clients`**: syncs `pi`, `opencode`, `goose`, `qwen`, and `llm` configs from live `/v1/models` (`--api-base`), offline host configs (`--config` / `--swap`), or declarative `~/.config/aimbot/clients.yaml` (`--clients-config`) supporting `files:` with `~/` expansion, per-file `source:` bindings for `goose`, and multi-endpoint `sources:` (`local: true` tries live first and falls back offline; unreachable sources warn and keep existing entries unless `optional: false`). writes are atomic via temp file and rename.
 - **`link`**: maintains deterministic symlinks under `${models_dir}` (default `$XDG_CACHE_HOME/aimbot/models`, overrideable via `AIMBOT_MODELS_DIR` or `vars.models_dir`) pointing into Hugging Face snapshots so local-path runtimes run without commit-hash churn.
+- **`data`**: refreshes cached `data.json` and `runtime.json` under `$AIMBOT_DATA_DIR` (default `$XDG_DATA_HOME/aimbot`, fallback `~/.local/share/aimbot`) without rebuilding the binary. `aimbot data update` fetches from the latest GitHub Release (verifying `SHA256SUMS`, `runtime.json` schema version, and roster compatibility before writing atomically); `--tag vX.Y.Z`, `--pages` (rolling GitHub Pages data), and `--url BASE_URL` select alternate sources. `aimbot data status` inspects active data and `aimbot data reset` reverts to embedded data; cached tags older than the binary's version are ignored automatically.
 
 ## registry schema
 

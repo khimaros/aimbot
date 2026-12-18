@@ -7,6 +7,7 @@
 mod cache;
 mod cleanup;
 mod clients;
+mod data;
 mod links;
 mod prefetch;
 mod query;
@@ -62,6 +63,8 @@ host commands:
              sync pi, opencode, goose, qwen, and llm client configs
   link     [--config FILE | --swap FILE] [--data FILE] [--prune]
              sync stable local model symlinks into the huggingface hub cache
+  data     <update|status|reset> [--tag vX.Y.Z | --pages | --url URL] [--dir DIR]
+             refresh, inspect, or reset cached data.json and runtime.json
 
 the host config is read from --config, else ~/.config/aimbot/models.yaml,
 else /etc/aimbot/models.yaml. the output goes to --out, else
@@ -189,7 +192,12 @@ fn host_config(path: &Path) -> Result<Value, String> {
 pub fn load_runtime(data: Option<&Path>) -> Result<Value, String> {
     match data {
         Some(p) => serde_json::from_str(&read(p)?).map_err(|e| format!("{}: {}", p.display(), e)),
-        None => serde_json::from_str(RUNTIME).map_err(|e| format!("embedded runtime.json: {}", e)),
+        None => {
+            if let Some(cached) = data::load_cached_runtime() {
+                return Ok(cached);
+            }
+            serde_json::from_str(RUNTIME).map_err(|e| format!("embedded runtime.json: {}", e))
+        }
     }
 }
 
@@ -760,7 +768,12 @@ fn main() -> ExitCode {
         Some("cleanup") => cleanup::run(&argv[1..]),
         Some("clients") => clients::run(&argv[1..]),
         Some("link") => links::run(&argv[1..]),
+        Some("data") => data::run(&argv[1..]),
         Some("query") => query::run(&argv[1..]),
+        Some("-V" | "--version") => {
+            println!("aimbot {}", env!("AIMBOT_VERSION"));
+            Ok(0)
+        }
         Some("-h" | "--help") => {
             println!("{}", USAGE);
             Ok(0)
