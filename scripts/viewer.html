@@ -1855,7 +1855,7 @@ function proseRef(part, m) {
   }
   const adjusted = effective && scaledFacet(part.key) ? facetPctRaw(owner, part.key) : null;
   if (adjusted !== null) said.push('p' + adjusted + ' quant adjusted');
-  return {...(f.ref || {}), note: said.join(' · ') || undefined};
+  return {...(f.ref || {}), note: said.join(' | ') || undefined};
 }
 
 // one paragraph of prose, with every figure in it hoverable
@@ -3243,10 +3243,9 @@ function drawChrome() {
 // --- share links -------------------------------------------------------------
 //
 // the point of this page is that you decide what `good` means and the ranking
-// moves, which makes "the table I am looking at" the thing worth sending
-// somebody. every setting lives in localStorage, which cannot be sent, so a
-// share link carries them in the fragment instead -- alongside the `model=` and
-// `tab=` this already understood.
+// moves, which makes "the table i am looking at" worth sharing. every setting
+// lives in localStorage, so a share link carries diffs from defaults in the
+// URL fragment alongside `model=` and `tab=`.
 //
 // only what DIFFERS from the defaults goes in. that keeps a link short, and it
 // makes the link itself readable: what is in the url is exactly what the sender

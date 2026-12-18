@@ -482,11 +482,10 @@ three things follow, and only the first is a change:
 
 - **it explains the stability.** [the weighting
   sweep](#how-much-the-weighting-decides-the-answer) finds deepseek first
-  under every weighting and one model second under six of seven. that is not
-  robustness in the usual sense -- it is what happens when the components are
-  largely the same measurement. the ranking is stable because the evidence is
-  correlated, not because it is overwhelming, and the one place it did move
-  when the weights changed was the place the least-correlated source votes.
+  under every weighting and one model second under six of seven. that
+  stability comes from correlated inputs: the components largely measure the
+  same thing, and the one place the order moved was where the
+  least-correlated source voted.
 - **the exclusions are still right, for a different reason than stated.**
   lmarena and swe-rebench are out on coverage: 8 and 13 of the 20 are
   missing, so folding them in moves ranks on absence. that reason has not
@@ -1038,7 +1037,7 @@ assessed block says so, so this table and the picks above cannot disagree.
 | edge medical text, image and audio research workflows under google health ai developer foundations terms | medgemma 2 e4b |
 | experimenting with discrete diffusion decoding on a 26b-a4b MoE | diffusiongemma 26b a4b |
 | fast decode where a 30b-class model is too slow, at 2.45b active parameters | lfm2.5 24b a2b |
-| fast low-active-parameter inference on 24gb to 64gb hardware once evaluated | xing4.0 29b a4b |
+| fast low-active-parameter inference once evaluated | xing4.0 29b a4b |
 | fast low-active-parameter local experimentation once evaluated | flint v1.1 |
 | fast low-memory local inference on compact workstations | minicpm5 15b a2.5b |
 | finding objects and spatial reasoning for robotics | lfm3-vl 2b |
@@ -3359,7 +3358,7 @@ grafted on, unbenchmarked beyond speed on one machine.
 a 29b-a4b sparse MoE with 256k context and bartowski gguf ladder, newly
 supported upstream in llama.cpp.
 
-- **use for** fast low-active-parameter inference on 24gb to 64gb hardware once evaluated
+- **use for** fast low-active-parameter inference once evaluated
 - **avoid for** work requiring third-party benchmark validation before deployment
 - **runs at** Q8_0, 30.9 gib, 0/10 of the weighted factors measured it
 - **evidence** no third-party benchmark suite carries it yet; merged upstream in llama.cpp PR 31589 (2026-11-05)
@@ -4112,7 +4111,7 @@ the way a model is supposed to: AA scored it.
 | raon 1 mini | Q8_0 | 28.6 | 28.78b / ? | 53,727 | 50 | krafton's compact reasoning model with 256k context and an official gguf ladder plus a DFlash drafter https://huggingface.co/KRAFTON/Raon-1-mini-gguf. upstream llama.cpp merged `raon1` in PR 32176 (2026-11-25). |
 | xing4.0 29b a4b | Q8_0 | 30.9 | 31.22b / 4b | 13,717 | 1 | 29b-a4b sparse MoE with 256k context https://huggingface.co/bartowski/XingChen-AGI_Xing4.0-29B-A4B-GGUF. upstream llama.cpp merged `xing4_0` in PR 31589 (2026-11-05). |
 | hy-memory 30b a3b | Q8_0 | 29.8 | 30.06b / 3b | 11,662 | 28 | a single-purpose model: "a compact long-term-memory writer model" https://huggingface.co/tencent/Hy-Memory-30B-A3B-GGUF that replaces the general-purpose llm on the write path of an external memory framework -- mem0, memos and tencent's own hy-memory -- deciding what to store. the card's own comparison puts it at 55.49 averaged over four harnesses against 54.62 for claude opus 5, on fixed 20% subsamples with everything but the writer held fixed. its usage example runs at temperature 0 with thinking off. |
-| hy4 flash | AD-IQ2_S-IQ2_XXS | 78.9 | 220.25b / ? | 46,036 | 43 | a 220b moe with 12b active, 64b of which is an engram n-gram table read a few rows per token. every publisher ships that table as its own second shard, so it can stay memory-mapped on disk while the rest is resident; the fit still charges for both shards, which overstates what a box needs by the size of that shard. |
+| hy4 flash | AD-IQ2_S-IQ2_XXS | 78.9 | 220.25b / ? | 46,036 | 43 | a 220b moe with 12b active, 64b of which is an engram n-gram table read a few rows per token https://huggingface.co/AtomicChat/Hy4-flash-GGUF. every publisher ships that table as its own second shard so it can stay memory-mapped on disk with `--lazy-mode on`. |
 | gemma 4 12b coder | Q8_0 | 11.8 | 11.96b / ? | 97,984 | 3008 | five rungs off one 12b dense base, q2_k through q8_0. q8 is 11.80 gib, which the card calls "basically full quality" https://huggingface.co/yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF, against "near-lossless" for q6_k at 9.11 gib and "the sweet spot" for q4_k_m at 6.87 gib, so the top rung buys little. early copies misreported the window: every quant was re-patched to the "full 256K context" after shipping at 131k, so a copy from before that reads short |
 | gemma 4 12b agentic | Q8_0 | 11.8 | 11.96b / ? | 64,847 | 1796 | four rungs, q3_k_m through q8_0 -- the author withheld q2_k as failing his own stress test, which is on the card https://huggingface.co/yuxinlu1/gemma-4-12B-agentic-fable5-composer2.5-v2-3.5x-tau2-GGUF and nowhere else. needs --jinja to parse the native tool format, and rep_pen 1.1 to stop the repeated-zeroes failure his pinned discussion attributes to sampler defaults |
 | ternary bonsai 8b | Q2_0_G64 | 2.1 | 8.19b / ? | 114,008 | 180 | the 8b rung of the ternary line https://huggingface.co/prism-ml/Ternary-Bonsai-8B-gguf, from qwen3-8b rather than the qwen3.6-27b its 27b siblings derive from. unlike them it DOES publish base weights, which is why this is keyed on the unpacked repo where they are keyed on their gguf. ternary weights, so the bits-per-weight retention curve does not model it and any quant-adjusted score for it is an extrapolation rather than a fit. the template in its gguf header, which is the one llama.cpp loads, closes the reasoning block unconditionally where the 27b gates it on enable_thinking -- this rung ships with no way to turn thinking on, which is why it carries no thinking knob here. |
@@ -4338,7 +4337,7 @@ they are what the runnable models are being compared against.
 | hy3 | IQ1_M | 83.3 | 298.79b / ? | 6,694 | 182 |  |
 | minimax m3 | UD-IQ1_M | 120.4 | 427.04b / ? | 10,832 | 170 | the smallest rung, 120.43 gib of a 428b model, carried for the comparison rather than to run. the tag says IQ1_M and a third of the file is: the rest is IQ2_XXS and IQ3_XXS, and UD-IQ2_XXS at 125.64 gib is barely larger. the card still calls these "EXPERIMENTAL GGUF / support for MiniMax-M3" https://huggingface.co/unsloth/MiniMax-M3-GGUF and says support is "preliminary and not yet in a released build", which mainline has since overtaken -- but its other warning stands: "MiniMax Sparse Attention is not supported yet, so inference falls back to dense attention", so the long-context speedup the model is built around does not happen here |
 | minimax m3.1 flash | UD-IQ1_M | 120.5 | 220.49b / ? | 23,192 | 66 | the flash follow-up to minimax m3, with five reasoning levels from `low` to `max` https://huggingface.co/unsloth/MiniMax-M3.1-Flash-GGUF. the card repeats m3's "approximately 428B total" where the checkpoint's own index counts about half that. unsloth's card wants a llama.cpp build with m3.1 support "including the `draft-dspark` speculative type" https://huggingface.co/unsloth/MiniMax-M3.1-Flash-GGUF, and ships the dspark drafter beside the ladder. |
-| ling 3.1 flash 1019 | IQ1_S | 122.0 | 572.12b / ? | 32,727 | 1 | the post-trained update of ling 3.1 flash, "560B total parameters, 25B active parameters per token, and a 1M-token context window" https://huggingface.co/bartowski/Ling-3.1-flash-1019-GGUF. only bartowski's ladder exists, and its card says the files carry mtp layers llama.cpp can draft from https://huggingface.co/bartowski/Ling-3.1-flash-1019-GGUF. |
+| ling 3.1 flash 1019 | IQ1_S | 122.0 | 572.12b / ? | 32,727 | 1 | the post-trained update of ling 3.1 flash: 560b total parameters, 25b active per token, and a 1M context window https://huggingface.co/bartowski/Ling-3.1-flash-1019-GGUF. only bartowski's ladder exists, and its card says the files carry mtp layers llama.cpp can draft from https://huggingface.co/bartowski/Ling-3.1-flash-1019-GGUF. |
 | motif 3 | Q3_K_M-mixed | 132.6 | 314.84b / ? | - | - | no unsloth or bartowski repo exists, so the five hand-rolled rungs here are what there is; the mixed Q3 is the only one under the plain 145.62 gib. the mix is literal rather than a recipe name: Q3_K for nearly all of it, with a small BF16 and Q6_K remainder. the card calls them "Experimental ggufs of the final version of Motif-3" https://huggingface.co/avar6/Motif-3-gguf |
 | inkling 2 small | UD-IQ1_S | 159.9 | 594.05b / ? | 20,006 | 40 |  |
 | muse spark open | UD-IQ1_S | 163.6 | 822.04b / 42b | 8,343 | 78 | the open release beside muse glimmer, a latent-space mixture of experts with a 1m-token context that takes text, images, video and audio. the base repo is gated, so the facts and quotes here come off the gguf cards https://huggingface.co/unsloth/Muse-Spark-Open-816B-A42B-GGUF. the sampler below is the set the card's own comparison was run with, and the licence is the "Muse Model License". |
@@ -4706,8 +4705,7 @@ image generation
 
 ### text to video
 
-video generation, on the same stable-diffusion.cpp binary as the image models.
-no board this repo collects rates them, so they carry no score
+video generation models run on stable-diffusion.cpp
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
@@ -4730,9 +4728,8 @@ embedding models
 
 ### decisions
 
-typed decisions in one forward pass: a probability per option and nothing
-generated. jevbench and artificial analysis' decision index rate them, and both
-score whether a model knows when it is wrong
+typed decision models emitting option probabilities in one pass (scored on
+JevBench and AA Decision)
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
@@ -4773,8 +4770,8 @@ score whether a model knows when it is wrong
 
 ### diarization
 
-weights --diarize loads, beside an ASR model or in place of a whole method.
-they transcribe nothing and are scored by nobody
+diarization weights loaded via --diarize alongside or instead of an ASR
+pipeline
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
@@ -4787,8 +4784,8 @@ they transcribe nothing and are scored by nobody
 
 ### transcript post
 
-punctuation and language id, applied to a transcript after it exists. crispasr
-runs them by flag rather than by --backend, and no board scores them
+punctuation and language ID applied after transcription (loaded via crispasr
+flags)
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
@@ -4801,8 +4798,7 @@ runs them by flag rather than by --backend, and no board scores them
 
 ### translation
 
-text in, text in another language out. crispasr loads them to translate a
-transcript, and they are scored by nobody here
+transcript translation models loaded by crispasr
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
@@ -4812,8 +4808,7 @@ transcript, and they are scored by nobody here
 
 ### music & effects
 
-music and sound-effect generation. audio.cpp runs them by --family, and no
-board this repo collects scores them
+music and sound-effect generation models (audio.cpp --family)
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
@@ -4830,8 +4825,8 @@ board this repo collects scores them
 
 ### audio to audio
 
-audio in, other audio out: source separation, enhancement and super-resolution,
-voice conversion, codecs. audio.cpp runs them, and nothing here scores them
+audio-to-audio models: separation, enhancement, voice conversion, codecs
+(audio.cpp)
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
@@ -4851,9 +4846,8 @@ voice conversion, codecs. audio.cpp runs them, and nothing here scores them
 
 ### audio analysis
 
-audio in, a label out: voice activity, wake words, end of turn, sound tags,
-forced alignment and transcription to notes. audio.cpp runs them, and nothing
-here scores them
+audio analysis models: VAD, wake words, end-of-turn, tagging, alignment
+(audio.cpp)
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
@@ -5173,16 +5167,14 @@ no published sweep varies active parameters and bit width together, so this
 stays qualitative.
 
 the nearest is a dense one. "reliability scaling laws for quantized large
-language models" (arxiv 2607.10855, TMLR) takes llama 3 from 1b to 70b, qwen3
-from 4b to 32b and opt to 2, 3, 4 and 8 bits under six methods (GPTQ, AWQ,
-HQQ, AQLM, bitsandbytes, quanto) and measures uncertainty and robustness
-beside accuracy. accuracy rises steadily with total bits, but reliability
-peaks at 4 bits. the 2-bit models' reliability improves with size and the
-3-bit models drift less from the original as they grow, while 4-bit stays
-close at every size. that is the direction the forum claim predicts, measured
-on total rather than active parameters and with none of llama.cpp's k-quant
-or imatrix rungs, so it supports the 3.5 bpw floor without putting a number
-on it.
+language models" (arxiv 2607.10855, TMLR) evaluates llama 3 (1b to 70b),
+qwen3 (4b to 32b), and opt at 2, 3, 4, and 8 bits across six methods (GPTQ,
+AWQ, HQQ, AQLM, bitsandbytes, quanto), measuring uncertainty and stability
+beside accuracy. accuracy rises steadily with total bits, while reliability
+peaks at 4 bits. 2-bit reliability improves with size and 3-bit drifts less
+as models grow, while 4-bit stays close at every size. that matches the forum
+observation on total parameters (without llama.cpp k-quants or imatrix),
+supporting the 3.5 bpw floor qualitatively.
 <!-- end generated -->
 
 ### the decision rule

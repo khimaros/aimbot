@@ -15,10 +15,8 @@ ever have shown that.
     ./review-verdicts --review             # walk it, one at a time
     ./review-verdicts --decide REPO --action keep --note "why"
 
-A decision is recorded against the FIGURES it was made about, not just the repo.
-`keep` means "this argument still reads right at these numbers" -- so when they
-move again the verdict comes back, which is the difference between settling a
-question and silencing it.
+decisions are recorded against the exact figures reviewed, so when numbers move
+again the verdict re-enters the queue instead of staying silently approved.
 
 Nothing here writes usecase-assessed.json. The judgement is a human's and the
 tool's job is to put the evidence in front of them.
@@ -142,7 +140,7 @@ STYLE, matched to the rest of the registry:
 - all lowercase, including the first word and model names.
 - prefer the specific to the summary: "fails tool calls at q4" beats "mixed
   reception", "the 0.42gib smaller quant" beats "solid performance".
-- two or three sentences each. no preamble, no headings, no bullet points.
+- two or three plain sentences (omit preamble, headings, and bullet lists).
 - the notes add to the one_liner and never restate it.
 - where the evidence is thin, say what little it shows and stop: no closing
   line about what nobody has tested.
@@ -265,7 +263,7 @@ def main():
     ap.add_argument("--ledger", default=prose.LEDGER,
                     help="who wrote each block, and against which figures")
     ap.add_argument("--sheet", action="store_true",
-                    help="the whole fact sheet per model, not just what moved")
+                    help="print the full fact sheet per model (including unchanged figures)")
     ap.add_argument("--propose", action="store_true",
                     help="ask the configured model to draft a revision for each")
     ap.add_argument("--limit", type=int, help="only the first N of the queue")

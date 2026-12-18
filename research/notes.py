@@ -540,11 +540,8 @@ def convert(text, repo, quant, data, model=None, entry=None):
     """(text, converted, stale) -- typed sizes turned into references.
 
     Mechanical on purpose, and that is what makes it safe to run over 69 of
-    them: a literal is replaced only where a capture agrees it is that figure
-    RIGHT NOW. Where nothing agrees, the literal is LEFT ALONE and reported --
-    because a stale figure is not a reference waiting to happen, it is the thing
-    this whole mechanism exists to find, and converting it would silently repair
-    the sentence and destroy the evidence that it was wrong.
+    replace a literal only when a capture matches it RIGHT NOW; leave stale
+    literals untouched and report them so broken figures stay visible.
 
     Bare numbers with no unit are never touched. A note saying `3 of 7 shards`
     or `top 5` is not naming a size and guessing that it might be is how a

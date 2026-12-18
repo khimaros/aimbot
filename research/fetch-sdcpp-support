@@ -239,12 +239,8 @@ def parse_rules(source):
         # the one exact reading of such a rule is the MEASURED one above, and
         # under it mage flow's returns need `img_in` absent, so they match none
         #
-        # a block that CAPTURES the tensor is the third. three blocks spell
-        # their condition with `==` and then do `input_block_weight =
-        # tensor_storage;` rather than returning: they are not rules, they are
-        # the tensors the post-loop branches measure. a name tested INSIDE
-        # another name's rule is the fourth, since it is a second tensor's rule
-        # and this reads one.
+        # skip blocks that capture tensors (`input_block_weight = tensor_storage;`)
+        # for post-loop inspection, and names tested inside another rule's body.
         lookups = ([(n, op == "!=") for n, op in LOOKUP.findall(line)]
                    + [(n, not zero) for n, zero in COUNT.findall(line)])
         if ("->second" in line or ".ne[" in line or "= tensor_storage;" in line

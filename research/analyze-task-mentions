@@ -15,7 +15,7 @@ missed -- so read a cell as "at least this many people said it".
     ./analyze-task-mentions --task debugging # show the matching sentences
     ./analyze-task-mentions --sentiment      # score-weighted approval per model
     ./analyze-task-mentions --quotes hy3     # best and worst received mentions
-    ./analyze-task-mentions --source all     # every forum, not just reddit
+    ./analyze-task-mentions --source all     # all forums (reddit, hn, level1techs, hf)
 
 On comment scores. Treating an upvote as "agreement" is roughly right *within*
 a thread and badly wrong across threads. Measured on this corpus, the top
@@ -113,9 +113,8 @@ REFS_PER_SOURCE = 8
 REFS_PER_THREAD = 2
 QUOTE_CHARS = 300
 
-# a huggingface discussion is half shell transcript, and a quote of somebody's
-# --n-gpu-layers line says nothing about the model. keep sentences that read as
-# prose: enough words, no path, no command, no unbroken 40-character token.
+# huggingface discussions contain many shell transcripts. keep only sentences
+# that read as prose (enough words and free of paths, CLI flags, or 40+ char tokens).
 CODE_LIKE = re.compile(r"^\s*[#$>|]|/\w+/\w+|\S{40,}|\s--?[a-z-]{3,}\s|={2,}")
 WORDS = re.compile(r"[a-zA-Z]{2,}")
 

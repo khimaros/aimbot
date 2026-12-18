@@ -592,78 +592,51 @@ def license_of(repo, cards, table):
              "why": rec.get("why")}.items() if v}
 
 # facet groups in the order the weighting panel lists them, with what each one
-# actually measures. a reader deciding what to trust needs this more than the
-# numbers.
+# actually measures.
 GROUPS = [
-    ("artificial analysis v5", "the site's current index, released 2026-10-27, "
-     "and the board the ranking leans on most. one harness across every model, "
-     "third party. frontiercode 2.0 and terminal-bench 4.0 carry the default "
-     "weight. the intelligence index is a composite over these runs and would "
-     "count them twice, and it is on a different scale from v4."),
-    ("artificial analysis v4", "the board as it stood at index v4.3, kept so a "
-     "model v5 left out still has a score. scicode and terminal-bench 2.1 carry "
-     "its default weight, below v5's, and the index and omniscience numbers are "
-     "frozen at their last v4 values."),
-    ("artificial analysis cyber", "defensive cybersecurity composite over three "
-     "equal-weight evals: cwe-bench-aa (vulnerability patching), deepsecbench-aa "
-     "(security review), and cybergym-e2e-aa (exploit reproduction). weighted in "
-     "the cybersecurity preset and at zero in the default composite."),
-    ("gbench", "models play generated games against each other, so there is no "
-     "public problem set to train against and outcomes are decided by play."),
-    ("gbench languages", "success rate per language, rolled up from the games "
-     "gbench played in each. the only source here that says a model is better "
-     "at rust than at clojure -- weight the one you write."),
-    ("lmarena", "human preference, style controlled. the only source here not "
-     "scored by a grader."),
-    ("swe-rebench", "pull requests merged after the models shipped, so a score "
-     "here cannot have been trained against."),
-    ("epoch", "epoch's own runs on its own harness, plus leaderboards it mirrors."),
-    ("livebench 2.0", "livebench's redesigned 2026-11 suite: seven categories "
-     "including long agentic, browser, research and design with a weighted overall "
-     "score. kept separate from v1 so older and newer suites do not mix."),
-    ("scale seal", "scale ai's third-party agentic, software-engineering and "
-     "multi-turn instruction-following leaderboards (swe atlas, swe-bench pro v2, "
-     "multichallenge, mcp atlas)."),
-    ("livebench", "23 tasks with published answer keys under seven category "
-     "banners, and the widest single harness here: nothing else asks about typos, "
-     "floor plans and paraphrasing as separate questions. the rows are endpoints, "
-     "so the site's board is about a deployment and this roster's gguf is a second "
-     "opinion about the weights."),
-    ("verdict", "jevbench's public items through the quantized gguf a host "
-     "actually serves, measured on that host. the board beside it was read in "
-     "bf16 off each author's server; this is the same questions after the quant."),
-    ("card claims", "what the model says about itself. corrected by the median "
-     "+0.9 overstatement analyze-self-report measured, and still the weakest "
-     "evidence here."),
-    ("community", "what forums say, per forum. quantitative: mentions damped by "
-     "log, times how well those mentions were received."),
-    # named after the SOURCE, the way the text groups above are. `speech` said
-    # what the numbers were about and not where they came from, so a reader
-    # looking for the artificial analysis result on a voice model found a group
-    # called `speech` and had to hover a `[src]` to learn whose number it was.
-    ("artificial analysis speech", "the same site's three speech boards: batch "
-     "transcription, streaming transcription, and a synthesis elo. the two word "
-     "error rates are stored as the accuracy they leave, so higher is better in "
-     "this column like every other."),
-    ("tts arena", "crowd-sourced blind A/B votes on synthesis, published with "
-     "the vote count. the second opinion artificial analysis cannot give."),
-    ("voice arena languages", "word error rate per language, over a corpus of "
-     "real recordings graded clean to noisy. the languages disagree by twenty "
-     "points, so they are carried one at a time."),
-    ("artificial analysis image", "generation, rated by people picking between "
-     "two pictures."),
-    ("lmarena images", "the same question at the other arena, over six million "
-     "votes. the two disagree -- artificial analysis puts z-image above krea 2 "
-     "and this board puts it below -- which is the reason to carry both."),
-    ("jevbench", "the board for a model that answers with a probability per "
-     "option instead of a reply: 842 frozen decisions, an axis for whether the "
-     "model knows when it is wrong, and 308 items sealed after every system "
-     "shipped, which is what a public-minus-sealed gap is measuring."),
-    ("artificial analysis decision", "the second board for decision models: "
-     "documents, workplace judgement, tool calls, knowledge and reasoning with "
-     "the option to decline, and whether a reworded question gets the same pick. "
-     "every score is accuracy less the brier of the chosen option, so a confident "
-     "wrong answer costs more than a hedged one."),
+    ("artificial analysis v5", "Artificial Analysis' current index (released 2026-10-27), "
+     "third-party on one harness across every model. FrontierCode 2.0 and Terminal-Bench 4.0 "
+     "carry the default weight; the composite intelligence index rides at zero to avoid "
+     "double-counting."),
+    ("artificial analysis v4", "frozen v4.3 Artificial Analysis scores, kept so models "
+     "missing from v5 still have scores. SciCode and Terminal-Bench 2.1 carry lower default "
+     "weight than v5."),
+    ("artificial analysis cyber", "defensive cybersecurity composite over three equal-weight "
+     "evals: CWE-Bench-AA (patching), DeepSecBench-AA (review), and CyberGym-E2E-AA "
+     "(exploit reproduction). weighted in the cybersecurity preset."),
+    ("gbench", "models play generated games against each other, avoiding static problem "
+     "sets that can leak into training data."),
+    ("gbench languages", "per-language success rates from GBench games. weight the specific "
+     "languages you write."),
+    ("lmarena", "style-controlled human preference Elo ratings from blind A/B comparisons."),
+    ("swe-rebench", "resolved rate on pull requests merged after each model shipped, "
+     "preventing training contamination."),
+    ("epoch", "Epoch AI's own benchmark runs and mirrored external leaderboards."),
+    ("livebench 2.0", "LiveBench's redesigned 2026-11 suite across seven categories "
+     "(including long agentic, browser, research, and design) with a weighted overall score."),
+    ("scale seal", "Scale AI's third-party agentic, software-engineering, and multi-turn "
+     "leaderboards (SWE Atlas, SWE-bench Pro v2, MultiChallenge, MCP Atlas)."),
+    ("livebench", "23 graded tasks with published answer keys across seven categories. "
+     "scores reflect hosted endpoints; local GGUF performance is estimated separately."),
+    ("verdict", "JevBench public items measured through the quantized gguf served locally, "
+     "complementing JevBench's BF16 hosted-endpoint scores."),
+    ("card claims", "self-reported model card benchmarks, adjusted by the median +0.9 "
+     "overstatement measured by analyze-self-report. zero default weight."),
+    ("community", "per-forum community reception: log-damped mention count times smoothed "
+     "positive approval."),
+    ("artificial analysis speech", "Artificial Analysis batch STT, streaming STT, and TTS "
+     "Elo boards. word error rates are stored inverted as accuracy so higher is always better."),
+    ("tts arena", "crowd-sourced blind A/B speech synthesis votes with published vote counts."),
+    ("voice arena languages", "per-language transcription accuracy over real recordings "
+     "graded from clean to noisy."),
+    ("artificial analysis image", "text-to-image generation Elo from blind human preference."),
+    ("lmarena images", "LMArena text-to-image Elo over six million votes, kept separate from "
+     "Artificial Analysis because the two boards disagree."),
+    ("jevbench", "842 frozen typed-decision items scoring accuracy and calibration, plus "
+     "308 sealed post-release items to check contamination."),
+    ("artificial analysis decision", "independent decision suite across six evals "
+     "(documents, workplace judgement, tool calls, knowledge, reasoning, and rewording "
+     "symmetry). each score is accuracy minus Brier error."),
 ]
 
 

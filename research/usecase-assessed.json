@@ -6633,7 +6633,7 @@
     "long-horizon software engineering, which the vendor points to hy4 for",
     "agents with reasoning off, where one quantizer saw it answer in prose instead of calling the tool"
    ],
-   "notes": "a fifth of the weights are an engram table of bigram and trigram embeddings looked up a row at a time, which every publisher ships as a second shard that can stay memory-mapped on disk. the gib this page charges includes it, so the smallest rung, {gib@AtomicChat/Hy4-flash-GGUF:AD-IQ2_S-IQ2_XXS}, needs about 46 gib resident, and Q4_K_M between 91 and 98 depending on the publisher. the quantizers agree it loses more to quantization than most models, which they put down to rounding changing which 16 of 512 experts the router picks. there is nothing else to weigh yet: the vendor's own comparisons are internal or base-model few-shot tables, and no leaderboard has run it.",
+   "notes": "a fifth of the weights are an engram table of bigram and trigram embeddings looked up a row at a time, which every publisher ships as a second shard that can stay memory-mapped on disk. the smallest rung is {gib@AtomicChat/Hy4-flash-GGUF:AD-IQ2_S-IQ2_XXS}, and lazy lookup offloading keeps the engram shard out of resident memory. quantizers report steeper quantization sensitivity than most models because rounding shifts which 16 of 512 experts the router picks. no third-party leaderboard has scored it yet.",
    "confidence": "low",
    "evidence": [
     "the vendor card and three quantizers' cards",
@@ -6962,7 +6962,7 @@
   "XingChen-AGI/Xing4.0-29B-A4B": {
    "one_liner": "a 29b-a4b sparse MoE with 256k context and bartowski gguf ladder, newly supported upstream in llama.cpp.",
    "use_for": [
-    "fast low-active-parameter inference on 24gb to 64gb hardware once evaluated"
+    "fast low-active-parameter inference once evaluated"
    ],
    "avoid_for": [
     "work requiring third-party benchmark validation before deployment"

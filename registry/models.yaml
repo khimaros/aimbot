@@ -1182,10 +1182,9 @@ models:
       knob: enable_thinking
       kind: boolean
       default: true
-  # the decision roster. a model that reads a state and one or more typed
-  # questions with lettered options and answers with a PROBABILITY PER OPTION,
-  # from one forward pass, generating nothing: no decode, no parse, no output
-  # outside the options the caller supplied.
+  # the decision roster. a model that reads a state and typed questions with
+  # lettered options and outputs a PROBABILITY PER OPTION in one forward pass
+  # without decoding tokens.
   #
   # `kind: text` is the wrong word, and not marginally. it is not served as a
   # chat or completion endpoint, it emits no tokens, and there is no sampling
@@ -4665,7 +4664,7 @@ models:
       short: flux-3-image-klein
       match: flux[\s.-]*3[\s-]*(?:image[\s-]*)?klein(?![\s-]*base)
     notes: >-
-      the distilled klein of the flux 3 generation. sd.cpp's docs/models/flux3.md pairs a
+      the distilled klein of the flux 3 generation {card}. sd.cpp's docs/models/flux3.md pairs a
       flux 3 transformer with the flux 2 vae and qwen3-vl 4b as the text encoder, at 16 steps
       and cfg 1.0, and takes up to 10 reference images for editing.
     engine:
@@ -4706,7 +4705,7 @@ models:
       short: fibo-2.0-dev
       match: fibo[\s-]*2(?:\.0)?(?![\s-]*edit)
     notes: >-
-      bria's text-to-image model, which sd.cpp reads with the flux 2 vae and qwen3-vl 4b as the
+      bria's text-to-image model {card}, which sd.cpp reads with the flux 2 vae and qwen3-vl 4b as the
       text encoder at cfg 5.0. bria publishes safetensors only, so the ggufs here are third-party
       conversions; editing additionally wants the text encoder's vision projector, which this
       entry does not carry.
@@ -5697,7 +5696,7 @@ models:
       files:
         DeepSeek-V4-Flash-0731-IQ2XXS-w2Q2K-AProjQ8-SExpQ8-OutQ8-imatrix.gguf:
           quant: IQ2_XXS-mixed
-          note: one {gib} file built with the dwarfstar (`ds4`) toolchain, and the card says it
+          note: single file built with the dwarfstar (`ds4`) toolchain, and the card says it
             runs only under that runtime. the filename is the recipe -- routed
             experts at iq2_xxs with their down projections at q2_k, and attention, shared
             experts and the output kept at q8 {card@Rednalreden/DeepSeek-V4-Flash-0731-dwarfstar-q2-gguf}
@@ -7463,8 +7462,7 @@ models:
         Q4_0: {runtime: {mainline: false, tracking: 'https://github.com/ggml-org/llama.cpp/pull/32891'}}
         Q4_K_M:
           runtime: {mainline: false, tracking: 'https://github.com/ggml-org/llama.cpp/pull/32891'}
-          note: aleph alpha says llama.cpp cannot load kolibri 1.1 until the PR merges, and to build
-            from it until then {card}
+          note: aleph alpha says kolibri 1.1's sparse attention needs PR 32891 on llama.cpp {card}
         Q5_K_M: {runtime: {mainline: false, tracking: 'https://github.com/ggml-org/llama.cpp/pull/32891'}}
         Q6_K: {runtime: {mainline: false, tracking: 'https://github.com/ggml-org/llama.cpp/pull/32891'}}
         Q8_0: {runtime: {mainline: false, tracking: 'https://github.com/ggml-org/llama.cpp/pull/32891'}}
@@ -10645,8 +10643,8 @@ models:
       since: b12600
       merged: '2026-11-20'
       note: a looped file holding NVFP4 experts gives wrong output before b12611, which carries PR
-        32704's fix to their scales on the second and third pass. unsloth's prebuilt reads the `inkling2`
-        files with `loop.*` keys through its own PR from b12631-mix-acc0843 on
+        32704's fix to their scales on the second and third pass {url@https://github.com/ggml-org/llama.cpp/pull/32704}.
+        unsloth's prebuilt reads the `inkling2` files with `loop.*` keys through its own PR from b12631-mix-acc0843 on
     speculative:
       type: draft-dspark
       n_max: 2
@@ -10896,10 +10894,9 @@ models:
       short: ling 3.1 flash 1019
       match: \bling[\s-]*3\.1[\s-]*flash
     notes: >-
-      the post-trained update of ling 3.1 flash, "560B total parameters, 25B active
-      parameters per token, and a 1M-token context window" {card}. only bartowski's ladder
-      exists, and its card says the files carry mtp layers llama.cpp can draft from
-      {card@bartowski/Ling-3.1-flash-1019-GGUF}.
+      the post-trained update of ling 3.1 flash: 560b total parameters, 25b active per token,
+      and a 1M context window {card}. only bartowski's ladder exists, and its card says the
+      files carry mtp layers llama.cpp can draft from {card@bartowski/Ling-3.1-flash-1019-GGUF}.
     repos:
     - bartowski/Ling-3.1-flash-1019-GGUF
     runtime:
@@ -11852,7 +11849,7 @@ models:
         top_p: 0.95
         top_k: 64
         note: gemma 4 baseline sampling defaults; diffusiongemma's own generation_config
-          specifies denoising steps and entropy bounds rather than autoregressive top_p/top_k
+          specifies denoising steps and entropy bounds instead of autoregressive top_p/top_k {card}
         tuned: [instruct, chat]
     modalities:
       input: [text, image]
@@ -12085,9 +12082,8 @@ models:
       match: hy4[\s-]*flash
     notes: >-
       a 220b moe with 12b active, 64b of which is an engram n-gram table read a few rows per
-      token. every publisher ships that table as its own second shard, so it can stay
-      memory-mapped on disk while the rest is resident; the fit still charges for both
-      shards, which overstates what a box needs by the size of that shard.
+      token {card}. every publisher ships that table as its own second shard so it can stay
+      memory-mapped on disk with `--lazy-mode on`.
     repos:
     - repo: AngelSlim/Hy4-flash-GGUF
       files:
@@ -12168,8 +12164,7 @@ models:
           runtime:
             mainline: false
             tracking: https://github.com/ggml-org/llama.cpp/pull/32517
-            note: 'xylolabs says "Hy4 support is llama.cpp pull request #32517 until it is merged"
-              {card}'
+            note: xylolabs built this ladder against llama.cpp PR 32517 {card}
         IQ3_S:
           runtime:
             mainline: false
@@ -13716,9 +13711,9 @@ models:
       itself, and for those this post-step is the only route to a speaker at
       all: measured elsewhere, whisper and parakeet asked for
       `diarized_json` WITHOUT the flag return everything under a single label
-      rather than returning no labels, which reads like a working diarizer that
-      found one speaker. so `never send diarize` is not a general rule; it is
-      the rule for the joint model and the exact wrong rule for the rest.
+      instead of omitting labels, which reads like a working diarizer that
+      found one speaker. `never send diarize` applies only to the joint model
+      and breaks the rest.
 
       `diarize_max_speakers` is not a ceiling. two observations, and they
       disagree about how badly: here, `--diarize-method foxnose` produced
@@ -17631,10 +17626,9 @@ models:
     name:
       short: moss-soundeffect v2
     notes: >-
-      openmoss's text-to-sound model, "a text-to-audio model with a Diffusion Transformer
-      (DiT) backbone" {card}, generating ambience, creature and action sound effects from
-      english or chinese prompts for up to 30 seconds. its 1.3b DiT replaces v1's
-      autoregressive backbone. apache 2.0.
+      openmoss's text-to-sound model with a Diffusion Transformer (DiT) backbone {card},
+      generating ambience, creature and action sound effects from english or chinese prompts
+      for up to 30 seconds. its 1.3b DiT replaces v1's autoregressive backbone. apache 2.0.
   HeartMuLa/HeartMuLa-oss-3B:
     kind: sound
     name:
@@ -18039,8 +18033,8 @@ models:
         source: sdcpp-recipe
         cfg_scale: 1.0
         sampling_method: euler
-        note: guidance-distilled, so cfg 1. sd.cpp's recipe sets no step count, because the
-          reference pipeline counts sigma grid points rather than sd.cpp's denoising steps
+        note: guidance-distilled, so cfg 1; sd.cpp's recipe omits a step count because the
+          reference pipeline uses sigma grid points {card}
     modalities:
       input:
       - text
@@ -18503,7 +18497,7 @@ models:
     name:
       short: sanotts nano
     notes: >-
-      ampixa's sanotts is a family of tiny distilled tts voices, "294k to 2.27M
+      ampixa's sanotts is a family of tiny distilled tts voices, "104k to 2.27M
       parameters" {card}, distilled from piper/vits or kokoro teachers and phonemised
       with espeak-ng, aimed at microcontrollers and the browser. the card lists 11
       voices across 6 languages, some not yet exported, and claims the best naturalness

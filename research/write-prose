@@ -189,7 +189,7 @@ STYLE, matched to the rest of the registry:
 - all lowercase, including the first word and model names.
 - prefer the specific to the summary: "the mtp head the draft needs" beats
   "additional capabilities".
-- two to four sentences. no preamble, no headings, no bullet points.
+- two to four plain sentences (omit preamble, headings, and bullet lists).
 - do not open with "this rung" or "this is": start with what is true of it.
 
 Reply with JSON: {"note": "..."}"""
@@ -292,9 +292,8 @@ def cmd_stamp(args, models):
     for surface in ([args.surface] if args.surface else prose.SURFACES):
         touched = rewritten(surface) if args.restamp else set()
         here = set(b.id for b in prose.blocks(surface))
-        # a row for prose that no longer exists is not provenance, it is a
-        # claim about a block nothing can show the reader. only within the
-        # surfaces actually scanned, so --surface cannot empty the rest
+        # prune ledger rows for deleted prose blocks within scanned surfaces
+        # so provenance stays accurate without clearing unscanned surfaces.
         for gone in [b for b in led if b.startswith(surface + ":") and b not in here]:
             del led[gone]
         for block in prose.blocks(surface):

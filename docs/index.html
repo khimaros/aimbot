@@ -2356,10 +2356,10 @@ const COLUMNS = [
      return '<td class="n faint">dense</td>';
    }},
   {k: 'ctx', t: 'train ctx', num: true, get: m => trainCtx(m) ?? -1,
-   help: 'the window it was actually trained on. where a vendor ships a rope or yarn config the longer number is bought rather than trained, and this is the number before that',
+   help: 'trained context length before RoPE or YaRN scaling',
    cell: m => `<td class="n">${ctxLabel(trainCtx(m)) || '<span class="faint">-</span>'}</td>`},
   {k: 'extctx', t: 'ext ctx', num: true, get: m => m.facts.context_native ?? -1,
-   help: 'how far rope or yarn scaling takes it, which is what the config reports and what llama.cpp reads out of the gguf. equal to the trained window unless the vendor ships a scaling config',
+   help: 'maximum context length with RoPE or YaRN scaling (what llama.cpp reads from the GGUF)',
    cell: m => {
      const ext = m.facts.context_native, r = m.facts.rope;
      if (!ext) return '<td class="n"><span class="faint">-</span></td>';
@@ -2499,7 +2499,7 @@ const COLUMNS = [
    help: 'swe-rebench resolved rate, on pull requests merged after the model shipped',
    cell: m => facetCell(m, 'swerebench.resolved', 1)},
   {k: 'arena', t: 'arena', num: true, get: m => facetVal(m, 'lmarena.rating'),
-   help: 'lmarena rating, style controlled. human preference rather than a grader',
+   help: 'style-controlled LMArena human-preference Elo',
    cell: m => facetCell(m, 'lmarena.rating', 0)},
   {k: 'community', t: 'community', num: true,
    get: m => facetVal(m, 'community.reddit-localllama'),
@@ -2554,7 +2554,7 @@ const COLUMNS = [
    help: 'the huggingface repo. every join in this registry is keyed on it',
    cell: m => `<td class="dim">${esc(m.repo)}</td>`},
   {k: 'updated', t: 'updated', num: false, get: m => m.updated || '',
-   help: 'the newest day the captures hold for this model: the last change to its weights or to a gguf repo carried here, or the day its assessment was written. not when the page was built',
+   help: 'most recent update across model weights, GGUF repos, and written assessment',
    cell: m => `<td class="dim">${m.updated || '-'}</td>`},
 ];
 
@@ -2629,7 +2629,7 @@ const MODALITIES = [
   {k: 'text', t: 'language models', test: m => m.kind === 'text',
    help: 'chat and completion language models'},
   {k: 'any2t', t: 'any to text', test: m => modOut(m, 'text'),
-   help: 'everything that emits text, which is the language models plus the transcribers -- a wider roster than that one and a different one'},
+   help: 'all models that emit text (language models plus transcribers)'},
   {k: 't2t', t: 'text to text', test: m => m.kind === 'text'
      && !modIn(m, 'image') && !modIn(m, 'audio'),
    help: 'text in, text out, and nothing else in'},
@@ -2652,7 +2652,7 @@ const MODALITIES = [
   // question it was not asked, and its percentiles would be computed against
   // models no image board scores
   {k: 't2v', t: 'text to video', test: m => modOut(m, 'video'),
-   help: 'video generation, on the same stable-diffusion.cpp binary as the image models. no board this repo collects rates them, so they carry no score'},
+   help: 'video generation models run on stable-diffusion.cpp'},
   {k: 't2e', t: 'text to embeddings', test: m => modOut(m, 'embeddings'),
    help: 'embedding models'},
   // served, unlike the three pipeline kinds below it, and it answers nothing: it
@@ -2661,28 +2661,22 @@ const MODALITIES = [
   // emits no tokens -- and the kind is the only way to ask for it
   // a text model that measured as one joins them on its `decides:` block
   {k: 'decision', t: 'decisions', test: m => m.kind === 'decision' || !!m.decides,
-   help: 'typed decisions in one forward pass: a probability per option and nothing generated. jevbench and artificial analysis\' decision index rate them, and both score whether a model knows when it is wrong'},
+   help: 'typed decision models emitting option probabilities in one pass (scored on JevBench and AA Decision)'},
   {k: 'diar', t: 'diarization', test: m => m.kind === 'diarize',
-   help: 'weights --diarize loads, beside an ASR model or in place of a whole '
-     + 'method. they transcribe nothing and are scored by nobody'},
-  // `post` and `translate` carry no `modalities` block on purpose, the way the
-  // diarizers do not: they run inside crispasr's pipeline rather than being
-  // served, and declaring text in / text out would put a punctuation restorer
-  // in `any to text` beside the language models. that leaves the kind as the
-  // only thing to select them by
+   help: 'diarization weights loaded via --diarize alongside or instead of an ASR pipeline'},
+  // `post` and `translate` carry no `modalities` block so crispasr pipeline
+  // tools do not mix into `any to text`.
   {k: 'post', t: 'transcript post', test: m => m.kind === 'post',
-   help: 'punctuation and language id, applied to a transcript after it exists. crispasr runs them by flag rather than by --backend, and no board scores them'},
+   help: 'punctuation and language ID applied after transcription (loaded via crispasr flags)'},
   {k: 'mt', t: 'translation', test: m => m.kind === 'translate',
-   help: 'text in, text in another language out. crispasr loads them to translate a transcript, and they are scored by nobody here'},
-  // audio.cpp's families that are neither speech nor diarization, unshaped for
-  // the same reason: a music model declared text in / audio out would land in
-  // `text to audio` beside the speech synthesizers and be offered their boards
+   help: 'transcript translation models loaded by crispasr'},
+  // audio.cpp non-speech families stay unshaped so music models do not mix into TTS.
   {k: 'sound', t: 'music & effects', test: m => m.kind === 'sound',
-   help: 'music and sound-effect generation. audio.cpp runs them by --family, and no board this repo collects scores them'},
+   help: 'music and sound-effect generation models (audio.cpp --family)'},
   {k: 'audio', t: 'audio to audio', test: m => m.kind === 'audio',
-   help: 'audio in, other audio out: source separation, enhancement and super-resolution, voice conversion, codecs. audio.cpp runs them, and nothing here scores them'},
+   help: 'audio-to-audio models: separation, enhancement, voice conversion, codecs (audio.cpp)'},
   {k: 'detect', t: 'audio analysis', test: m => m.kind === 'detect',
-   help: 'audio in, a label out: voice activity, wake words, end of turn, sound tags, forced alignment and transcription to notes. audio.cpp runs them, and nothing here scores them'},
+   help: 'audio analysis models: VAD, wake words, end-of-turn, tagging, alignment (audio.cpp)'},
 ];
 const modIn = (m, x) => (m.modalities.input || []).includes(x);
 const modOut = (m, x) => (m.modalities.output || []).includes(x);
@@ -4479,7 +4473,7 @@ function proseRef(part, m) {
   }
   const adjusted = effective && scaledFacet(part.key) ? facetPctRaw(owner, part.key) : null;
   if (adjusted !== null) said.push('p' + adjusted + ' quant adjusted');
-  return {...(f.ref || {}), note: said.join(' · ') || undefined};
+  return {...(f.ref || {}), note: said.join(' | ') || undefined};
 }
 
 // one paragraph of prose, with every figure in it hoverable
@@ -5867,10 +5861,9 @@ function drawChrome() {
 // --- share links -------------------------------------------------------------
 //
 // the point of this page is that you decide what `good` means and the ranking
-// moves, which makes "the table I am looking at" the thing worth sending
-// somebody. every setting lives in localStorage, which cannot be sent, so a
-// share link carries them in the fragment instead -- alongside the `model=` and
-// `tab=` this already understood.
+// moves, which makes "the table i am looking at" worth sharing. every setting
+// lives in localStorage, so a share link carries diffs from defaults in the
+// URL fragment alongside `model=` and `tab=`.
 //
 // only what DIFFERS from the defaults goes in. that keeps a link short, and it
 // makes the link itself readable: what is in the url is exactly what the sender

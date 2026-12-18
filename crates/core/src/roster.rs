@@ -105,13 +105,13 @@ pub const COLUMNS: &[ColumnDef] = &[
         k: "ctx",
         t: "train ctx",
         num: true,
-        help: "the window it was actually trained on. where a vendor ships a rope or yarn config the longer number is bought rather than trained, and this is the number before that",
+        help: "trained context length before RoPE or YaRN scaling",
     },
     ColumnDef {
         k: "extctx",
         t: "ext ctx",
         num: true,
-        help: "how far rope or yarn scaling takes it, which is what the config reports and what llama.cpp reads out of the gguf. equal to the trained window unless the vendor ships a scaling config",
+        help: "maximum context length with RoPE or YaRN scaling (what llama.cpp reads from the GGUF)",
     },
     ColumnDef {
         k: "fitctx",
@@ -195,7 +195,7 @@ pub const COLUMNS: &[ColumnDef] = &[
         k: "arena",
         t: "arena",
         num: true,
-        help: "lmarena rating, style controlled. human preference rather than a grader",
+        help: "style-controlled LMArena human-preference Elo",
     },
     ColumnDef {
         k: "community",
@@ -255,7 +255,7 @@ pub const COLUMNS: &[ColumnDef] = &[
         k: "updated",
         t: "updated",
         num: false,
-        help: "the newest day the captures hold for this model: the last change to its weights or to a gguf repo carried here, or the day its assessment was written. not when the page was built",
+        help: "most recent update across model weights, GGUF repos, and written assessment",
     },
 ];
 
@@ -269,7 +269,7 @@ pub const MODALITIES: &[ModalityDef] = &[
     ModalityDef {
         k: "any2t",
         t: "any to text",
-        help: "everything that emits text, which is the language models plus the transcribers -- a wider roster than that one and a different one",
+        help: "all models that emit text (language models plus transcribers)",
         about: &["text", "transcribes"],
     },
     ModalityDef {
@@ -305,7 +305,7 @@ pub const MODALITIES: &[ModalityDef] = &[
     ModalityDef {
         k: "t2v",
         t: "text to video",
-        help: "video generation, on the same stable-diffusion.cpp binary as the image models. no board this repo collects rates them, so they carry no score",
+        help: "video generation models run on stable-diffusion.cpp",
         about: &["animates"],
     },
     ModalityDef {
@@ -317,43 +317,43 @@ pub const MODALITIES: &[ModalityDef] = &[
     ModalityDef {
         k: "decision",
         t: "decisions",
-        help: "typed decisions in one forward pass: a probability per option and nothing generated. jevbench and artificial analysis' decision index rate them, and both score whether a model knows when it is wrong",
+        help: "typed decision models emitting option probabilities in one pass (scored on JevBench and AA Decision)",
         about: &["decides"],
     },
     ModalityDef {
         k: "diar",
         t: "diarization",
-        help: "weights --diarize loads, beside an ASR model or in place of a whole method. they transcribe nothing and are scored by nobody",
+        help: "diarization weights loaded via --diarize alongside or instead of an ASR pipeline",
         about: &[],
     },
     ModalityDef {
         k: "post",
         t: "transcript post",
-        help: "punctuation and language id, applied to a transcript after it exists. crispasr runs them by flag rather than by --backend, and no board scores them",
+        help: "punctuation and language ID applied after transcription (loaded via crispasr flags)",
         about: &[],
     },
     ModalityDef {
         k: "mt",
         t: "translation",
-        help: "text in, text in another language out. crispasr loads them to translate a transcript, and they are scored by nobody here",
+        help: "transcript translation models loaded by crispasr",
         about: &[],
     },
     ModalityDef {
         k: "sound",
         t: "music & effects",
-        help: "music and sound-effect generation. audio.cpp runs them by --family, and no board this repo collects scores them",
+        help: "music and sound-effect generation models (audio.cpp --family)",
         about: &[],
     },
     ModalityDef {
         k: "audio",
         t: "audio to audio",
-        help: "audio in, other audio out: source separation, enhancement and super-resolution, voice conversion, codecs. audio.cpp runs them, and nothing here scores them",
+        help: "audio-to-audio models: separation, enhancement, voice conversion, codecs (audio.cpp)",
         about: &[],
     },
     ModalityDef {
         k: "detect",
         t: "audio analysis",
-        help: "audio in, a label out: voice activity, wake words, end of turn, sound tags, forced alignment and transcription to notes. audio.cpp runs them, and nothing here scores them",
+        help: "audio analysis models: VAD, wake words, end-of-turn, tagging, alignment (audio.cpp)",
         about: &[],
     },
 ];

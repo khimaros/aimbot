@@ -301,10 +301,7 @@ def takes_audio(cfg):
     if names_audio(cfg) or all(cfg.get(k) for k in RAW_WAVEFORM):
         return True
     for key, val in cfg.items():
-        # the VALUE has to be there, not just the key. gemma 4 declares
-        # `"audio_config": null` -- the slot its family's config schema has,
-        # left unfilled -- and reading that as an audio input claimed the
-        # modality for both gemma 4 sizes the moment this stopped testing
+        # require a non-null value (gemma 4 sets `"audio_config": null` when absent).
         # truthiness
         if key in AUDIO_IN_KEYS and val:
             return True

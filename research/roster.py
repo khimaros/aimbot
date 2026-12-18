@@ -7,9 +7,8 @@ this was written, 12 of the 63 text models had a query looking for them and 51
 did not, including deepseek v4.1 flash the week it was added. `build-tables`
 had the same defect with its own twenty-model list and the same fix.
 
-One copy rather than four, because four are free to disagree about which models
-get searched for, and the disagreement is invisible: a model nobody searched
-for is not an error anywhere, it is just quieter than it should be.
+one shared copy prevents the four forum collectors from drifting silently and
+leaving models unsearched.
 """
 
 import os
@@ -30,8 +29,8 @@ def model_queries(path=None):
     not `hexgrad/Kokoro-82M`. Deliberately NOT `name.match` -- that is a regex
     for scoring prose already collected, and a search takes a phrase.
 
-    Every KIND, not just text. r/LocalLLaMA argues about whisper and kokoro too,
-    and they are on the roster to be scored like everything else.
+    includes every model kind (text, speech, image, video) because r/LocalLLaMA
+    discusses whisper and kokoro alongside LLMs.
 
     A registry that cannot be read yields nothing rather than raising: the
     topical queries beside these still have work to do, and a collector that

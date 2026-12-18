@@ -60,10 +60,9 @@ SERVER = "docs/server.md"
 TREE = "https://api.github.com/repos/%s/git/trees/%s?recursive=1" % (UPSTREAM, REF)
 LOCK = re.compile(r"^src/models/[\w.-]+/models\.lock\.json$")
 
-# a weights cell is a ` · `-separated run of markdown links. /blob/ names one
-# file at one commit, /tree/ names a directory at one commit and a bare repo url
-# names a repo the guide expects you to resolve yourself -- which is what the
-# BF16 checkpoints are, and is recorded as no revision rather than an invented
+# a weights cell is a middot-separated run of markdown links. /blob/ names one
+# file at one commit, /tree/ names a directory at one commit, and a bare repo URL
+# names a repo resolved at runtime (stored with no pinned revision).
 # "main"
 WEIGHT = re.compile(r"\[([^\]]*)\]\(https://huggingface\.co/([\w.-]+/[\w.-]+)"
                     r"(?:/(?:blob|tree)/([^/]+)(/[^)]*)?)?\)")
@@ -137,12 +136,11 @@ def index(body):
 
 
 def serve(model_md):
-    """The `gufo serve <kind> ...` line a guide tells you to run, or None.
+    """the first `gufo serve <kind> ...` line a guide tells you to run, or None.
 
-    The FIRST one, because that is the guide's own answer to "how do I run this"
-    and the ones after it are variants -- the tts guide shows the base model,
-    then the voice-cloning variant, then a second port. the flags ride along
-    because `--speculative dflash2 --dflash-model PATH` is the measured
+    picks the primary example ("how do i run this") instead of later variants
+    like voice cloning or alternate ports, keeping flags such as
+    `--speculative dflash2 --dflash-model PATH`.
     configuration and dropping it would print a command that runs slower than
     the figure the index quotes.
     """
