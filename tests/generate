@@ -411,6 +411,72 @@ def host_adapters_list_emits_lora_flags_and_defaults_to_entry_quant():
            True, "manifest includes adapter ref: %s" % mrefs)
 
 
+@test
+def manifest_requirements_and_argv_expose_runtime_pr_and_build_metadata():
+    import json
+    with tempfile.TemporaryDirectory() as out:
+        cfg = os.path.join(out, "models.yaml")
+        swap = os.path.join(out, "llama-swap.yaml")
+        manifest = os.path.join(out, "manifest.json")
+        with open(cfg, "w") as f:
+            f.write(
+                "hardware: {ram_gib: 128, reserve_gib: 11}\n"
+                "engines:\n"
+                "  llama.cpp: {enabled: true}\n"
+                "  unslothai/llama.cpp: {enabled: true, binary_prefix: unsloth-}\n"
+                "selection:\n"
+                "  models:\n"
+                "    small:Q8_0: {model: Qwen/Qwen3.5-4B, quant: Q8_0}\n"
+                "    q38:UD-IQ4_XS: {model: Qwen/Qwen3.8-Flash-Next, quant: UD-IQ4_XS}\n"
+                "    ink:UD-Q8_K_XL: {model: thinkingmachines/Inkling-2-Mini, quant: UD-Q8_K_XL}\n"
+            )
+        run = aimbot("generate", "--config", cfg, "--out", swap, "--manifest", manifest)
+        eq(run.returncode, 0, "generate exits 0: %s" % run.stderr)
+        m = json.load(open(manifest))
+        req = m.get("requirements") or {}
+        eq(req.get("engines"), ["llama.cpp", "unslothai/llama.cpp"],
+           "requirements lists used engines sorted")
+        llama_req = req.get("llama.cpp") or {}
+        # b10660 (Qwen3.8-Flash-Next) > b7990 (Qwen3.5-4B) numerically, not lexicographically
+        eq(llama_req.get("min_since"), "b10660",
+           "min_since picks highest numeric build tag: %s" % llama_req)
+        forks = llama_req.get("forks") or []
+        eq(len(forks), 1, "one fork requirement for Inkling-2-Mini: %s" % forks)
+        eq(forks[0].get("fork"), "https://github.com/unslothai/llama.cpp", "fork URL recorded")
+        eq(forks[0].get("pr"), 32695, "tracking PR number parsed on fork entry")
+        eq(forks[0].get("pr_state"), "open", "tracking PR state carried into runtime.json")
+        eq(forks[0].get("models"), ["ink:UD-Q8_K_XL"], "fork names served model")
+
+        by_id = {e["id"]: e for e in m["models"]}
+        eq((by_id["q38:UD-IQ4_XS"].get("runtime") or {}).get("since"), "b10660",
+           "per-entry manifest runtime records since")
+        eq((by_id["ink:UD-Q8_K_XL"].get("runtime") or {}).get("pr"), 32695,
+           "per-entry manifest runtime records PR number")
+
+        # standalone `aimbot requirements` subcommand matches manifest requirements
+        rq = aimbot("requirements", "--config", cfg, "--json")
+        eq(rq.returncode, 0, "requirements --json exits 0: %s" % rq.stderr)
+        eq(json.loads(rq.stdout), req, "requirements --json matches manifest.requirements")
+        rq_txt = aimbot("requirements", "--config", cfg)
+        eq(rq_txt.returncode, 0, "requirements plain text exits 0: %s" % rq_txt.stderr)
+        eq("b10660" in rq_txt.stdout and "32695" in rq_txt.stdout, True,
+           "plain text requirements shows min_since and PR: %s" % rq_txt.stdout)
+
+        # `aimbot argv --json` exposes per-rung PR metadata even for non-mainline models
+        av = aimbot("argv", "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+                    "--quant", "AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF:MXFP4_MOE",
+                    "--engine", "llama.cpp", "--json")
+        eq(av.returncode, 0, "argv --json exits 0: %s" % av.stderr)
+        rt = (json.loads(av.stdout) or {}).get("runtime") or {}
+        eq(rt.get("arch"), "nemochonk", "argv runtime picks per-rung arch")
+        eq(rt.get("mainline"), False, "argv runtime records mainline false")
+        eq(rt.get("pr"), 35028, "argv runtime parses PR number")
+        eq(rt.get("pr_state"), "merged", "argv runtime carries PR state")
+        eq(rt.get("pr_author"), "ngxson", "argv runtime carries PR author")
+        eq(rt.get("pr_maintainer"), True, "argv runtime carries PR maintainer")
+        eq("fork" in rt, False, "AtomicChat rung does not inherit model-level fork")
+
+
 def main():
     build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
                            cwd=ROOT)

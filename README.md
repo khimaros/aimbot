@@ -62,6 +62,7 @@ host serving and cache management:
 target/release/aimbot generate --config host.yaml --out llama-swap.yaml --manifest host-manifest.json
 target/release/aimbot validate --config host.yaml
 target/release/aimbot groups --config host.yaml --check llama-swap.yaml
+target/release/aimbot requirements --config host.yaml --json
 target/release/aimbot argv Qwen/Qwen3.8-Flash-Next --quant UD-IQ4_XS --profile tool-use
 target/release/aimbot locate --single unsloth/Z-Image-Turbo-GGUF:Q8_0
 target/release/aimbot refs --config host.yaml
@@ -93,7 +94,8 @@ a host config (`--config`, default `~/.config/aimbot/models.yaml`, fallback `/et
 - **engine selection**: an entry without `engine:` uses the registry's recommended runtime for that rung (mainline `llama.cpp` when supported, `unslothai/llama.cpp` when required, `crispasr` for speech backends, `stable-diffusion.cpp` for image pipelines). use `substitute:` or per-entry `engine:` to override. an unenabled engine fails explicitly.
 - **`validate`**: checks registry references, profiles, engines, context limits (including the 4x YaRN ceiling), and memory budgets.
 - **`groups`**: prints derived swap-group membership or diffs against a live `llama-swap.yaml` (`--check`).
-- **`argv`**: prints the runnable server command for a single model and rung.
+- **`requirements`**: prints the engines and `llama.cpp` build requirements (minimum mainline `since` tag, upstream PRs with live status, forks/branches, and patches) needed by a host config; the same `requirements` block and per-entry `runtime` metadata also ship inside `--manifest host-manifest.json`.
+- **`argv`**: prints the runnable server command for a single model and rung (with `--json` also emitting `runtime` metadata, including required PRs or forks).
 - **`locate`, `refs`, `prefetch`, `cleanup`**: inspect the local Hugging Face cache (`HF_HUB_CACHE` / `HF_HOME`) directly, handling sharded GGUFs and scaled LoRAs, calling `hf` only for downloads and full-repo removals. `prefetch` scans repos in parallel with `[i/N]` progress, narrows sidecars (`mmproj`, `dspark`, `mtp`, `dflash`, `eagle3`) to the single `.gguf` file loaded by `llama-server`, streams native `hf` progress on a TTY, and polls `blobs/` periodically on non-TTY logs (`AIMBOT_PROGRESS_SECS`, `-q`, `-v`). `cleanup` prunes unreferenced repos, repairs broken pointers (`--repair`), and removes orphaned `*.incomplete` / `*.downloadInProgress` blobs while skipping active downloads.
 - **`clients`**: syncs `pi`, `opencode`, `goose`, `qwen`, and `llm` configs from live `/v1/models` (`--api-base`), offline host configs (`--config` / `--swap`), or declarative `~/.config/aimbot/clients.yaml` (`--clients-config`) supporting `files:` with `~/` expansion, per-file `source:` bindings for `goose`, and multi-endpoint `sources:` (`local: true` tries live first and falls back offline; unreachable sources warn and keep existing entries unless `optional: false`). writes are atomic via temp file and rename.
 - **`link`**: maintains deterministic symlinks under `${models_dir}` (default `$XDG_CACHE_HOME/aimbot/models`, overrideable via `AIMBOT_MODELS_DIR` or `vars.models_dir`) pointing into Hugging Face snapshots so local-path runtimes run without commit-hash churn.

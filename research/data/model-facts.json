@@ -775,6 +775,13 @@
  },
  "KRAFTON/Raon-1-mini-preview": {
   "arch": "Raon1MiniForCausalLM",
+  "attn": {
+   "full_layers": 7,
+   "head_dim": 128,
+   "kv_heads": 1,
+   "latent": 576,
+   "other_layers": 18
+  },
   "context_gguf": 262144,
   "context_native": 262144,
   "embed_params_b": 1.33,
@@ -3334,7 +3341,7 @@
    "original": 65536,
    "type": "yarn"
   },
-  "routed_params_b": 541.17,
+  "routed_params_b": 270.58,
   "samplers_shipped": {
    "temperature": 1.0,
    "top_p": 0.95
@@ -4988,9 +4995,20 @@
  },
  "inclusionAI/Ming-3.0-TTS-0.5B": {
   "arch": "BailingMMNativeForConditionalGeneration",
+  "attn": {
+   "full_layers": 24,
+   "head_dim": 64,
+   "kv_heads": 2,
+   "other_layers": 0,
+   "window": 32768
+  },
+  "context_native": 32768,
+  "embed_params_b": 0.14,
+  "hidden": 896,
   "input": [
    "text"
   ],
+  "layers": 24,
   "model_type": "dense",
   "params_source": "safetensors",
   "params_total_b": 1.48,
@@ -5001,11 +5019,29 @@
  },
  "inclusionAI/Ming-Image-0.2-Design": {
   "arch": "BailingMM2NativeForConditionalGeneration",
+  "attn": {
+   "full_layers": 20,
+   "head_dim": 128,
+   "kv_heads": 4,
+   "other_layers": 0,
+   "window": 4096
+  },
+  "context_native": 32768,
+  "embed_params_b": 0.64,
+  "experts": 256,
+  "experts_active": 8,
+  "hidden": 2048,
   "input": [
    "text",
    "image"
   ],
-  "model_type": "bailingmm_moe_v2_lite"
+  "layers": 20,
+  "model_type": "bailingmm_moe_v2_lite",
+  "moe_layers": 19,
+  "rope": {
+   "type": "video_rope"
+  },
+  "routed_params_b": 15.3
  },
  "interfaze-ai/lev": {
   "context_gguf": 262144,
@@ -5063,9 +5099,19 @@
  },
  "k2-fsa/OmniVoice": {
   "arch": "OmniVoice",
+  "attn": {
+   "full_layers": 28,
+   "head_dim": 128,
+   "kv_heads": 8,
+   "other_layers": 0
+  },
+  "context_native": 40960,
+  "embed_params_b": 0.16,
+  "hidden": 1024,
   "input": [
    "text"
   ],
+  "layers": 28,
   "model_type": "omnivoice",
   "params_source": "safetensors",
   "params_total_b": 0.61,
@@ -5508,22 +5554,72 @@
   }
  },
  "mistralai/NemoChonk-Flash-422B-A24B-Preview": {
+  "attn": {
+   "full_layers": 12,
+   "head_dim": 256,
+   "kv_heads": 1,
+   "other_layers": 80
+  },
   "context_gguf": 1048576,
   "context_native": 1048576,
+  "embed_params_b": 2.95,
+  "experts": 512,
+  "experts_active": 10,
+  "hidden": 5632,
+  "input": [
+   "text",
+   "image"
+  ],
+  "layers": 92,
+  "moe_layers": 36,
+  "mtp_layers": 1,
   "native_quant": "mxfp4",
   "params_active_b": 24.0,
   "params_source": "name",
-  "params_total_b": 422.0
+  "params_total_b": 422.0,
+  "routed_params_b": 405.87
  },
  "mistralai/NemoChonk-Nano-95B-A7B-Preview": {
+  "attn": {
+   "full_layers": 8,
+   "head_dim": 256,
+   "kv_heads": 1,
+   "other_layers": 64
+  },
   "context_gguf": 1048576,
   "context_native": 1048576,
+  "embed_params_b": 1.61,
+  "experts": 512,
+  "experts_active": 10,
+  "hidden": 3072,
+  "input": [
+   "text",
+   "image"
+  ],
+  "layers": 72,
+  "moe_layers": 28,
+  "mtp_layers": 1,
   "native_quant": "mxfp4",
   "params_active_b": 7.0,
   "params_source": "name",
-  "params_total_b": 95.0
+  "params_total_b": 95.0,
+  "routed_params_b": 90.19
  },
  "mistralai/Voxtral-4B-TTS-2603": {
+  "attn": {
+   "full_layers": 26,
+   "head_dim": 128,
+   "kv_heads": 8,
+   "other_layers": 0
+  },
+  "context_native": 128000,
+  "embed_params_b": 0.4,
+  "hidden": 3072,
+  "input": [
+   "text"
+  ],
+  "layers": 26,
+  "model_type": "voxtral_tts",
   "params_source": "name",
   "params_total_b": 4.0
  },
@@ -5768,10 +5864,10 @@
  "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16": {
   "arch": "NemotronHForCausalLM",
   "attn": {
-   "full_layers": 52,
+   "full_layers": 6,
    "head_dim": 128,
    "kv_heads": 2,
-   "other_layers": 0
+   "other_layers": 46
   },
   "context_gguf": 1048576,
   "context_native": 262144,
@@ -5784,11 +5880,11 @@
   ],
   "layers": 52,
   "model_type": "nemotron_h",
-  "moe_layers": 52,
+  "moe_layers": 23,
   "params_active_b": 3.0,
   "params_source": "safetensors",
   "params_total_b": 31.58,
-  "routed_params_b": 99.62,
+  "routed_params_b": 29.37,
   "samplers_shipped": {
    "temperature": 1.0,
    "top_p": 1.0
@@ -5804,10 +5900,10 @@
  "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16": {
   "arch": "NemotronHForCausalLM",
   "attn": {
-   "full_layers": 88,
+   "full_layers": 8,
    "head_dim": 128,
    "kv_heads": 2,
-   "other_layers": 0
+   "other_layers": 80
   },
   "context_gguf": 1048576,
   "context_native": 262144,
@@ -5820,12 +5916,12 @@
   ],
   "layers": 88,
   "model_type": "nemotron_h",
-  "moe_layers": 88,
+  "moe_layers": 40,
   "mtp_layers": 1,
   "params_active_b": 12.0,
   "params_source": "safetensors",
   "params_total_b": 123.61,
-  "routed_params_b": 1488.21,
+  "routed_params_b": 112.74,
   "samplers_shipped": {
    "temperature": 1.0,
    "top_p": 0.95
@@ -5840,16 +5936,28 @@
  },
  "nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-BF16": {
   "arch": "NemotronH_Omni_Reasoning_V3",
+  "attn": {
+   "full_layers": 8,
+   "head_dim": 128,
+   "kv_heads": 2,
+   "other_layers": 80
+  },
   "context_gguf": 262144,
   "context_native": 262144,
+  "embed_params_b": 1.07,
+  "experts": 512,
+  "hidden": 4096,
   "input": [
    "text",
    "image"
   ],
+  "layers": 88,
   "model_type": "nemotron_h_omni",
+  "moe_layers": 40,
   "params_active_b": 9.0,
   "params_source": "safetensors",
   "params_total_b": 74.89,
+  "routed_params_b": 66.14,
   "samplers_shipped": {
    "temperature": 1.0,
    "top_p": 0.95
@@ -5929,10 +6037,10 @@
  "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16": {
   "arch": "NemotronHForCausalLM",
   "attn": {
-   "full_layers": 52,
+   "full_layers": 6,
    "head_dim": 128,
    "kv_heads": 2,
-   "other_layers": 0
+   "other_layers": 46
   },
   "context_gguf": 1048576,
   "context_native": 262144,
@@ -5945,12 +6053,12 @@
   ],
   "layers": 52,
   "model_type": "nemotron_h",
-  "moe_layers": 52,
+  "moe_layers": 23,
   "mtp_layers": 1,
   "params_active_b": 3.0,
   "params_source": "safetensors",
   "params_total_b": 31.58,
-  "routed_params_b": 99.62,
+  "routed_params_b": 29.37,
   "samplers_shipped": {
    "temperature": 1.0,
    "top_p": 0.95
@@ -5965,16 +6073,30 @@
  },
  "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16": {
   "arch": "NemotronH_Omni_Reasoning_V3",
+  "attn": {
+   "full_layers": 8,
+   "head_dim": 128,
+   "kv_heads": 2,
+   "other_layers": 80
+  },
   "context_gguf": 1048576,
   "context_native": 1048576,
+  "embed_params_b": 1.07,
+  "experts": 512,
+  "experts_active": 22,
+  "hidden": 4096,
   "input": [
    "text",
    "image"
   ],
+  "layers": 88,
   "model_type": "nemotron_h_omni",
+  "moe_layers": 40,
+  "mtp_layers": 1,
   "params_active_b": 12.0,
   "params_source": "safetensors",
   "params_total_b": 124.45,
+  "routed_params_b": 112.74,
   "samplers_shipped": {
    "temperature": 1.0,
    "top_p": 0.95
@@ -5989,6 +6111,12 @@
  },
  "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B": {
   "arch": "Nemotron3_5TranscribeForConditionalGeneration",
+  "attn": {
+   "full_layers": 6,
+   "head_dim": 128,
+   "kv_heads": 2,
+   "other_layers": 46
+  },
   "context_native": 262144,
   "embed_params_b": 0.7,
   "experts": 128,
@@ -5998,10 +6126,13 @@
    "text",
    "audio"
   ],
+  "layers": 52,
   "model_type": "nemo_speechlm",
+  "moe_layers": 23,
   "params_active_b": 4.0,
   "params_source": "safetensors",
   "params_total_b": 33.7,
+  "routed_params_b": 29.37,
   "thinking": {
    "knob": [
     "enable_thinking"
@@ -7236,12 +7367,21 @@
  },
  "sensenova/SenseNova-U1.5-8B-MoT": {
   "arch": "NEOChatModel",
+  "attn": {
+   "full_layers": 42,
+   "head_dim": 128,
+   "kv_heads": 8,
+   "other_layers": 0
+  },
   "context_gguf": 262144,
   "context_native": 262144,
+  "embed_params_b": 1.24,
+  "hidden": 4096,
   "input": [
    "text",
    "image"
   ],
+  "layers": 42,
   "model_type": "neo_chat",
   "params_source": "safetensors",
   "params_total_b": 17.53,

@@ -2156,7 +2156,7 @@ RUNTIME_FACTS = ("attn", "context_native", "context_gguf", "rope", "params_total
 RUNTIME_TENSOR_FIELDS = ("lookup", "elements", "bpw", "core_bpw")
 RUNTIME_DROPPED = ("note", "notes", "types", "url", "match", "source")
 RUNTIME_CAPTURES = ("model-facts", "gguf-sizes", "gguf-tensors", "gguf-voices", "crispasr",
-                    "unsloth-support")
+                    "unsloth-support", "llama-support")
 
 
 def run_facts(value):
@@ -2166,6 +2166,24 @@ def run_facts(value):
     if isinstance(value, list):
         return [run_facts(v) for v in value]
     return value
+
+
+def enrich_repos(repos, prs):
+    """Attach captured PR status to per-file runtime overrides in a repos list."""
+    if not prs or not isinstance(repos, list):
+        return repos
+    out = []
+    for item in repos:
+        if isinstance(item, dict) and isinstance(item.get("files"), dict):
+            files = {
+                k: (dict(v, runtime=enrich_runtime(v["runtime"], prs))
+                    if isinstance(v, dict) and isinstance(v.get("runtime"), dict) else v)
+                for k, v in item["files"].items()
+            }
+            out.append(dict(item, files=files))
+        else:
+            out.append(item)
+    return out
 
 
 def runtime_export(registry, payload, data):
@@ -2179,10 +2197,15 @@ def runtime_export(registry, payload, data):
     """
     rows = {m["repo"]: m for m in payload["models"] + (payload.get("adapters") or [])}
     facts = data.get("model-facts") or {}
+    prs = (data.get("llama-support") or {}).get("prs") or {}
     models = {}
     for key, entry in registry.items():
         row = rows.get(key) or {}
         m = {k: entry[k] for k in RUNTIME_REGISTRY_FIELDS if entry.get(k) not in (None, {}, [])}
+        if m.get("runtime"):
+            m["runtime"] = enrich_runtime(m["runtime"], prs)
+        if m.get("repos"):
+            m["repos"] = enrich_repos(m["repos"], prs)
         if (row.get("adapter") or {}).get("gib") is not None:
             m["adapter"] = dict(m.get("adapter") or {}, gib=row["adapter"]["gib"])
         for k, v in (("rows", row.get("repos")), ("engines", row.get("engines")),

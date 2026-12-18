@@ -4645,6 +4645,21 @@ const out_link = (url, label) =>
 // here: a model nothing can load has no speed, no fit and no score worth
 // reading. derived from llama.cpp's own history by scripts/resolve-runtime,
 // except the fork and the PR, which nothing in that history knows.
+function forkLink(fork) {
+  const url = /^https?:\/\//.test(fork) ? fork : 'https://github.com/' + fork;
+  const label = fork.replace(/^https?:\/\/github\.com\//, '');
+  return out_link(url, label);
+}
+
+function trackingLink(r) {
+  const link = out_link(r.tracking, r.tracking.split('/').slice(-2).join(' '));
+  const tags = [];
+  if (r.pr_state) tags.push(r.pr_draft ? r.pr_state + ' draft' : r.pr_state);
+  if (r.pr_author) tags.push(r.pr_author);
+  if (r.pr_maintainer) tags.push('maintainer');
+  return tags.length ? link + ` <span class="dim">(${esc(tags.join(', '))})</span>` : link;
+}
+
 function runtimeBlock(m) {
   const r = m.runtime || {};
   if (!r.arch) return '';
@@ -4658,12 +4673,11 @@ function runtimeBlock(m) {
     rows.push(['loads on', '<span class="warn">not mainline llama.cpp</span>'
       + (r.near ? ` -- the header says <code>${esc(r.arch)}</code> where mainline`
                 + ` spells it <code>${esc(r.near)}</code>, and the lookup is exact` : '')]);
-    if (r.fork) rows.push(['fork', out_link('https://github.com/' + r.fork, r.fork)
+    if (r.fork) rows.push(['fork', forkLink(r.fork)
       + (r.branch ? ` (<code>${esc(r.branch)}</code> branch)` : '')]);
     if (r.patch) rows.push(['patch shipped in',
                             out_link('https://huggingface.co/' + r.patch, r.patch)]);
-    if (r.tracking) rows.push(['tracking',
-                               out_link(r.tracking, r.tracking.split('/').slice(-2).join(' '))]);
+    if (r.tracking) rows.push(['tracking', trackingLink(r)]);
   }
   if (r.note) rows.push(['', `<span class="dim">${proseHtml(r.note, m)}</span>`]);
   return '<h3>what loads it</h3><table><tbody>'
@@ -5311,8 +5325,10 @@ function tabOperate(m) {
 function rungRuntime(q, m) {
   const r = q.runtime || {};
   if (!r.note && !r.fork && !r.tracking) return '';
-  const where = r.fork ? out_link('https://github.com/' + r.fork, r.fork)
-    : r.tracking ? out_link(r.tracking, r.tracking.split('/').slice(-2).join(' ')) : '';
+  const parts = [];
+  if (r.fork) parts.push(forkLink(r.fork) + (r.branch ? ` (<code>${esc(r.branch)}</code>)` : ''));
+  if (r.tracking) parts.push(trackingLink(r));
+  const where = parts.join(' / ');
   return '<div class="faint">what loads this file' + (where ? ': ' + where : '')
     + (r.note ? ' -- ' + proseHtml(r.note, m) : '') + '</div>';
 }

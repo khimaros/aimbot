@@ -314,6 +314,65 @@ def takes_audio(cfg):
     return False
 
 
+def layer_count(text):
+    """Total transformer/hybrid blocks from whichever field the config writes."""
+    if text.get("num_hidden_layers"):
+        return text["num_hidden_layers"]
+    blocks = text.get("layers_block_type")
+    if isinstance(blocks, list) and blocks:
+        return len(blocks)
+    pattern = text.get("hybrid_layer_pattern") or text.get("hybrid_override_pattern")
+    if isinstance(pattern, str) and pattern:
+        return len(pattern)
+    return None
+
+
+def params_as_config(params):
+    """Translate Mistral params.json fields into config.json shape."""
+    if not isinstance(params, dict):
+        return None
+    out = {}
+    for src, dst in (
+        ("model_type", "model_type"),
+        ("dim", "hidden_size"),
+        ("n_layers", "num_hidden_layers"),
+        ("head_dim", "head_dim"),
+        ("n_heads", "num_attention_heads"),
+        ("n_kv_heads", "num_key_value_heads"),
+        ("hidden_dim", "intermediate_size"),
+        ("vocab_size", "vocab_size"),
+        ("tied_embeddings", "tie_word_embeddings"),
+        ("sliding_window", "sliding_window"),
+        ("kv_lora_rank", "kv_lora_rank"),
+        ("qk_rope_head_dim", "qk_rope_head_dim"),
+        ("hybrid_layer_pattern", "hybrid_layer_pattern"),
+        ("ffn_type", "mlp_hidden_act"),
+    ):
+        if params.get(src) is not None:
+            out[dst] = params[src]
+    ctx = params.get("max_position_embeddings") or params.get("max_seq_len")
+    if ctx:
+        out["max_position_embeddings"] = ctx
+    if isinstance(params.get("vision_encoder"), dict):
+        out["vision_config"] = params["vision_encoder"]
+    mtp = params.get("mtp")
+    if isinstance(mtp, dict) and mtp.get("n_layers"):
+        out["mtp_num_hidden_layers"] = mtp["n_layers"]
+    moe = params.get("moe")
+    if isinstance(moe, dict):
+        for src, dst in (
+            ("num_experts", "num_experts"),
+            ("num_experts_per_tok", "num_experts_per_tok"),
+            ("expert_hidden_dim", "moe_intermediate_size"),
+            ("expert_latent_dim", "moe_latent_size"),
+            ("first_k_dense_replace", "first_k_dense_replace"),
+            ("route_every_n", "moe_layer_freq"),
+        ):
+            if moe.get(src) is not None:
+                out[dst] = moe[src]
+    return out or None
+
+
 def attention(text):
     """What a kv cache would cost per token, from the geometry config declares.
 
@@ -326,31 +385,44 @@ def attention(text):
     and windowed layers are counted separately and the window is kept.
 
     Layers are counted from whichever way the config says it, in order of how
-    explicit each is: an itemised `layer_types`, a linear-attention block that
-    lists its full layers, an interval, then the fallback of all layers global.
+    explicit each is: an itemised `layer_types`, `layers_block_type`, a
+    Megatron `hybrid_*_pattern`, a linear/RDA attention block that lists its
+    full layers, an interval, then the fallback of all layers global.
     """
     heads = (text.get("num_key_value_heads") or text.get("num_attention_groups")
              or text.get("num_kv_heads"))
     dim = text.get("head_dim")
-    layers = text.get("num_hidden_layers")
+    layers = layer_count(text)
     linear = text.get("linear_attn_config") or {}
     if not layers:
         return {}
     if not dim and text.get("hidden_size") and text.get("num_attention_heads"):
         dim = text["hidden_size"] // text["num_attention_heads"]
     dim = dim or linear.get("head_dim")
-    heads = heads or linear.get("num_heads")
+    heads = heads or linear.get("num_heads") or (1 if text.get("kv_lora_rank") else None)
     if not heads or not dim:
         return {}
 
     window = (text.get("sliding_window") or text.get("attention_chunk_size")
               or text.get("sliding_window_size"))
     types = text.get("layer_types")
+    block_types = text.get("layers_block_type")
+    pattern = text.get("hybrid_layer_pattern") or text.get("hybrid_override_pattern")
     local = text.get("local_layer_ids")
+    rda = text.get("rda_config") or {}
     interval = text.get("full_attention_interval")
     is_full = None
     if isinstance(types, list) and types:
         is_full = ["sliding" not in str(t) and "linear" not in str(t) for t in types]
+    elif isinstance(block_types, list) and block_types:
+        is_full = ["attention" in str(t).lower()
+                   and "linear" not in str(t).lower()
+                   and "sliding" not in str(t).lower()
+                   for t in block_types]
+        window = window or 0
+    elif isinstance(pattern, str) and "*" in pattern:
+        is_full = [ch == "*" for ch in pattern]
+        window = window or 0
     elif isinstance(local, list) and local:
         # inkling lists its windowed layers by index instead
         is_full = [i not in set(local) for i in range(layers)]
@@ -358,6 +430,11 @@ def attention(text):
         is_full = [i in set(linear["full_attn_layers"]) for i in range(layers)]
         # the rest are linear-attention layers: a fixed-size recurrent state
         # rather than a cache that grows with context, so they are not windowed
+        window = window or 0
+    elif isinstance(rda.get("mla_layers"), list) and rda["mla_layers"]:
+        # 1-indexed MLA layers alongside recurrent RDA layers
+        mla = set(rda["mla_layers"])
+        is_full = [(i + 1) in mla for i in range(layers)]
         window = window or 0
     # a looped core runs its layers once per pass, and each pass keeps a cache
     # of its own, so inkling 2 mini's 24 layers of weights are 48 of cache
@@ -396,6 +473,52 @@ def attention(text):
     return {k: v for k, v in out.items() if v is not None}
 
 
+def routed_moe_facts(text, layers, hidden, experts):
+    """Routed expert layer count and total routed parameter billions."""
+    moe_inter = (text.get("moe_intermediate_size")
+                 or text.get("expert_intermediate_size")
+                 or text.get("intermediate_size"))
+    if isinstance(moe_inter, list) and moe_inter:
+        moe_inter = moe_inter[-1]
+    if not (experts and experts > 1 and layers and hidden):
+        return {}
+    in_dim = text.get("moe_latent_size") or hidden
+    act = str(text.get("mlp_hidden_act") or text.get("hidden_act") or "").lower()
+    # squared ReLU uses two weight matrices per expert (up/down), not three (SwiGLU)
+    n_mat = 2 if act in ("relu2", "squared_relu") else 3
+    blocks = text.get("block_configs")
+    if isinstance(blocks, list):
+        moe_blocks = [b for b in blocks if isinstance(b, dict) and b.get("block_type") == "moe"]
+        if moe_blocks:
+            total = sum((b.get("n_routed_experts") or b.get("num_experts") or experts)
+                        * n_mat * in_dim
+                        * (b.get("moe_intermediate_size") or moe_inter or 0)
+                        for b in moe_blocks)
+            if total > 0:
+                return {"moe_layers": len(moe_blocks), "routed_params_b": round(total / 1e9, 2)}
+    if not moe_inter:
+        return {}
+    block_types = text.get("layers_block_type")
+    pattern = text.get("hybrid_layer_pattern") or text.get("hybrid_override_pattern")
+    if isinstance(block_types, list) and any(str(t).lower() == "moe" for t in block_types):
+        n_moe = sum(1 for t in block_types if str(t).lower() == "moe")
+    elif isinstance(pattern, str) and "E" in pattern:
+        n_moe = pattern.count("E")
+    else:
+        first_dense = text.get("first_k_dense_replace") or text.get("num_dense_layers") or 0
+        step = text.get("decoder_sparse_step") or text.get("moe_layer_freq") or 1
+        if isinstance(step, list):
+            n_moe = sum(1 for x in step if x)
+        elif isinstance(text.get("mlp_only_layers"), list):
+            n_moe = layers - len(text["mlp_only_layers"])
+        else:
+            n_moe = sum(1 for i in range(layers) if i >= first_dense and (i % step == 0))
+    if n_moe <= 0:
+        return {}
+    return {"moe_layers": n_moe,
+            "routed_params_b": round(n_moe * experts * n_mat * in_dim * moe_inter / 1e9, 2)}
+
+
 def native_quant_fact(cfg, params=None):
     """Native checkpoint precision (mxfp4, nvfp4, fp8) from config.json or params.json."""
     qc = None
@@ -427,15 +550,16 @@ def native_quant_fact(cfg, params=None):
 
 
 def shape_facts(cfg, params=None):
-    """Architecture and size, from config.json. Nested text_config on VL models."""
+    """Architecture and size, from config.json or Mistral params.json."""
     nq = native_quant_fact(cfg, params)
+    cfg = cfg or params_as_config(params)
     if not cfg:
         return {"native_quant": nq} if nq else {}
-    text = cfg.get("text_config") or cfg
+    text = cfg.get("text_config") or cfg.get("llm_config") or cfg
     out = {
         "arch": (cfg.get("architectures") or [None])[0],
         "model_type": cfg.get("model_type"),
-        "layers": text.get("num_hidden_layers"),
+        "layers": layer_count(text),
         "hidden": text.get("hidden_size"),
         "native_quant": nq,
         # most configs say max_position_embeddings; inkling-small says
@@ -478,29 +602,9 @@ def shape_facts(cfg, params=None):
                                  or text.get("num_selected_experts")
                                  or text.get("moe_top_k") or text.get("moe_k")
                                  or text.get("num_experts_per_token"))
-    # routed expert weight budget from config.json so sparse MoE offloading
-    # (`--cpu-moe` / `--n-cpu-moe`) and active-parameter fallbacks know how
-    # much of the model lives in routed experts vs always-active core weights.
-    layers = out.get("layers")
-    hidden = out.get("hidden")
-    moe_inter = (text.get("moe_intermediate_size")
-                 or text.get("expert_intermediate_size")
-                 or text.get("intermediate_size"))
-    if isinstance(moe_inter, list) and moe_inter:
-        moe_inter = moe_inter[-1]
-    if experts and experts > 1 and layers and hidden and moe_inter:
-        first_dense = text.get("first_k_dense_replace") or text.get("num_dense_layers") or 0
-        step = text.get("decoder_sparse_step") or text.get("moe_layer_freq") or 1
-        if isinstance(step, list):
-            n_moe = sum(1 for x in step if x)
-        elif isinstance(text.get("mlp_only_layers"), list):
-            n_moe = layers - len(text["mlp_only_layers"])
-        else:
-            n_moe = sum(1 for i in range(layers) if i >= first_dense and (i % step == 0))
-        if n_moe > 0:
-            out["moe_layers"] = n_moe
-            out["routed_params_b"] = round(n_moe * experts * 3 * hidden * moe_inter / 1e9, 2)
+    out.update(routed_moe_facts(text, out.get("layers"), out.get("hidden"), experts))
     vocab = text.get("vocab_size")
+    hidden = out.get("hidden")
     if vocab and hidden:
         tied = bool(text.get("tie_word_embeddings"))
         out["embed_params_b"] = round(vocab * hidden * (1 if tied else 2) / 1e9, 2)

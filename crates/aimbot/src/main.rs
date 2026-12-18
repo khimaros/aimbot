@@ -45,6 +45,8 @@ host commands:
              check a host config against the registry and memory budgets
   groups   [--config FILE] [--data RUNTIME_JSON] [--check SWAP_YAML] [--json]
              print derived swap-group membership, or diff against a config
+  requirements [--config FILE] [--data RUNTIME_JSON] [--json]
+             print engine and llama.cpp build/PR requirements for a host config
   argv     <model> [--quant REPO:TAG] [--profile P] [--engine E] [--json]
              print the runnable server command for one model and rung
   locate   [--single] [--in DIR] owner/repo[:fragment]
@@ -475,6 +477,152 @@ fn refs_cmd(argv: &[String]) -> Result<u8, String> {
     Ok(0)
 }
 
+fn format_models_list(v: &Value) -> String {
+    v.get("models")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn format_pr_meta(
+    v: &Value,
+    state_k: &str,
+    draft_k: &str,
+    author_k: &str,
+    maint_k: &str,
+) -> String {
+    let mut tags = Vec::new();
+    if let Some(st) = v.get(state_k).and_then(Value::as_str) {
+        let draft = v.get(draft_k).and_then(Value::as_bool) == Some(true);
+        tags.push(if draft {
+            format!("{} draft", st)
+        } else {
+            st.into()
+        });
+    }
+    if let Some(a) = v.get(author_k).and_then(Value::as_str) {
+        tags.push(a.into());
+    }
+    if v.get(maint_k).and_then(Value::as_bool) == Some(true) {
+        tags.push("maintainer".into());
+    }
+    tags.join(", ")
+}
+
+fn format_fork_meta(fork: &Value) -> String {
+    let mut parts = Vec::new();
+    if let Some(b) = fork.get("branch").and_then(Value::as_str) {
+        parts.push(format!("branch {}", b));
+    }
+    if let Some(p) = fork.get("pin").and_then(Value::as_str) {
+        parts.push(format!("pin {}", p));
+    }
+    if let Some(n) = fork.get("pr").and_then(Value::as_u64) {
+        let meta = format_pr_meta(fork, "pr_state", "pr_draft", "pr_author", "pr_maintainer");
+        if meta.is_empty() {
+            parts.push(format!("pr #{}", n));
+        } else {
+            parts.push(format!("pr #{} {}", n, meta));
+        }
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", parts.join(", "))
+    }
+}
+
+fn print_requirements(req: &Value) {
+    let engines: Vec<&str> = req
+        .get("engines")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    println!("engines: {}", engines.join(", "));
+    let Some(llama) = req.get("llama.cpp").and_then(Value::as_object) else {
+        return;
+    };
+    if let Some(since) = llama.get("min_since").and_then(Value::as_str) {
+        println!("llama.cpp mainline: >= {}", since);
+    }
+    for pr in llama
+        .get("prs")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let tags = format_pr_meta(pr, "state", "draft", "author", "maintainer");
+        let meta = if tags.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", tags)
+        };
+        println!(
+            "llama.cpp pr #{}{}: {}",
+            pr.get("pr").and_then(Value::as_u64).unwrap_or(0),
+            meta,
+            format_models_list(pr)
+        );
+    }
+    for fork in llama
+        .get("forks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        println!(
+            "llama.cpp fork {}{}: {}",
+            fork.get("fork").and_then(Value::as_str).unwrap_or(""),
+            format_fork_meta(fork),
+            format_models_list(fork)
+        );
+    }
+    for patch in llama
+        .get("patches")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        println!(
+            "llama.cpp patch {}: {}",
+            patch.get("patch").and_then(Value::as_str).unwrap_or(""),
+            format_models_list(patch)
+        );
+    }
+}
+
+fn requirements_cmd(argv: &[String]) -> Result<u8, String> {
+    let (mut config, mut data, mut as_json) = (None, None, false);
+    let mut it = argv.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--config" => config = Some(PathBuf::from(it.next().ok_or("--config takes a value")?)),
+            "--data" => data = Some(PathBuf::from(it.next().ok_or("--data takes a value")?)),
+            "--json" => as_json = true,
+            "-h" | "--help" => return Err(USAGE.into()),
+            other => return Err(format!("unknown argument {}\n\n{}", other, USAGE)),
+        }
+    }
+    let path = config_path(config)?;
+    let cfg = host_config(&path)?;
+    let runtime = load_runtime(data.as_deref())?;
+    let req = aimbot_core::runtime_requirements(&cfg, &runtime)?;
+    if as_json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&req).unwrap_or_else(|_| "{}".into())
+        );
+    } else {
+        print_requirements(&req);
+    }
+    Ok(0)
+}
+
 fn argv_cmd(argv: &[String]) -> Result<u8, String> {
     let (mut model_arg, mut quant, mut profile, mut engine_override, mut data) =
         (None, None, None, None, None);
@@ -577,6 +725,7 @@ fn argv_cmd(argv: &[String]) -> Result<u8, String> {
     let ctx = facts.get("context_native").and_then(Value::as_f64);
     let kv = aimbot_core::hostmem::kv_gib(facts, ctx);
     if as_json {
+        let rt_info = aimbot_core::engine::runtime_info(m, Some(&pick));
         let payload = serde_json::json!({
             "model": key,
             "engine": engine,
@@ -585,6 +734,7 @@ fn argv_cmd(argv: &[String]) -> Result<u8, String> {
             "label": out.get("label"),
             "text": out.get("text"),
             "kv_gib": kv,
+            "runtime": rt_info.unwrap_or(Value::Null),
         });
         println!(
             "{}",
@@ -602,6 +752,7 @@ fn main() -> ExitCode {
         Some("generate") => parse_generate(&argv[1..]).and_then(generate).map(|()| 0),
         Some("validate") => validate_cmd(&argv[1..]).map(|ok| if ok { 0 } else { 1 }),
         Some("groups") => groups_cmd(&argv[1..]).map(|ok| if ok { 0 } else { 1 }),
+        Some("requirements") => requirements_cmd(&argv[1..]),
         Some("argv") => argv_cmd(&argv[1..]),
         Some("locate") => locate_cmd(&argv[1..]),
         Some("refs") => refs_cmd(&argv[1..]),

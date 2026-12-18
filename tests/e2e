@@ -4053,7 +4053,33 @@ test('a model mainline cannot load says where to go instead', () => {
        m.short + ' is off mainline and names nowhere to get a build');
     const out = runtimeBlock(m);
     ok(out.includes('not mainline'), m.short + ' says so in the modal');
+    eq(out.includes('https://github.com/https://'), false,
+       m.short + ' does not double-prefix fork URLs: ' + out);
   });
+  const nano = D.models.find(m => m.repo === 'mistralai/NemoChonk-Nano-95B-A7B-Preview');
+  ok(nano, 'mistral 5 nano is in the roster');
+  ok(nano.facts && nano.facts.attn && nano.facts.attn.full_layers === 8,
+     'mistral 5 nano carries attention geometry from params.json');
+  const nanoKv128k = kvGib(nano, 131072, 'f16');
+  ok(nanoKv128k > 0.5 && nanoKv128k < 2.0,
+     'mistral 5 nano 128k f16 KV cache is ~1 GiB (got ' + nanoKv128k + ')');
+  const nanoBlock = runtimeBlock(nano);
+  ok(nanoBlock.includes('merged') && nanoBlock.includes('ngxson'),
+     'runtimeBlock surfaces PR state and author: ' + nanoBlock);
+  const atomic = (nano.repos || []).find(r => r.repo.startsWith('AtomicChat/'));
+  const rung = atomic && (atomic.available || []).find(a => a.quant === 'MXFP4_MOE');
+  ok(rung, 'AtomicChat MXFP4_MOE rung is present');
+  const rungHtml = rungRuntime(rung, nano);
+  ok(rungHtml.includes('pull 35028') && rungHtml.includes('merged') && rungHtml.includes('ngxson'),
+     'rungRuntime surfaces PR link, state, and author: ' + rungHtml);
+  const ink = D.models.find(m => m.repo === 'thinkingmachines/Inkling-2-Mini');
+  const inkRung = ink && ((ink.repos || [])[0] || {}).available && ink.repos[0].available[0];
+  ok(inkRung, 'Inkling-2-Mini rung is present');
+  const inkHtml = rungRuntime(inkRung, ink);
+  eq(inkHtml.includes('https://github.com/https://'), false,
+     'rungRuntime does not double-prefix fork URLs: ' + inkHtml);
+  ok(inkHtml.includes('pull 32695') && inkHtml.includes('draft'),
+     'rungRuntime shows tracking PR status alongside fork: ' + inkHtml);
 });
 
 test('the ladder marks a rung mainline has no quant type for', () => {

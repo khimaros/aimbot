@@ -8,11 +8,28 @@
 //! or overrides it with `engine:`, and is never handed another silently.
 
 use crate::py::{NULL, get, list, truthy};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// the kinds a llama.cpp build serves first, mainline before the fork
 const LLAMA_KINDS: [&str; 2] = ["text", "decision"];
 const LLAMA_ORDER: [&str; 2] = ["llama.cpp", "unslothai/llama.cpp"];
+const UPSTREAM_PR_PREFIX: &str = "github.com/ggml-org/llama.cpp/pull/";
+const RUNTIME_COPY_FIELDS: [&str; 13] = [
+    "arch",
+    "mainline",
+    "since",
+    "merged",
+    "fork",
+    "branch",
+    "patch",
+    "pin",
+    "tracking",
+    "pr_state",
+    "pr_author",
+    "pr_maintainer",
+    "pr_draft",
+];
 
 /// a crispasr fact for a rung, the rung's own answer before the model's.
 pub fn crispasr_fact<'a>(q: Option<&'a Value>, m: &'a Value, field: &str) -> Option<&'a Value> {
@@ -72,6 +89,177 @@ pub fn recommend(m: &Value, q: Option<&Value>) -> Option<String> {
     can.into_iter().next()
 }
 
+/// extract the upstream llama.cpp PR number from a tracking URL, if present.
+pub fn parse_upstream_pr(url: &str) -> Option<u64> {
+    let idx = url.find(UPSTREAM_PR_PREFIX)?;
+    let rest = &url[idx + UPSTREAM_PR_PREFIX.len()..];
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    (!digits.is_empty()).then(|| digits.parse().ok()).flatten()
+}
+
+/// parse a `bNNNN` llama.cpp build tag as a numeric build counter.
+pub fn parse_since_build(tag: &str) -> Option<u64> {
+    tag.strip_prefix('b')?.parse::<u64>().ok()
+}
+
+/// effective runtime metadata for a model and optional rung.
+/// a per-rung `runtime` override replaces the model's (inheriting only `arch`
+/// when omitted) so fork metadata on one repo never bleeds onto another.
+pub fn runtime_info(m: &Value, q: Option<&Value>) -> Option<Value> {
+    let rung_rt = q.and_then(|q| {
+        [get(q, "runtime"), get(row(m, q), "runtime")]
+            .into_iter()
+            .find(|v| v.is_object())
+    });
+    let model_rt = Some(get(m, "runtime")).filter(|v| v.is_object());
+    let src = rung_rt.or(model_rt)?;
+    let mut out = Map::new();
+    for field in RUNTIME_COPY_FIELDS {
+        if let Some(v) = src.get(field).filter(|v| !v.is_null()) {
+            out.insert(field.into(), v.clone());
+        }
+    }
+    if !out.contains_key("arch")
+        && let Some(arch) = model_rt
+            .and_then(|rt| rt.get("arch"))
+            .filter(|v| !v.is_null())
+    {
+        out.insert("arch".into(), arch.clone());
+    }
+    if let Some(pr) = out
+        .get("tracking")
+        .and_then(Value::as_str)
+        .and_then(parse_upstream_pr)
+    {
+        out.insert("pr".into(), json!(pr));
+    }
+    (!out.is_empty()).then_some(Value::Object(out))
+}
+
+fn str_field<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
+    v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty())
+}
+
+fn copy_fields(dst: &mut Map<String, Value>, src: &Value, keys: &[&str]) {
+    for k in keys {
+        if let Some(v) = src.get(*k).filter(|v| !v.is_null()) {
+            dst.insert((*k).into(), v.clone());
+        }
+    }
+}
+
+fn with_models(mut obj: Map<String, Value>, models: BTreeSet<String>) -> Value {
+    obj.insert(
+        "models".into(),
+        json!(models.into_iter().collect::<Vec<_>>()),
+    );
+    Value::Object(obj)
+}
+
+type ReqBuckets<K> = BTreeMap<K, (Map<String, Value>, BTreeSet<String>)>;
+
+fn insert_fork(
+    forks: &mut ReqBuckets<(String, String, String)>,
+    rt: &Value,
+    fork: &str,
+    served: &str,
+) {
+    let key = (
+        fork.to_string(),
+        str_field(rt, "branch").unwrap_or("").to_string(),
+        str_field(rt, "pin").unwrap_or("").to_string(),
+    );
+    let slot = forks.entry(key).or_insert_with(|| {
+        let mut m = Map::new();
+        copy_fields(
+            &mut m,
+            rt,
+            &[
+                "fork",
+                "branch",
+                "pin",
+                "tracking",
+                "pr",
+                "pr_state",
+                "pr_author",
+                "pr_maintainer",
+                "pr_draft",
+            ],
+        );
+        (m, BTreeSet::new())
+    });
+    slot.1.insert(served.to_string());
+}
+
+fn insert_pr(prs: &mut ReqBuckets<u64>, rt: &Value, pr: u64, served: &str) {
+    let slot = prs.entry(pr).or_insert_with(|| {
+        let mut m = Map::new();
+        m.insert("pr".into(), json!(pr));
+        if let Some(url) = str_field(rt, "tracking") {
+            m.insert("url".into(), json!(url));
+        }
+        for (src_k, dst_k) in [
+            ("pr_state", "state"),
+            ("pr_author", "author"),
+            ("pr_maintainer", "maintainer"),
+            ("pr_draft", "draft"),
+        ] {
+            if let Some(v) = rt.get(src_k).filter(|v| !v.is_null()) {
+                m.insert(dst_k.into(), v.clone());
+            }
+        }
+        (m, BTreeSet::new())
+    });
+    slot.1.insert(served.to_string());
+}
+
+/// aggregate engine and llama.cpp build requirements across served entries.
+pub fn summarize_requirements(entries: &[(String, String, Option<Value>)]) -> Value {
+    let mut engines = BTreeSet::new();
+    let mut max_since: Option<(u64, String)> = None;
+    let mut prs: ReqBuckets<u64> = BTreeMap::new();
+    let mut forks: ReqBuckets<(String, String, String)> = BTreeMap::new();
+    let mut patches: ReqBuckets<String> = BTreeMap::new();
+
+    for (served, engine_name, rt) in entries {
+        if !engine_name.is_empty() {
+            engines.insert(engine_name.clone());
+        }
+        let Some(rt) = rt.as_ref().filter(|v| v.is_object()) else {
+            continue;
+        };
+        if rt.get("mainline").and_then(Value::as_bool) != Some(false) {
+            if let Some(since) = str_field(rt, "since")
+                && let Some(num) = parse_since_build(since)
+                && max_since.as_ref().is_none_or(|(cur, _)| num > *cur)
+            {
+                max_since = Some((num, since.to_string()));
+            }
+        } else if let Some(fork) = str_field(rt, "fork") {
+            insert_fork(&mut forks, rt, fork, served);
+        } else if let Some(patch) = str_field(rt, "patch") {
+            let slot = patches.entry(patch.to_string()).or_insert_with(|| {
+                let mut m = Map::new();
+                copy_fields(&mut m, rt, &["patch", "tracking"]);
+                (m, BTreeSet::new())
+            });
+            slot.1.insert(served.clone());
+        } else if let Some(pr) = rt.get("pr").and_then(Value::as_u64) {
+            insert_pr(&mut prs, rt, pr, served);
+        }
+    }
+
+    json!({
+        "engines": engines.into_iter().collect::<Vec<_>>(),
+        "llama.cpp": {
+            "min_since": max_since.map(|(_, s)| s),
+            "prs": prs.into_values().map(|(m, s)| with_models(m, s)).collect::<Vec<_>>(),
+            "forks": forks.into_values().map(|(m, s)| with_models(m, s)).collect::<Vec<_>>(),
+            "patches": patches.into_values().map(|(m, s)| with_models(m, s)).collect::<Vec<_>>(),
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,5 +289,57 @@ mod tests {
             recommend(&m, Some(&json!({"repo": "k/T", "quant": "Q8_0"}))).as_deref(),
             Some("audio.cpp")
         );
+    }
+
+    #[test]
+    fn runtime_info_and_summary_separate_mainline_prs_forks_and_patches() {
+        let m = json!({
+            "runtime": {"arch": "mistral5", "mainline": false,
+                        "fork": "https://github.com/f/llama.cpp", "branch": "b",
+                        "tracking": "https://github.com/ggml-org/llama.cpp/pull/35028"}
+        });
+        let rung = json!({
+            "repo": "a/M", "quant": "MXFP4_MOE",
+            "runtime": {"arch": "nemochonk", "mainline": false,
+                        "tracking": "https://github.com/ggml-org/llama.cpp/pull/35028",
+                        "pr_state": "merged", "pr_author": "ngxson", "pr_maintainer": true}
+        });
+        let rt = runtime_info(&m, Some(&rung)).unwrap();
+        assert_eq!(rt["arch"], "nemochonk");
+        assert_eq!(rt["pr"], 35028);
+        assert!(rt.get("fork").is_none());
+
+        let summary = summarize_requirements(&[
+            (
+                "a".into(),
+                "llama.cpp".into(),
+                Some(json!({"mainline": true, "since": "b7990"})),
+            ),
+            (
+                "b".into(),
+                "llama.cpp".into(),
+                Some(json!({"mainline": true, "since": "b10660"})),
+            ),
+            ("c".into(), "llama.cpp".into(), Some(rt)),
+            (
+                "d".into(),
+                "unslothai/llama.cpp".into(),
+                Some(
+                    json!({"mainline": false, "fork": "https://github.com/unslothai/llama.cpp",
+                            "tracking": "https://github.com/ggml-org/llama.cpp/pull/32695",
+                            "pr": 32695, "pr_state": "open"}),
+                ),
+            ),
+            (
+                "e".into(),
+                "llama.cpp".into(),
+                Some(json!({"mainline": false, "patch": "p/R-GGUF"})),
+            ),
+        ]);
+        assert_eq!(summary["llama.cpp"]["min_since"], "b10660");
+        assert_eq!(summary["llama.cpp"]["prs"][0]["pr"], 35028);
+        assert_eq!(summary["llama.cpp"]["prs"][0]["models"], json!(["c"]));
+        assert_eq!(summary["llama.cpp"]["forks"][0]["models"], json!(["d"]));
+        assert_eq!(summary["llama.cpp"]["patches"][0]["patch"], "p/R-GGUF");
     }
 }

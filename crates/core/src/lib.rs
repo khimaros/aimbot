@@ -80,6 +80,41 @@ pub fn derive_groups(cfg: &Value, runtime: &Value) -> Result<Vec<(String, Vec<St
     Ok(groups::derive(&sel, &reg, &raw, runtime))
 }
 
+/// resolved runtime metadata for one translated host selection line.
+fn entry_runtime(item: &Value, reg: &ladder::Registry) -> Option<Value> {
+    let key = py::get(item, "model").as_str()?;
+    let m = reg.get(key)?;
+    let q = ladder::resolve(item, m).into_iter().next();
+    engine::runtime_info(m, q.as_ref())
+}
+
+/// engine and llama.cpp build requirements for a host config.
+pub fn runtime_requirements(cfg: &Value, runtime: &Value) -> Result<Value, String> {
+    let version = runtime.get("version").and_then(Value::as_u64);
+    if version != Some(RUNTIME_VERSION) {
+        return Err(format!(
+            "runtime.json is version {:?} and this build reads {}",
+            version, RUNTIME_VERSION
+        ));
+    }
+    let raw: ladder::Registry = runtime
+        .get("models")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let reg = ladder::attach(&raw);
+    let sel = selection::translate(cfg, &reg, &raw, runtime)?;
+    let rows: Vec<(String, String, Option<Value>)> = sel
+        .entries()
+        .into_iter()
+        .map(|(served, item)| {
+            let eng = py::get(item, "engine").as_str().unwrap_or("").to_string();
+            (served, eng, entry_runtime(item, &reg))
+        })
+        .collect();
+    Ok(engine::summarize_requirements(&rows))
+}
+
 /// neutral json host manifest derived from a host config and generated swap doc.
 pub fn manifest(cfg: &Value, swap_doc: &Value, runtime: &Value) -> Result<Value, String> {
     let raw: ladder::Registry = runtime
@@ -93,6 +128,7 @@ pub fn manifest(cfg: &Value, swap_doc: &Value, runtime: &Value) -> Result<Value,
     let homes = groups::homes(&membership);
     let swap_models = py::get(swap_doc, "models");
     let mut entries = Vec::new();
+    let mut req_rows = Vec::new();
     for (served, item) in sel.entries() {
         let block = py::get(swap_models, &served);
         let unlisted = py::truthy(py::get(block, "unlisted"));
@@ -113,6 +149,9 @@ pub fn manifest(cfg: &Value, swap_doc: &Value, runtime: &Value) -> Result<Value,
         let mut group_list: Vec<String> =
             homes.get(&served).into_iter().flatten().cloned().collect();
         group_list.sort();
+        let rt = entry_runtime(item, &reg);
+        let eng = py::get(item, "engine").as_str().unwrap_or("").to_string();
+        req_rows.push((served.clone(), eng, rt.clone()));
         entries.push(serde_json::json!({
             "id": served,
             "model": py::get(item, "model"),
@@ -126,9 +165,11 @@ pub fn manifest(cfg: &Value, swap_doc: &Value, runtime: &Value) -> Result<Value,
             "groups": group_list,
             "refs": model_refs,
             "macros": py::get(block, "macros"),
+            "runtime": rt.unwrap_or(Value::Null),
         }));
     }
-    Ok(serde_json::json!({"version": 1, "models": entries}))
+    let requirements = engine::summarize_requirements(&req_rows);
+    Ok(serde_json::json!({"version": 1, "requirements": requirements, "models": entries}))
 }
 
 #[cfg(test)]
