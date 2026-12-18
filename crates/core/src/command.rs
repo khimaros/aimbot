@@ -191,6 +191,24 @@ fn runtime_requirement_note(m: &Value, pick: Option<&Value>, rt_k: &str) -> Opti
     Some(format!("# requires {}: {}", who, parts.join(" | ")))
 }
 
+fn chat_template_of(m: &Value, pick: Option<&Value>) -> Option<String> {
+    if let Some(t) = pick
+        .and_then(|q| get(q, "chat_template").as_str())
+        .filter(|s| !s.is_empty())
+    {
+        return Some(t.to_string());
+    }
+    let repo = pick.and_then(|q| get(q, "repo").as_str())?;
+    for r in list(get(m, "repos")) {
+        if get(r, "repo").as_str() == Some(repo)
+            && let Some(t) = get(r, "chat_template").as_str().filter(|s| !s.is_empty())
+        {
+            return Some(t.to_string());
+        }
+    }
+    None
+}
+
 fn llama_command(
     m: &Value,
     pick: Option<&Value>,
@@ -234,6 +252,13 @@ fn llama_command(
     let mut notes: Vec<String> = Vec::new();
     if let Some(req) = runtime_requirement_note(m, pick, rt_k) {
         notes.push(req);
+    }
+    let chat_tpl = chat_template_of(m, pick);
+    if let Some(ref tpl) = chat_tpl {
+        notes.push(format!(
+            "# note: this gguf embeds a stripped chat template; pass llama.cpp's models/templates/{}",
+            tpl
+        ));
     }
     notes.extend(list(get(m, "components")).iter().map(component_note));
     let no_spec = pick.is_some_and(|q| get(q, "speculative") == &Value::Bool(false))
@@ -290,6 +315,14 @@ fn llama_command(
         }
     }
     cmd.push("--jinja".into());
+    if let Some(tpl) = chat_tpl {
+        let path = if tpl.starts_with('/') || tpl.starts_with('~') {
+            tpl
+        } else {
+            format!("models/templates/{}", tpl)
+        };
+        cmd.push(format!("--chat-template-file {}", path));
+    }
     let active_kind = if profile == DECISION_PROFILE {
         Some("chat")
     } else if pick.is_some() {

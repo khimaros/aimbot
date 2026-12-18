@@ -478,6 +478,95 @@ def manifest_requirements_and_argv_expose_runtime_pr_and_build_metadata():
         eq("fork" in rt, False, "AtomicChat rung does not inherit model-level fork")
 
 
+@test
+def split_shard_atomicchat_nemochonk_emits_quant_tag_not_stale_filename():
+    with tempfile.TemporaryDirectory() as out:
+        cfg = os.path.join(out, "models.yaml")
+        swap = os.path.join(out, "llama-swap.yaml")
+        with open(cfg, "w") as f:
+            f.write(
+                "hardware: {ram_gib: 128, reserve_gib: 11}\n"
+                "engines:\n"
+                "  llama.cpp: {enabled: true}\n"
+                "selection:\n"
+                "  models:\n"
+                "    mistral-5-nano:MXFP4_MOE:\n"
+                "      model: mistralai/NemoChonk-Nano-95B-A7B-Preview\n"
+                "      quant: AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF:MXFP4_MOE\n"
+                "      ctx: 2048\n"
+                "    mistral-5-nano:Q4_K_M:\n"
+                "      model: mistralai/NemoChonk-Nano-95B-A7B-Preview\n"
+                "      quant: AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF:Q4_K_M\n"
+                "      ctx: 2048\n"
+            )
+        run = aimbot("generate", "--config", cfg, "--out", swap)
+        eq(run.returncode, 0, "generate exits 0: %s" % run.stderr)
+        doc = yaml.safe_load(open(swap))
+        mxfp4_cmd = doc["models"]["mistral-5-nano:MXFP4_MOE"]["cmd"]
+        q4km_cmd = doc["models"]["mistral-5-nano:Q4_K_M"]["cmd"]
+        eq("--hf-repo AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF:MXFP4_MOE" in mxfp4_cmd,
+           True, "MXFP4_MOE emits quant tag for split shards:\n%s" % mxfp4_cmd)
+        eq("NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.gguf" in mxfp4_cmd,
+           False, "MXFP4_MOE does not emit stale single-file name:\n%s" % mxfp4_cmd)
+        eq("--hf-repo AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF:Q4_K_M" in q4km_cmd,
+           True, "Q4_K_M emits quant tag for split shards:\n%s" % q4km_cmd)
+        refs = aimbot("refs", "--config", cfg)
+        eq(refs.returncode, 0, "refs exits 0: %s" % refs.stderr)
+        lines = set(refs.stdout.splitlines())
+        eq("AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF\tMXFP4_MOE" in lines,
+           True, "refs emits MXFP4_MOE tag:\n%s" % refs.stdout)
+        eq("AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF\tQ4_K_M" in lines,
+           True, "refs emits Q4_K_M tag:\n%s" % refs.stdout)
+
+
+@test
+def chat_template_override_and_missing_mmproj_handled_in_generate_and_argv():
+    with tempfile.TemporaryDirectory() as out:
+        cfg = os.path.join(out, "models.yaml")
+        swap = os.path.join(out, "llama-swap.yaml")
+        with open(cfg, "w") as f:
+            f.write(
+                "hardware: {ram_gib: 192, reserve_gib: 16}\n"
+                "engines:\n"
+                "  llama.cpp:\n"
+                "    enabled: true\n"
+                "    templates_dir: /opt/llama/models/templates\n"
+                "selection:\n"
+                "  models:\n"
+                "    nano:MXFP4_MOE:\n"
+                "      model: mistralai/NemoChonk-Nano-95B-A7B-Preview\n"
+                "      quant: AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF:MXFP4_MOE\n"
+                "    nano-custom:MXFP4_MOE:\n"
+                "      model: mistralai/NemoChonk-Nano-95B-A7B-Preview\n"
+                "      quant: AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF:MXFP4_MOE\n"
+                "      args:\n"
+                "        - --chat-template-file /custom/override.jinja\n"
+                "        - --mmproj /custom/mmproj.gguf\n"
+            )
+        run = aimbot("generate", "--config", cfg, "--out", swap)
+        eq(run.returncode, 0, "generate exits 0: %s" % run.stderr)
+        doc = yaml.safe_load(open(swap))
+        cmd = doc["models"]["nano:MXFP4_MOE"]["cmd"]
+        eq("--chat-template-file /opt/llama/models/templates/mistralai-NemoChonk.jinja" in cmd,
+           True, "emits --chat-template-file from repo chat_template + templates_dir:\n%s" % cmd)
+        eq(expand_swap_meta(doc, "nano:MXFP4_MOE", "modsi"), "text",
+           "drops image from modsi when AtomicChat repo ships no mmproj")
+
+        custom_cmd = doc["models"]["nano-custom:MXFP4_MOE"]["cmd"]
+        eq(custom_cmd.count("--chat-template-file"), 1,
+           "does not duplicate --chat-template-file when host args set one:\n%s" % custom_cmd)
+        eq("/custom/override.jinja" in custom_cmd, True, "keeps host override path")
+        eq(expand_swap_meta(doc, "nano-custom:MXFP4_MOE", "modsi"), "text,image",
+           "keeps image in modsi when host args supply --mmproj")
+
+        # `aimbot argv` emits --chat-template-file for AtomicChat MXFP4_MOE
+        av = aimbot("argv", "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+                    "--quant", "AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF:MXFP4_MOE")
+        eq(av.returncode, 0, "argv exits 0: %s" % av.stderr)
+        eq("--chat-template-file models/templates/mistralai-NemoChonk.jinja" in av.stdout,
+           True, "argv emits --chat-template-file:\n%s" % av.stdout)
+
+
 def main():
     build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
                            cwd=ROOT)

@@ -7626,13 +7626,22 @@ models:
             ({gib}); nearly 2x the size of `MXFP4_MOE` with no quality gain
             {card@mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF}
     - repo: AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF
+      chat_template: mistralai-NemoChonk.jinja
       files:
-        NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.gguf:
-          quant: MXFP4_MOE
+        IQ1_S:
           runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
-          note: '{gib}; keeps native mxfp4 routed experts, loads on mainline llama.cpp b13445+ (PR 35028)'
-        NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.gguf:
-          quant: Q4_K_M
+        IQ2_XXS:
+          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+        IQ2_S:
+          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+        IQ2_M:
+          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+        Q3_K_M:
+          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+        MXFP4_MOE:
+          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+          note: '{gib}; keeps native mxfp4 routed experts, loads on mainline llama.cpp b13445+ (PR 35028); ships no mmproj (text only) and embeds a stripped chat template without thinking or tool tags -- pass llama.cpp''s `models/templates/mistralai-NemoChonk.jinja` via `--chat-template-file`'
+        Q4_K_M:
           runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
     - repo: danil-van/NemoChonk-Nano-95B-A7B-MC-GGUF
       files:

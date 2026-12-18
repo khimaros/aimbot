@@ -4085,6 +4085,12 @@ test('a model mainline cannot load says where to go instead', () => {
      'operate tab does not mark mainline b13445 rung as non-mainline');
   ok(nanoOp.includes('llama-server') && nanoOp.includes('--hf-repo AtomicChat/'),
      'operate tab emits llama-server command for AtomicChat MXFP4_MOE');
+  ok(nanoOp.includes('mistralai-NemoChonk.jinja')
+     && nanoOp.includes('--chat-template-file models/templates/mistralai-NemoChonk.jinja'),
+     'operate tab notes and emits --chat-template-file for AtomicChat stub template');
+  const nanoPi = JSON.parse(piProvider(nano, nanoPick, pickedProfile(nano), true));
+  eq(nanoPi.providers.local.models[0].input.join(','), 'text',
+     'pi snippet omits image when AtomicChat GGUF repo has no mmproj');
   // operate under mainline llama.cpp hides fork-only repos/quants (mrfakename, danil-van)
   // and hides forkType rungs (ik_llama _R4 / IQ4_KS on laguna m.1)
   eq(repoChoices(nano).join(','), 'AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF',

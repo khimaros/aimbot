@@ -49,11 +49,18 @@ fn parse_size(s: &str) -> u64 {
     (num * mult) as u64
 }
 
+struct DryRunFile {
+    path: String,
+    bytes: u64,
+    will_download: bool,
+}
+
 /// parsed output of `hf download <repo> --dry-run`.
 struct DryRun {
     count: u64,
+    matched: u64,
     bytes: u64,
-    files: Vec<(String, u64)>,
+    files: Vec<DryRunFile>,
 }
 
 /// parse `"Will download N file(s) (out of M) totalling <size>."` and the optional
@@ -61,6 +68,12 @@ struct DryRun {
 fn parse_dry_run(out: &str) -> Option<DryRun> {
     let after = out.split("Will download ").nth(1)?;
     let count: u64 = after.split_whitespace().next()?.parse().ok()?;
+    let matched: u64 = after
+        .split("(out of ")
+        .nth(1)
+        .and_then(|s| s.split(')').next())
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(count);
     let total_part = after.split("totalling ").nth(1)?;
     let size_str = total_part
         .lines()
@@ -78,13 +91,20 @@ fn parse_dry_run(out: &str) -> Option<DryRun> {
         }
         if in_table && let Some((path, sz)) = trimmed.split_once('\t') {
             let path = path.trim();
+            let sz = sz.trim();
             if !path.is_empty() {
-                files.push((path.to_string(), parse_size(sz)));
+                let will_download = sz != "-";
+                files.push(DryRunFile {
+                    path: path.to_string(),
+                    bytes: if will_download { parse_size(sz) } else { 0 },
+                    will_download,
+                });
             }
         }
     }
     Some(DryRun {
         count,
+        matched,
         bytes: parse_size(size_str),
         files,
     })
@@ -225,7 +245,7 @@ fn narrow_job(
     let mut all_files: Vec<String> = cached
         .iter()
         .cloned()
-        .chain(dry.files.iter().map(|(p, _)| p.clone()))
+        .chain(dry.files.iter().map(|f| f.path.clone()))
         .collect();
     all_files.sort();
     all_files.dedup();
@@ -263,11 +283,11 @@ fn narrow_job(
             narrowed_inc.extend(cache::includes_for(sfrag));
             continue;
         }
-        for (path, _) in &dry.files {
-            let lower = path.to_ascii_lowercase();
+        for f in &dry.files {
+            let lower = f.path.to_ascii_lowercase();
             let name = lower.rsplit('/').next().unwrap_or(&lower);
-            if lower.ends_with(".gguf") && name.contains(kw) && !winners.contains(path) {
-                dropped.insert(path.clone());
+            if lower.ends_with(".gguf") && name.contains(kw) && !winners.contains(&f.path) {
+                dropped.insert(f.path.clone());
             }
         }
         narrowed_inc.extend(winners);
@@ -278,14 +298,54 @@ fn narrow_job(
     if dropped.is_empty() {
         return (narrowed_inc, dry.count, dry.bytes);
     }
-    let kept_files: Vec<&(String, u64)> = dry
+    let kept_files: Vec<&DryRunFile> = dry
         .files
         .iter()
-        .filter(|(p, _)| !dropped.contains(p))
+        .filter(|f| f.will_download && !dropped.contains(&f.path))
         .collect();
     let new_count = kept_files.len() as u64;
-    let new_bytes: u64 = kept_files.iter().map(|(_, s)| *s).sum();
+    let new_bytes: u64 = kept_files.iter().map(|f| f.bytes).sum();
     (narrowed_inc, new_count, new_bytes)
+}
+
+fn fragment_matches_path(fragment: &str, path: &str) -> bool {
+    if fragment.contains('*') {
+        if fragment.contains('/') {
+            cache::glob_match(fragment, path)
+        } else {
+            cache::glob_match(fragment, path) || cache::glob_match(&format!("*/{}", fragment), path)
+        }
+    } else {
+        cache::glob_match(&format!("*{}*", fragment), path)
+    }
+}
+
+/// primary fragments matching zero remote files, or `Some(vec![])` for an empty whole-repo match.
+fn unmatched_fragments(repo: &str, frags: &[String], dry: &DryRun) -> Option<Vec<String>> {
+    let primaries: Vec<String> = frags
+        .iter()
+        .filter(|f| !f.is_empty() && sidecar_keyword(f).is_none())
+        .cloned()
+        .collect();
+    if dry.matched == 0 {
+        return Some(if primaries.is_empty() {
+            frags.to_vec()
+        } else {
+            primaries
+        });
+    }
+    if dry.files.is_empty() || primaries.is_empty() {
+        return None;
+    }
+    let cached = cache::cached_rel_files(repo);
+    let missing: Vec<String> = primaries
+        .into_iter()
+        .filter(|p| {
+            !dry.files.iter().any(|f| fragment_matches_path(p, &f.path))
+                && !cached.iter().any(|c| fragment_matches_path(p, c))
+        })
+        .collect();
+    (!missing.is_empty()).then_some(missing)
 }
 
 /// whether `refs/main` names a revision whose snapshot directory is not on disk.
@@ -387,9 +447,17 @@ fn spawn_blob_poller(
     })
 }
 
-type DryRunResult = Option<(Vec<String>, u64, u64)>;
+enum ScanOutcome {
+    Matched {
+        includes: Vec<String>,
+        count: u64,
+        bytes: u64,
+    },
+    Unmatched(Vec<String>),
+    Unknown,
+}
 
-fn scan_dry_runs(unique: &[(String, Vec<String>, Vec<String>)], quiet: bool) -> Vec<DryRunResult> {
+fn scan_dry_runs(unique: &[(String, Vec<String>, Vec<String>)], quiet: bool) -> Vec<ScanOutcome> {
     let total = unique.len();
     if total == 0 {
         return Vec::new();
@@ -397,8 +465,9 @@ fn scan_dry_runs(unique: &[(String, Vec<String>, Vec<String>)], quiet: bool) -> 
     let workers = DRY_RUN_JOBS.min(total);
     let next_idx = AtomicUsize::new(0);
     let done_cnt = AtomicUsize::new(0);
-    let results: Vec<std::sync::Mutex<DryRunResult>> =
-        (0..total).map(|_| std::sync::Mutex::new(None)).collect();
+    let results: Vec<std::sync::Mutex<ScanOutcome>> = (0..total)
+        .map(|_| std::sync::Mutex::new(ScanOutcome::Unknown))
+        .collect();
     thread::scope(|s| {
         for _ in 0..workers {
             s.spawn(|| {
@@ -408,13 +477,34 @@ fn scan_dry_runs(unique: &[(String, Vec<String>, Vec<String>)], quiet: bool) -> 
                         break;
                     }
                     let (repo, frags, inc) = &unique[i];
-                    let res = dry_run(repo, inc).map(|d| narrow_job(repo, frags, inc, &d));
+                    let res = match dry_run(repo, inc) {
+                        Some(d) => match unmatched_fragments(repo, frags, &d) {
+                            Some(missing) => ScanOutcome::Unmatched(missing),
+                            None => {
+                                let (includes, count, bytes) = narrow_job(repo, frags, inc, &d);
+                                ScanOutcome::Matched {
+                                    includes,
+                                    count,
+                                    bytes,
+                                }
+                            }
+                        },
+                        None => ScanOutcome::Unknown,
+                    };
                     let n = done_cnt.fetch_add(1, Ordering::Relaxed) + 1;
                     if !quiet {
                         let summary = match &res {
-                            Some((_, 0, _)) => "up to date".to_string(),
-                            Some((_, c, sz)) => format!("{} files ({})", c, format_size(*sz)),
-                            None => "unknown".to_string(),
+                            ScanOutcome::Matched { count: 0, .. } => "up to date".to_string(),
+                            ScanOutcome::Matched { count, bytes, .. } => {
+                                format!("{} files ({})", count, format_size(*bytes))
+                            }
+                            ScanOutcome::Unmatched(missing) if missing.is_empty() => {
+                                "no files matched".to_string()
+                            }
+                            ScanOutcome::Unmatched(missing) => {
+                                format!("no files matched ({})", missing.join(", "))
+                            }
+                            ScanOutcome::Unknown => "unknown".to_string(),
                         };
                         println!("checking [{}/{}] {}: {}", n, total, repo, summary);
                     }
@@ -591,11 +681,31 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
     let scanned = scan_dry_runs(&unique, quiet);
     let mut to_fetch = Vec::new();
     let mut to_skip = Vec::new();
+    let mut unmatched = Vec::new();
     for ((repo, _, inc), res) in unique.into_iter().zip(scanned) {
         match res {
-            Some((ninc, 0, _)) if !force => to_skip.push((repo, ninc)),
-            Some((ninc, c, s)) => to_fetch.push((repo, ninc, c, s)),
-            None => to_fetch.push((repo, inc, 0, 0)),
+            ScanOutcome::Matched {
+                includes, count: 0, ..
+            } if !force => to_skip.push((repo, includes)),
+            ScanOutcome::Matched {
+                includes,
+                count,
+                bytes,
+            } => to_fetch.push((repo, includes, count, bytes)),
+            ScanOutcome::Unmatched(missing) => unmatched.push((repo, missing)),
+            ScanOutcome::Unknown => to_fetch.push((repo, inc, 0, 0)),
+        }
+    }
+
+    for (repo, missing) in &unmatched {
+        if missing.is_empty() {
+            eprintln!("!!! {}: no files matched in remote repo", repo);
+        } else {
+            eprintln!(
+                "!!! {}: no files matched {} in remote repo",
+                repo,
+                missing.join(", ")
+            );
         }
     }
 
@@ -614,7 +724,9 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
         }
     }
     if to_fetch.is_empty() {
-        println!("\nNothing to fetch");
+        if unmatched.is_empty() {
+            println!("\nNothing to fetch");
+        }
         if let Some(doc) = &doc_opt {
             let (updated, _, missing) = links::sync_links(doc)?;
             if updated > 0 {
@@ -624,7 +736,7 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
                 eprintln!("!!! {}", m);
             }
         }
-        return Ok(0);
+        return Ok(if unmatched.is_empty() { 0 } else { 1 });
     }
     let total_bytes: u64 = to_fetch.iter().map(|(_, _, _, s)| *s).sum();
     println!("\nWould fetch ({}):", format_size(total_bytes));
@@ -637,7 +749,7 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
         println!("  {}  includes={:?}  ({} files, {})", repo, inc, count, sz);
     }
     if !yes && !confirm("\nProceed with fetch? [Y/n]: ") {
-        return Ok(0);
+        return Ok(if unmatched.is_empty() { 0 } else { 1 });
     }
     println!("\nFetching...");
     let total_jobs = to_fetch.len();
@@ -696,5 +808,9 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
             eprintln!("!!! {}", m);
         }
     }
-    Ok(if failed > 0 { 1 } else { 0 })
+    Ok(if failed > 0 || !unmatched.is_empty() {
+        1
+    } else {
+        0
+    })
 }

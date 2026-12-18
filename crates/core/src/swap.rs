@@ -334,11 +334,65 @@ fn base_text(
 }
 
 struct Ctx<'a> {
+    cfg: &'a Value,
     reg: &'a Registry,
     raw: &'a Registry,
     runtime: &'a Value,
     base: Map<String, Value>,
     sel: &'a Selection,
+}
+
+/// whether the served GGUF repo carries an mmproj projector file.
+fn repo_has_mmproj(m: &Value, q: &Value, runtime: &Value) -> bool {
+    let Some(repo) = str_of(get(q, "repo")).filter(|r| !r.is_empty()) else {
+        return false;
+    };
+    if list(get(m, "rows"))
+        .iter()
+        .any(|r| get(r, "repo").as_str() == Some(repo) && truthy(get(r, "mmproj")))
+    {
+        return true;
+    }
+    get(get(runtime, "sizes"), repo)
+        .as_object()
+        .is_some_and(|files| {
+            files
+                .keys()
+                .any(|k| k.to_ascii_lowercase().starts_with("mmproj"))
+        })
+}
+
+/// emit `--chat-template-file` when a repo declares a llama.cpp template override
+/// and the host configures `templates_dir` (and does not override it in `args:`).
+fn chat_template_arg(
+    ctx: &Ctx,
+    item: &Value,
+    q: Option<&Value>,
+    args: &[String],
+) -> Option<String> {
+    if args
+        .iter()
+        .any(|a| matches!(head(a), "--chat-template-file" | "--chat-template"))
+    {
+        return None;
+    }
+    let name = q
+        .and_then(|q| str_of(get(q, "chat_template")))
+        .filter(|s| !s.is_empty())?;
+    if name.starts_with('/') || name.starts_with('~') {
+        return Some(format!("--chat-template-file {}", name));
+    }
+    let vars = get(ctx.cfg, "vars");
+    let eng_key = str_of(get(item, "engine")).unwrap_or("llama.cpp");
+    let dir = str_of(get(get(get(ctx.cfg, "engines"), eng_key), "templates_dir"))
+        .or_else(|| str_of(get(vars, "templates_dir")))
+        .map(|d| expand(d, vars))
+        .filter(|d| !d.is_empty())?;
+    Some(format!(
+        "--chat-template-file {}/{}",
+        dir.trim_end_matches('/'),
+        name
+    ))
 }
 
 impl Ctx<'_> {
@@ -801,12 +855,25 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
             None
         },
     );
+    let llama = LLAMA_SERVERS.contains(&server.as_str());
+    let mut args: Vec<String> = list(get(item, "args"))
+        .iter()
+        .map(|a| links::rewrite_hf_uris(&show(a)))
+        .collect();
+    let has_mmproj_arg = args
+        .iter()
+        .any(|a| matches!(head(a), "--mmproj" | "--mmproj-url"));
+    let drop_mm =
+        llama && !has_mmproj_arg && q.is_some_and(|q| !repo_has_mmproj(m, q, ctx.runtime));
     for (k, side) in [("modsi", "input"), ("modso", "output")] {
-        let vals = list(get(mods, side));
-        put(
-            k,
-            (!vals.is_empty()).then(|| json!(vals.iter().map(show).collect::<Vec<_>>().join(","))),
-        );
+        let vals: Vec<String> = list(get(mods, side))
+            .iter()
+            .map(show)
+            .filter(|v| {
+                !(k == "modsi" && drop_mm && matches!(v.as_str(), "image" | "video" | "audio"))
+            })
+            .collect();
+        put(k, (!vals.is_empty()).then(|| json!(vals.join(","))));
     }
     let voices = voices_for(ctx, q);
     put(
@@ -823,10 +890,6 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
     );
 
     let mut cmd = vec![format!("${{{}}}", server)];
-    let mut args: Vec<String> = list(get(item, "args"))
-        .iter()
-        .map(|a| links::rewrite_hf_uris(&show(a)))
-        .collect();
     let mut filters = None;
     if let Some(backend) = crispasr_fact(q, m, "backend").map(show)
         && BACKEND_SERVERS.contains(&server.as_str())
@@ -900,7 +963,6 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
     if get(item, "speculative") == off || q.is_some_and(|q| get(q, "speculative") == off) {
         spec = &py::NULL;
     }
-    let llama = LLAMA_SERVERS.contains(&server.as_str());
     if truthy(spec) && llama && !resolves_own {
         let own_repo = q.map(|q| get(q, "repo")).unwrap_or(&py::NULL);
         if truthy(get(spec, "repo")) && get(spec, "repo") != own_repo {
@@ -919,6 +981,9 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
     }
     if llama {
         cmd.extend(rope_args(item, facts));
+        if let Some(arg) = chat_template_arg(ctx, item, q, &args) {
+            cmd.push(arg);
+        }
     }
     cmd.extend(lora_args(item, m, &server)?);
     let typed: Vec<String> = args.iter().map(|a| head(a).to_string()).collect();
@@ -1042,6 +1107,7 @@ pub fn generate(
         );
     }
     let ctx = Ctx {
+        cfg,
         reg,
         raw,
         runtime,

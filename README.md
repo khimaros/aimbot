@@ -89,7 +89,7 @@ calling `aimbot` with no subcommand (or with query flags) runs the same fit, KV 
 
 ### host operations
 
-a host config (`--config`, default `~/.config/aimbot/models.yaml`, fallback `/etc/aimbot/models.yaml`) declares hardware, enabled engines, resident models, swap groups, and served entries (`extends:` inherits from `examples/`). `aimbot generate` derives server flags, drafters, speech backends, license gates, image components, samplers, thinking settings, and prompt cache headroom, writing `llama-swap.yaml` (default `$XDG_STATE_HOME/aimbot/llama-swap.yaml`) and an optional neutral `--manifest` JSON file.
+a host config (`--config`, default `~/.config/aimbot/models.yaml`, fallback `/etc/aimbot/models.yaml`) declares hardware, enabled engines, resident models, swap groups, and served entries (`extends:` inherits from `examples/`). `aimbot generate` derives server flags, drafters, speech backends, license gates, image components, samplers, thinking settings, `--chat-template-file` overrides (from per-repo `chat_template:` plus host `templates_dir`), mmproj-gated input modalities, and prompt cache headroom, writing `llama-swap.yaml` (default `$XDG_STATE_HOME/aimbot/llama-swap.yaml`) and an optional neutral `--manifest` JSON file.
 
 - **engine selection**: an entry without `engine:` uses the registry's recommended runtime for that rung (mainline `llama.cpp` when supported, `unslothai/llama.cpp` when required, `crispasr` for speech backends, `stable-diffusion.cpp` for image pipelines). use `substitute:` or per-entry `engine:` to override. an unenabled engine fails explicitly.
 - **`validate`**: checks registry references, profiles, engines, context limits (including the 4x YaRN ceiling), and memory budgets.

@@ -497,7 +497,11 @@ async function loadCore(url) {
   // pass only the fields command.rs reads, skipping facets/forums/prose
   const slimModel = m => !m ? null : {
     repo: m.repo,
-    repos: (m.repos || []).map(r => ({repo: r.repo, readout: r.readout})),
+    repos: (m.repos || []).map(r => ({
+      repo: r.repo,
+      readout: r.readout,
+      chat_template: r.chat_template,
+    })),
     runtime: m.runtime,
     facts: m.facts && {context_native: m.facts.context_native},
     sampling: m.sampling,
@@ -2702,6 +2706,17 @@ function opRequirementBanner(m, rt, pick) {
   return `<div class="op-req"><b>${head}</b> ${parts.join(' / ') || 'see overview'}${note}</div>`;
 }
 
+function opChatTemplateBanner(m, rt, pick) {
+  if (!servesLlama(rt) || !pick) return '';
+  const row = (m.repos || []).find(r => r.repo === pick.repo);
+  const tpl = row && row.chat_template;
+  if (!tpl) return '';
+  const path = /^[~/]/.test(tpl) ? tpl : `models/templates/${tpl}`;
+  return '<div class="op-req op-req-info"><b>chat template override:</b> '
+    + `this gguf embeds a stripped chat template; pass llama.cpp's <code>${esc(path)}</code> `
+    + 'via <code>--chat-template-file</code> for thinking and tool calls</div>';
+}
+
 function tabOperate(m) {
   const profiles = profileNames(m);
   const rt = pickedRuntime(m);
@@ -2724,6 +2739,7 @@ function tabOperate(m) {
     + '</div>'
     + opFitLine(m, rt, pick, st)
     + opRequirementBanner(m, rt, pick)
+    + opChatTemplateBanner(m, rt, pick)
     + readoutBlock(m, repo)
     // under a heading like every other section, and only the server command
     // open: it is what a reader came for, where a client config is twenty lines
@@ -3180,8 +3196,12 @@ function piProvider(m, pick, profileName, gguf) {
   const tuned = (m.sampling[profileName] || {}).tuned || [];
   const levels = piThinkingLevels(m);
   const reasoning = tuned.includes('reason') || !!t.knob;
-  // pi's schema takes text and image only; audio is rejected outright
-  const input = (m.modalities.input || ['text']).filter(x => x === 'text' || x === 'image');
+  // pi's schema takes text and image only; audio is rejected outright.
+  // drop image on gguf repos that ship no mmproj projector file.
+  const repoRow = gguf && pick ? (m.repos || []).find(r => r.repo === pick.repo) : null;
+  const hasVision = !repoRow || !!repoRow.mmproj;
+  const input = (m.modalities.input || ['text']).filter(
+    x => x === 'text' || (x === 'image' && hasVision));
   const compat = {maxTokensField: 'max_completion_tokens'};
   if (reasoning && levels && t.knob && t.knob !== 'enable_thinking') {
     // a graded knob rides beside the gate. where the template grades no "off"

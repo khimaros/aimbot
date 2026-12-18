@@ -765,19 +765,20 @@ def prefetch_and_cleanup_narrow_sidecar_includes_and_skip_subdir_variants():
                 ("mmproj-F16.gguf", "971.0M", 971000000),
             ]
             snap = Path(os.environ["HF_HUB_CACHE"]) / ("models--" + repo.replace("/", "--")) / "snapshots" / "rev_head"
-            matched = []
+            all_matched = []
             for path, hsz, bsz in tree:
                 if not includes or any(fnmatch.fnmatchcase(path, p) for p in includes):
-                    if not (snap / path).exists():
-                        matched.append((path, hsz, bsz))
+                    will_dl = not (snap / path).exists()
+                    all_matched.append((path, hsz, bsz, will_dl))
             if "--dry-run" in sys.argv:
-                tot = sum(b for _, _, b in matched)
+                to_dl = [x for x in all_matched if x[3]]
+                tot = sum(b for _, _, b, _ in to_dl)
                 tot_s = "%.1fG" % (tot / 1e9) if tot >= 1e9 else "%.1fM" % (tot / 1e6) if tot >= 1e6 else "0 B"
-                print("[dry-run] Will download %d files (out of %d) totalling %s." % (len(matched), len(matched), tot_s))
-                if matched:
+                print("[dry-run] Will download %d files (out of %d) totalling %s." % (len(to_dl), len(all_matched), tot_s))
+                if all_matched:
                     print("file\\tsize")
-                    for path, hsz, _ in matched:
-                        print("%s\\t%s" % (path, hsz))
+                    for path, hsz, _, will_dl in all_matched:
+                        print("%s\\t%s" % (path, hsz if will_dl else "-"))
                 sys.exit(0)
             sys.exit(0)
         """))
@@ -843,6 +844,117 @@ def prefetch_and_cleanup_narrow_sidecar_includes_and_skip_subdir_variants():
            "cleanup keeps root dspark Q8_0")
         eq((snaps[ds_repo] / "mmproj-BF16.gguf").exists(), True,
            "cleanup keeps mmproj-BF16")
+
+
+@test
+def prefetch_fails_when_requested_fragment_matches_zero_remote_files():
+    split_repo = "AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF"
+    mm_repo = "unsloth/Vision-Model-GGUF"
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        cache = tmp / "cache"
+        log_file = tmp / "hf.log"
+        hf = bindir / "hf"
+        hf.write_text(textwrap.dedent(f"""\
+            #!/usr/bin/env python3
+            import fnmatch, os, sys
+            from pathlib import Path
+            with open(os.environ["HF_LOG"], "a") as f:
+                f.write(" ".join(sys.argv[1:]) + "\\n")
+            repo = sys.argv[2]
+            includes = []
+            i = 3
+            while i < len(sys.argv):
+                if sys.argv[i] == "--include" and i + 1 < len(sys.argv):
+                    includes.append(sys.argv[i + 1])
+                    i += 2
+                else:
+                    i += 1
+            trees = {{
+                "{split_repo}": [
+                    ("NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE-00001-of-00002.gguf", "31.3G", 31300000000),
+                    ("NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE-00002-of-00002.gguf", "22.1G", 22100000000),
+                ],
+                "{mm_repo}": [
+                    ("Vision-Q8_0.gguf", "4.0G", 4000000000),
+                    ("mmproj-F16.gguf", "900.0M", 900000000),
+                ],
+            }}
+            snap = Path(os.environ["HF_HUB_CACHE"]) / ("models--" + repo.replace("/", "--")) / "snapshots" / "rev_head"
+            all_matched = []
+            for path, hsz, bsz in trees.get(repo, []):
+                if not includes or any(fnmatch.fnmatchcase(path, p) for p in includes):
+                    will_dl = not (snap / path).exists()
+                    all_matched.append((path, hsz, bsz, will_dl))
+            if "--dry-run" in sys.argv:
+                to_dl = [x for x in all_matched if x[3]]
+                tot = sum(b for _, _, b, _ in to_dl)
+                tot_s = "%.1fG" % (tot / 1e9) if tot >= 1e9 else "%.1fM" % (tot / 1e6) if tot >= 1e6 else "0.0"
+                if not all_matched:
+                    print("No files matched allow_patterns=%r." % (includes,))
+                print("[dry-run] Will download %d files (out of %d) totalling %s." % (len(to_dl), len(all_matched), tot_s))
+                if all_matched:
+                    print("file\\tsize")
+                    for path, hsz, _, will_dl in all_matched:
+                        print("%s\\t%s" % (path, hsz if will_dl else "-"))
+                else:
+                    print("No results found.")
+                sys.exit(0)
+            sys.exit(0)
+        """))
+        hf.chmod(0o755)
+        env = dict(os.environ, PATH="%s:%s" % (bindir, os.environ["PATH"]),
+                   HF_HUB_CACHE=str(cache), HF_LOG=str(log_file))
+
+        # 1. stale single-file name matches 0 files in split-shard repo: must fail non-zero, never say up to date
+        stale = "NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.gguf"
+        r = aimbot(env, "prefetch", "--yes", "%s:%s" % (split_repo, stale))
+        eq(r.returncode != 0, True, "0-match prefetch must exit non-zero:\nstdout=%s\nstderr=%s" % (r.stdout, r.stderr))
+        eq("up to date" in r.stdout, False, "0-match must not report up to date:\n%s" % r.stdout)
+        eq(split_repo in r.stderr and stale in r.stderr, True,
+           "stderr names repo and unmatched fragment:\n%s" % r.stderr)
+        real = [l for l in log_file.read_text().splitlines() if "--dry-run" not in l]
+        eq(real, [], "0-match must not invoke real hf download: %s" % real)
+
+        # 2. --force with 0-match also fails instead of running hf download on 0 files
+        log_file.write_text("")
+        rf = aimbot(env, "prefetch", "--yes", "--force", "%s:%s" % (split_repo, stale))
+        eq(rf.returncode != 0, True, "0-match with --force must still exit non-zero")
+        real_f = [l for l in log_file.read_text().splitlines() if "--dry-run" not in l]
+        eq(real_f, [], "0-match with --force must not invoke real hf download: %s" % real_f)
+
+        # 3. primary fragment misses even when optional mmproj sidecar matches in the repo
+        log_file.write_text("")
+        rmm = aimbot(env, "prefetch", "--yes", "%s:NO_SUCH_QUANT" % mm_repo)
+        eq(rmm.returncode != 0, True,
+           "missing primary fragment must fail even when mmproj matches:\nstdout=%s\nstderr=%s" % (rmm.stdout, rmm.stderr))
+        eq(mm_repo in rmm.stderr and "NO_SUCH_QUANT" in rmm.stderr, True,
+           "stderr names repo and missing primary fragment:\n%s" % rmm.stderr)
+        real_mm = [l for l in log_file.read_text().splitlines() if "--dry-run" not in l]
+        eq(real_mm, [], "must not silently download only mmproj when primary missed: %s" % real_mm)
+
+        # 4. valid quant tag matching split shards (with no mmproj in repo) succeeds
+        log_file.write_text("")
+        rok = aimbot(env, "prefetch", "--yes", "%s:MXFP4_MOE" % split_repo)
+        eq(rok.returncode, 0, "valid split-shard quant tag succeeds: %s" % rok.stderr)
+        real_ok = [l for l in log_file.read_text().splitlines() if "--dry-run" not in l]
+        eq(len(real_ok), 1, "valid tag runs one hf download: %s" % real_ok)
+
+        # 5. already-cached shards (Will download 0 files out of 2, size '-') report up to date and exit 0
+        build_cache(cache, {
+            split_repo: [
+                "NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE-00001-of-00002.gguf",
+                "NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE-00002-of-00002.gguf",
+            ],
+        })
+        log_file.write_text("")
+        rcached = aimbot(env, "prefetch", "--yes", "%s:MXFP4_MOE" % split_repo)
+        eq(rcached.returncode, 0, "cached shards exit 0: %s" % rcached.stderr)
+        eq("up to date" in rcached.stdout, True, "cached shards report up to date:\n%s" % rcached.stdout)
+        real_c = [l for l in log_file.read_text().splitlines() if "--dry-run" not in l]
+        eq(real_c, [], "cached shards skip download: %s" % real_c)
 
 
 def main():

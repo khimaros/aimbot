@@ -12,7 +12,7 @@ run is not a fact: the fit picks it, from every rung each repo publishes.
 """
 
 # what a repo is, the same for every file in it
-REPO_FIELDS = ("role", "crispasr", "speculative", "readout")
+REPO_FIELDS = ("role", "crispasr", "speculative", "readout", "chat_template")
 # what one file is. `quant` is the tag, written only where the name carries none
 FILE_FIELDS = ("quant", "note", "runtime")
 

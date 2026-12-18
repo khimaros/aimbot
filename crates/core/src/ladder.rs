@@ -12,8 +12,15 @@ use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 
 /// what every file in a repo shares: one conversion, so one engine to load it,
-/// one answer on a drafting head, one way a decision is read out of it
-const REPO_FIELDS: [&str; 4] = ["role", "crispasr", "speculative", "readout"];
+/// one answer on a drafting head, one way a decision is read out of it, or a
+/// llama.cpp template override when the gguf embeds a stripped chat template
+const REPO_FIELDS: [&str; 5] = [
+    "role",
+    "crispasr",
+    "speculative",
+    "readout",
+    "chat_template",
+];
 /// what one file says for itself: the build that loads it
 const FILE_FIELDS: [&str; 1] = ["runtime"];
 
