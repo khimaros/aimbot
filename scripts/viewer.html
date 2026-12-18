@@ -365,7 +365,11 @@ footer { margin-top: 1.5rem; color: var(--faint); font-size: 11px; line-height: 
     <span class="lbl">limit</span>
     <label class="numbox">
       <span class="bk">context</span>
-      <input id="ctx" autocomplete="off" aria-label="minimum context tokens" data-help="minimum context length to fit in memory at f16 kv (pick a preset or type tokens, e.g. 64k)">
+      <input id="ctx" autocomplete="off" aria-label="minimum context tokens" data-help="minimum context length per slot to fit in memory at f16 kv (pick a preset or type tokens, e.g. 64k)">
+    </label>
+    <label class="numbox">
+      <span class="bk">slots</span>
+      <input id="slots" inputmode="numeric" autocomplete="off" aria-label="parallel slots" data-help="number of parallel inference slots; multiplies resident kv cache and divides fitting context per slot">
     </label>
     <span class="band">
       <span class="bk">quant</span>
@@ -2595,25 +2599,24 @@ const quantRow = (m, repo, pick) =>
 function draftBlock(m, pick) {
   const s = m.speculative || {};
   const note = Array.isArray(s.note) ? s.note : [];
-  if (!s.draft && !s.type && !note.length) return '';
+  const d = draftOfRung(m, pick);
+  if (!d && !s.draft && !s.type && !note.length) return '';
   const rows = [];
   if (s.type) rows.push(['kind', esc(s.type)]);
-  if (s.draft && s.draft.repo) {
-    rows.push(['drafter', out_link('https://huggingface.co/' + s.draft.repo, s.draft.repo)
-      + (s.draft.file ? ` <code>${esc(s.draft.file)}</code>` : '')]);
-  }
-  if (s.draft && s.draft.gib) {
-    rows.push(['costs', `${gib(s.draft.gib)} gib resident, on top of the weights`]);
-  }
-  if (s.n_max) rows.push(['drafts', `${s.n_max} token${s.n_max === 1 ? '' : 's'} at most`]);
-  // the rung decides: a repo may publish one build with the head folded in and
-  // one without, and offering `--draft-max` beside the one that cannot speculate
-  // is a flag that does nothing
   if (pick && pick.speculative === false) {
     rows.push(['on this rung',
                '<span class="warn">it does not draft</span> -- this build ships '
                + 'without the head']);
+  } else if (d && d.repo) {
+    rows.push(['drafter', out_link('https://huggingface.co/' + d.repo, d.repo)
+      + (d.file ? ` <code>${esc(d.file)}</code>` : '')]);
+    if (d.gib) {
+      rows.push(['costs', `${gib(d.gib)} gib resident, on top of the weights`]);
+    }
+  } else if (s.type === 'draft-mtp') {
+    rows.push(['drafter', 'built into weights <span class="faint">(0 gib extra)</span>']);
   }
+  if (s.n_max) rows.push(['drafts', `${s.n_max} token${s.n_max === 1 ? '' : 's'} at most`]);
   if (note.length) rows.push(['', `<span class="dim">${proseHtml(note, m)}</span>`]);
   // a second method, where the model has one. it is NOT priced into the fit and
   // must not read as though it were: only one drafter is resident, and the
@@ -2764,7 +2767,7 @@ function tabOperate(m) {
       + ` data-runtime="${esc(r.k)}">${esc(r.k)}</button>`).join(''))
     + repoRow(m, repo, rt.gguf)
     + (rt.gguf ? quantRow(m, repo, pick) : '')
-    + (profiles.length > 1 ? pickRow('samplers', profiles.map(name =>
+    + (profiles.length > 0 ? pickRow('samplers', profiles.map(name =>
       `<button class="chip${name === profile ? ' on' : ''}"`
       + ` data-profile="${esc(name)}">${esc(name)}</button>`).join('')) : '')
     + offloadRow(m, rt, pick, st)
@@ -2787,7 +2790,7 @@ function tabOperate(m) {
     + templateSection(m, repo);
 
   out += runtimeBlock(m, rt.gguf ? pick : null);
-  out += draftBlock(m, pick);
+  out += draftBlock(m, rt.gguf ? pick : null);
   return out;
 }
 
@@ -3052,7 +3055,9 @@ function opFitLine(m, rt, pick, st) {
   }
   if (p.nvmeGib > 0) parts.push(`${gib(p.nvmeGib)} gib nvme (lookup)`);
   if (p.expsNvmeGib > 0) parts.push(`${gib(p.expsNvmeGib)} gib nvme (moe lru)`);
-  if (st.ctx > 0 && m.kind === 'text') parts.push(`ctx ${ctxLabel(st.ctx)}`);
+  if (st.ctx > 0 && m.kind === 'text') {
+    parts.push(`ctx ${ctxLabel(st.ctx)}${slots > 1 ? ` x ${slots} slots` : ''}`);
+  }
   const pe = pick ? perfEstimate(m, pick, st.pOpts) : null;
   if (pe && pe.tps > 0) parts.push(`~${pe.tps >= 100 ? Math.round(pe.tps) : pe.tps.toFixed(1)} t/s`);
   const cls = p.fits ? 'op-fit' : 'op-fit warn';
@@ -3296,6 +3301,7 @@ const roleFlags = (k, m, pick) => {
   if (!m) return base;
   const st = opState(m, rt, pick);
   if (st.ctx > 0 && m.kind === 'text') base.ctx = st.ctx;
+  if (slots > 1 && m.kind === 'text' && (servesLlama(rt) || k === 'vllm')) base.slots = slots;
   if (servesLlama(rt)) {
     base.lazy = st.lazyOn;
     if (st.expertsNvme) base.mmap = true;
@@ -3690,7 +3696,7 @@ if (perfBtn()) perfBtn().onclick = () => setBestPerf(!bestPerf);
 // a wider positional signature at six call sites.
 const HW_GET = {budget: () => budget, reserve: () => reserve, sram: () => sram,
                 fitMode: () => fitMode, offload: () => [...offload].sort(),
-                cap: () => cap, minCtx: () => minCtx, floor: () => floor,
+                cap: () => cap, minCtx: () => minCtx, slots: () => slots, floor: () => floor,
                 bandwidth: () => bandwidth, sramBw: () => sramBw,
                 nvmeBw: () => nvmeBw, flops: () => flops};
 const HW_SET = {
@@ -3707,7 +3713,9 @@ const HW_SET = {
     lazy = offload.has('lookup');
   },
   cap: v => { cap = v; },
-  minCtx: v => { minCtx = v; }, floor: v => { floor = v; },
+  minCtx: v => { minCtx = v; },
+  slots: v => { slots = Math.max(1, Math.floor(Number(v) || 1)); },
+  floor: v => { floor = v; },
   bandwidth: v => { bandwidth = v; },
   sramBw: v => { sramBw = v > 0 ? v : 90; },
   nvmeBw: v => { nvmeBw = v > 0 ? v : 7; },
@@ -3735,6 +3743,14 @@ const RAM_PRESETS = [0, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 512];
 const SRAM_PRESETS = [0, 32, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
 const RESERVE_PRESETS = [0, 1, 2, 4, 8, 12, 16, 24];
 const CTX_PRESETS = [0, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576];
+const SLOTS_PRESETS = [1, 2, 4, 8, 16];
+
+function parseSlots(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return null;
+  const n = parseInt(s, 10);
+  return Number.isFinite(n) && n >= 1 && String(n) === s ? n : null;
+}
 
 function parseNum(raw, zeroWord) {
   const s = String(raw ?? '').trim().toLowerCase();
@@ -3810,6 +3826,9 @@ const NUM_BOXES = [
   {sel: '#ctx', key: 'minCtx', fmt: () => minCtx ? ctxLabel(minCtx) : 'any',
    parse: parseCtx,
    opts: () => CTX_PRESETS.map(c => ({v: c ? ctxLabel(c) : 'any', sub: c ? c.toLocaleString() + ' tokens' : 'no limit'}))},
+  {sel: '#slots', key: 'slots', fmt: () => String(slots),
+   parse: parseSlots,
+   opts: () => SLOTS_PRESETS.map(n => ({v: String(n), sub: n === 1 ? '1 slot' : n + ' parallel slots' + (n === (DEFAULT_HARDWARE.slots || 4) ? ' (default)' : '')}))},
   {sel: '#floor', key: 'floor', fmt: () => fmtBpwInput(floor, FLOORS),
    parse: s => parseBpwInput(s, FLOORS),
    opts: () => FLOORS.map(([k, bpw, label]) => ({v: k === 'none' ? 'any' : String(bpw), sub: label}))},
@@ -4036,7 +4055,7 @@ const RESET_ICON = '<svg class="icon" viewBox="0 0 16 16" width="14" height="14"
   + '<circle cx="8.2" cy="8.2" r="1.05" fill="currentColor" stroke="none"/></svg>';
 
 const HARDWARE_KEYS = ['budget', 'reserve', 'sram', 'bandwidth', 'sramBw', 'nvmeBw', 'flops'];
-const LIMIT_KEYS = ['minCtx', 'floor', 'cap', 'fitMode', 'offload'];
+const LIMIT_KEYS = ['minCtx', 'slots', 'floor', 'cap', 'fitMode', 'offload'];
 const hwEq = (a, b) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a)
   === JSON.stringify(Array.isArray(b) ? [...b].sort() : b);
 const nonFitsFlags = ks => new Set([...ks].filter(k => k !== 'fits'));
@@ -4052,7 +4071,7 @@ const SECTIONS = {
   },
   limit: {
     label: 'limit',
-    about: 'context, quant bpw range, memory fit mode, offload, `best quant` and `best perf`',
+    about: 'context, slots, quant bpw range, memory fit mode, offload, `best quant` and `best perf`',
     at: () => LIMIT_KEYS.every(k => hwEq(HW_GET[k](), DEFAULT_HARDWARE[k]))
       && filters.flags.has('fits') === DEFAULT_FLAGS.includes('fits')
       && !allQuants && !bestPerf,

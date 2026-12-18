@@ -666,6 +666,20 @@ def per_repo_templates(repos, probes, registry_thinking):
     return out
 
 
+def sidecar_of(repo, kind, sizes):
+    """Smallest concrete sidecar matching `kind` in `repo`, or None."""
+    have = sizes.get(repo) or {}
+    found = [(size, repo, key) for key, size in have.items()
+             if key.lower().startswith(kind)]
+    if not found:
+        return None
+    # a bare tag is the aggregate over every variant of the head; the
+    # concrete file beside it is the one that gets loaded
+    concrete = [f for f in found if ".gguf" in f[2] or ":" in f[2]]
+    size, repo, key = min(concrete or found)
+    return {"repo": repo, "file": key, "bytes": size, "gib": round(size / GIB, 2)}
+
+
 def draft_of(block, model, sizes):
     """What one drafting method loads, or None where nothing was found.
 
@@ -715,21 +729,33 @@ def draft_of(block, model, sizes):
         if isinstance(entry, dict) and entry.get("speculative") is False:
             continue
         repo = entry if isinstance(entry, str) else entry.get("repo")
-        have = sizes.get(repo) or {}
-        if not have:
+        if not (sizes.get(repo) or {}):
             continue
-        found = [(size, repo, key) for key, size in have.items()
-                 if key.lower().startswith(kind)]
-        if not found:
-            if kind == "mtp":
-                return None
-            continue
-        # a bare tag is the aggregate over every variant of the head; the
-        # concrete file beside it is the one that gets loaded
-        concrete = [f for f in found if ".gguf" in f[2] or ":" in f[2]]
-        size, repo, key = min(concrete or found)
-        return {"repo": repo, "file": key, "bytes": size, "gib": round(size / GIB, 2)}
+        got = sidecar_of(repo, kind, sizes)
+        if got:
+            return got
+        if kind == "mtp":
+            return None
     return None
+
+
+def draft_for_repo(block, model, repo, sizes, fallback=None):
+    """What one repo's rungs load as their drafter, or None when built-in/disabled."""
+    kind = (block.get("type") or "").replace("draft-", "")
+    if not kind:
+        return None
+    entry = next((e for e in (model.get("repos") or [])
+                  if (e if isinstance(e, str) else e.get("repo")) == repo), None)
+    if isinstance(entry, dict) and entry.get("speculative") is False:
+        return None
+    if block.get("repo"):
+        return fallback if fallback is not None else draft_of(block, model, sizes)
+    own = sidecar_of(repo, kind, sizes)
+    if own:
+        return own
+    if kind == "mtp":
+        return None
+    return fallback if fallback is not None else draft_of(block, model, sizes)
 
 
 def speculative(model, sizes):
@@ -1165,12 +1191,16 @@ def repo_rows(model, sizes, known_quants=(), voices=None, unnamed=None,
     params = None
     out = []
     unnamed = [] if unnamed is None else unnamed
+    spec = model.get("speculative") or {}
+    model_draft = draft_of(spec, model, sizes) if spec.get("type") else None
     for r in rungs.repos(model):
         repo_sizes = sizes.get(r["repo"]) or {}
         row = {"repo": r["repo"], "url": HF + r["repo"]}
         if any(k.lower().startswith("mmproj") for k in repo_sizes):
             row["mmproj"] = True
         row.update({k: r[k] for k in rungs.REPO_FIELDS if k in r})
+        if spec.get("type") and r.get("speculative") is not False:
+            row["draft"] = draft_for_repo(spec, model, r["repo"], sizes, model_draft)
         if "readout" in row:
             row["readout"] = rendered_notes(row["readout"], r["repo"])
         # the tag the registry gives a file whose name carries none: kokoro's

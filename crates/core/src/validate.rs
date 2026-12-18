@@ -2,7 +2,7 @@
 //! windows, per-entry memory budgets, and the resident loadout.
 
 use crate::hostmem::{
-    GIB, adapter_gib, drafter_gib, entry_gib, item_slots, kv_gib_slots, lazy_gib,
+    GIB, adapter_gib, drafter_gib_for, entry_gib, item_slots, kv_gib_slots, lazy_gib,
 };
 use crate::ladder::{self, Registry};
 use crate::py::{NULL, get, list, num, truthy};
@@ -160,14 +160,14 @@ fn check_entry_budget(where_: &str, ctx: &BudgetCtx, budget: f64, report: &mut R
     }
     report.budget_checked += 1;
     let raw_weights = bytes / GIB;
+    let repo = get(ctx.rung, "repo").as_str().unwrap_or("");
     let enabled = get(ctx.entry, "speculative") != &Value::Bool(false);
-    let draft = drafter_gib(ctx.model, sizes, enabled);
+    let draft = drafter_gib_for(ctx.model, Some(repo), sizes, enabled);
     let lora = adapter_gib(ctx.model);
     let lazy = lazy_gib(ctx.query, ctx.rung, get(ctx.runtime, "tensors"));
     let gib = raw_weights + draft + lora - lazy;
     let served_ctx = num(get(ctx.entry, "ctx"));
     let slots = item_slots(ctx.query);
-    let repo = get(ctx.rung, "repo").as_str().unwrap_or("");
     match kv_gib_slots(ctx.facts, served_ctx, slots) {
         None => {
             if gib > budget {

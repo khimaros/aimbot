@@ -43,7 +43,7 @@ const serializeOpts = o => o ? {
   ctx: o.ctx,
 } : null;
 const wasmStateKey = () => JSON.stringify([
-  budget, reserve, sram, fitMode, [...offload], minCtx, cap, floor,
+  budget, reserve, sram, fitMode, [...offload], minCtx, slots, cap, floor,
   effective, lazy, allQuants, bestPerf, bandwidth, sramBw, nvmeBw, flops,
   sort.k, sort.dir, W,
   filters.q, [...filters.pubs], [...filters.mods], [...filters.flags],
@@ -291,6 +291,7 @@ const byQuality = (list, m) => {
 
 let KV_BYTES = 2;                   // f16 keys and values, llama.cpp's default
 let minCtx = 0;
+let slots = 1;
 
 const kvPerToken = a => a.latent
   ? a.latent * KV_BYTES : 2 * a.kv_heads * a.head_dim * KV_BYTES;
@@ -336,6 +337,7 @@ function quantChoices(m) {
                    hasMmproj: !!r.mmproj,
                    nativeReadout: !!(r.readout && r.readout.kind === 'native'),
                    role: r.role, speculative: r.speculative, crispasr: r.crispasr,
+                   ...('draft' in a ? {draft: a.draft} : 'draft' in r ? {draft: r.draft} : {}),
                    // a package audio.cpp installs, which only it loads, and a
                    // pinned file it does not read
                    package: a.package, enginesOnly: a.engines_only || r.engines_only,
@@ -396,7 +398,7 @@ function bestOf(m, all) {
 let bestRungState = null;
 let bestRungCache = new WeakMap();
 function rungStateKey() {
-  return budget + '|' + reserve + '|' + sram + '|' + fitMode + '|' + minCtx + '|' + cap + '|'
+  return budget + '|' + reserve + '|' + sram + '|' + fitMode + '|' + minCtx + '|' + slots + '|' + cap + '|'
     + floor + '|' + lazy + '|' + bestPerf + '|' + bandwidth + '|' + sramBw + '|' + nvmeBw
     + '|' + flops + '|' + [...offload].sort().join(',') + '|'
     + [...filters.engines].sort().join(',');
@@ -437,12 +439,17 @@ const DRAFT_ACCEPT = 0.55;
 // ship a sidecar, so it is added here and comes out of the vram budget.
 const draftKind = m => (m.speculative || {}).type || '';
 // `q` is the rung being charged: a build shipped without the head has no
-// drafter to keep resident, and billing it for one both wastes the room and
-// hides a rung that fits without it. left off, the charge is the declared
-// sidecar -- the answer while the choice of rung is still open, which is the
-// fit and the ladder, and never the row a reader is looking at.
-const draftGib = (m, q) => q && !rungDrafts(q)
-  ? 0 : ((m.speculative || {}).draft || {}).gib || 0;
+// drafter to keep resident, a built-in MTP rung carries `draft: null` (0 gib),
+// and a sidecar rung carries its own repo's sidecar (or cross-repo fallback).
+function draftOfRung(m, q) {
+  const s = (m && m.speculative) || {};
+  if (!s.type) return null;
+  const pick = q !== undefined ? q : activeQuant(m);
+  if (pick && !rungDrafts(pick)) return null;
+  if (pick && 'draft' in pick) return pick.draft || null;
+  return s.draft || null;
+}
+const draftGib = (m, q) => ((draftOfRung(m, q) || {}).gib) || 0;
 // what drafting yields, wherever the vendor ships a drafter. the read cost of
 // the draft pass itself is NOT modelled -- for a head of half a gib beside 30
 // of weights that is noise, for deepseek's 10gib dspark it is not -- so this
@@ -1064,7 +1071,10 @@ const COLUMNS = [
      if (p.ramGib > 0) parts.push(`(${gib(p.vramGib)} vram + ${gib(p.ramGib)} sys ram)`);
      if (l) parts.push(`- ${gib(l)} lazy table (--lazy-mode on)`);
      if (el) parts.push(`- ${gib(el)} nvme experts (--load-mode mmap)`);
-     if (d) parts.push(`+ ${gib(d)} for ${esc(m.speculative.draft.file)}, the ${esc(draftKind(m))} head`);
+     if (d) {
+      const df = draftOfRung(m, q);
+      parts.push(`+ ${gib(d)} for ${esc((df && df.file) || draftKind(m))}, the ${esc(draftKind(m))} head`);
+    }
      return `<td class="n${!activeQuant(m) ? ' warn' : ''}"${parts.length ? ` title="${parts.join(' ')}"` : ''}>`
        + `${gib(res)}`
        + (d ? '<span class="sub"> +d</span>' : '')
@@ -1492,7 +1502,7 @@ function sorted(rows) {
 const rosterState = () => ({
   weights: W,
   budget, reserve, sram, fitMode, offload: [...offload],
-  minCtx, cap, floor, bandwidth, sramBw, nvmeBw, flops, effective, lazy, allQuants, bestPerf,
+  minCtx, slots, cap, floor, bandwidth, sramBw, nvmeBw, flops, effective, lazy, allQuants, bestPerf,
   sort, order, hidden: [...hidden],
   filters: {
     q: filters.q,
@@ -1607,6 +1617,7 @@ function loadRoster(payload) {
   fitMode = DEFAULT_HARDWARE.fitMode || 'vram';
   offload = new Set(DEFAULT_OFFLOAD);
   minCtx = DEFAULT_HARDWARE.minCtx;
+  slots = Math.max(1, Math.floor(DEFAULT_HARDWARE.slots || 1));
   cap = DEFAULT_HARDWARE.cap;
   floor = DEFAULT_HARDWARE.floor;
   bandwidth = DEFAULT_HARDWARE.bandwidth;
@@ -1663,6 +1674,7 @@ function applySettings(o) {
     lazy = offload.has('lookup');
   }
   if (o.ctx !== undefined && o.ctx !== null) minCtx = o.ctx;
+  if (o.slots !== undefined && o.slots !== null) slots = Math.max(1, Math.floor(o.slots));
   if (o.cap) cap = o.cap;
   if (o.floor) floor = o.floor;
   if (o.bandwidth !== undefined && o.bandwidth !== null) bandwidth = o.bandwidth;
@@ -1741,7 +1753,7 @@ const filterCounts = () => {
 
 // the current hardware, for a caller that wants to print what it answered under
 const hardware = () => ({budget, reserve, sram, fitMode, offload: [...offload].sort(),
-                         minCtx, cap, floor, effective, lazy,
+                         minCtx, slots, cap, floor, effective, lazy,
                          bandwidth, sramBw, nvmeBw, flops});
 
 // under node this is a module; inlined into the page it is not, and the page

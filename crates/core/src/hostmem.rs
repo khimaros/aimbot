@@ -108,31 +108,15 @@ pub fn companions_gib(
         .fold(0.0, |a, b| a + b)
 }
 
-/// what a declared drafter costs beside the weights, discovered from the
-/// model's own repos rather than inferred from the method.
-pub fn drafter_gib(model: &Value, sizes: &Value, enabled: bool) -> f64 {
-    let spec = get(model, "speculative");
-    let kind = get(spec, "type")
-        .as_str()
-        .unwrap_or("")
-        .replace("draft-", "");
-    if !enabled || kind.is_empty() {
-        return 0.0;
-    }
-    let named = get(
-        get(sizes, get(spec, "repo").as_str().unwrap_or("")),
-        get(spec, "quant").as_str().unwrap_or(""),
-    );
-    if let Some(n) = num(named).filter(|n| *n != 0.0) {
-        return n / GIB;
-    }
+fn sidecar_gib(repo: &str, kind: &str, sizes: &Value) -> Option<f64> {
     let mut found: Vec<(f64, &str)> = vec![];
-    for e in list(get(model, "repos")) {
-        for (key, size) in get(sizes, repo_of(e)).as_object().into_iter().flatten() {
-            if key.to_lowercase().starts_with(&kind) {
-                found.push((num(size).unwrap_or(0.0), key));
-            }
+    for (key, size) in get(sizes, repo).as_object().into_iter().flatten() {
+        if key.to_lowercase().starts_with(kind) {
+            found.push((num(size).unwrap_or(0.0), key));
         }
+    }
+    if found.is_empty() {
+        return None;
     }
     let concrete: Vec<_> = found
         .iter()
@@ -147,7 +131,64 @@ pub fn drafter_gib(model: &Value, sizes: &Value, enabled: bool) -> f64 {
     pool.iter()
         .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(b.1)))
         .map(|f| f.0 / GIB)
-        .unwrap_or(0.0)
+}
+
+/// what a declared drafter costs beside the weights for a specific repo (or the
+/// model's primary repo when `repo` is None).
+pub fn drafter_gib_for(model: &Value, repo: Option<&str>, sizes: &Value, enabled: bool) -> f64 {
+    let spec = get(model, "speculative");
+    let kind = get(spec, "type")
+        .as_str()
+        .unwrap_or("")
+        .replace("draft-", "");
+    if !enabled || kind.is_empty() {
+        return 0.0;
+    }
+    if let Some(r) = repo {
+        let disabled = list(get(model, "repos"))
+            .iter()
+            .any(|e| repo_of(e) == r && get(e, "speculative") == &Value::Bool(false));
+        if disabled {
+            return 0.0;
+        }
+    }
+    let named = get(
+        get(sizes, get(spec, "repo").as_str().unwrap_or("")),
+        get(spec, "quant").as_str().unwrap_or(""),
+    );
+    if let Some(n) = num(named).filter(|n| *n != 0.0) {
+        return n / GIB;
+    }
+    if let Some(r) = repo {
+        if let Some(g) = sidecar_gib(r, &kind, sizes) {
+            return g;
+        }
+        if kind == "mtp" {
+            return 0.0;
+        }
+    }
+    for e in list(get(model, "repos")) {
+        if get(e, "speculative") == &Value::Bool(false) {
+            continue;
+        }
+        let r = repo_of(e);
+        if get(sizes, r).as_object().is_none_or(|m| m.is_empty()) {
+            continue;
+        }
+        if let Some(g) = sidecar_gib(r, &kind, sizes) {
+            return g;
+        }
+        if kind == "mtp" {
+            return 0.0;
+        }
+    }
+    0.0
+}
+
+/// what a declared drafter costs beside the weights, discovered from the
+/// model's own repos rather than inferred from the method.
+pub fn drafter_gib(model: &Value, sizes: &Value, enabled: bool) -> f64 {
+    drafter_gib_for(model, None, sizes, enabled)
 }
 
 /// what a lora over the weights costs, as the page sized it.
@@ -186,7 +227,9 @@ pub fn entry_gib(
     let n = ladder::size(&q, sizes)?;
     let enabled = get(item, "speculative") != &Value::Bool(false);
     let weights = n / GIB - lazy_gib(item, &q, tensors);
-    let held = weights + drafter_gib(model, sizes, enabled) + adapter_gib(model);
+    let held = weights
+        + drafter_gib_for(model, get(&q, "repo").as_str(), sizes, enabled)
+        + adapter_gib(model);
     let ctx = num(get(item, "context"));
     Some(held + kv_gib_slots(facts, ctx, item_slots(item)).unwrap_or(0.0))
 }

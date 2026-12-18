@@ -268,17 +268,18 @@ fn llama_command(
     } else {
         get(m, "speculative")
     };
-    if truthy(get(spec, "draft"))
+    let draft = pick
+        .and_then(|q| q.get("draft"))
+        .unwrap_or_else(|| get(spec, "draft"));
+    if truthy(draft)
         && let Some(q) = pick
+        && get(draft, "repo") != get(q, "repo")
     {
-        let draft = get(spec, "draft");
-        if get(draft, "repo") != get(q, "repo") {
-            cmd.push(format!(
-                "--hf-repo-draft {}:{}",
-                js_show(get(draft, "repo")),
-                js_show(get(draft, "file"))
-            ));
-        }
+        cmd.push(format!(
+            "--hf-repo-draft {}:{}",
+            js_show(get(draft, "repo")),
+            js_show(get(draft, "file"))
+        ));
     }
     if truthy(get(spec, "type")) {
         cmd.push(format!("--spec-type {}", js_show(get(spec, "type"))));
@@ -289,22 +290,33 @@ fn llama_command(
             ));
         }
     }
+    let slots = role_flags
+        .get("slots")
+        .and_then(Value::as_i64)
+        .filter(|s| *s > 1);
     let ctx_override = role_flags
         .get("ctx")
         .and_then(Value::as_i64)
         .filter(|c| *c > 0);
     let ctx_native = get(get(m, "facts"), "context_native");
-    let ctx_str = ctx_override
+    let ctx_per_slot = ctx_override.or_else(|| ctx_native.as_i64().filter(|c| *c > 0));
+    let per_slot_str = ctx_per_slot
         .map(|c| c.to_string())
         .or_else(|| truthy(ctx_native).then(|| js_show(ctx_native)));
-    if let Some(ref c) = ctx_str {
+    let total_ctx_str = ctx_per_slot
+        .map(|c| (c * slots.unwrap_or(1)).to_string())
+        .or_else(|| per_slot_str.clone());
+    if let Some(s) = slots {
+        cmd.push(format!("--parallel {}", s));
+    }
+    if let Some(ref c) = total_ctx_str {
         cmd.push(format!("-c {}", c));
     }
     let pick_repo = pick.and_then(|q| get(q, "repo").as_str());
     let ro = pick_repo.map(|r| readout_of(m, r)).unwrap_or(&NULL);
     if get(ro, "kind") == "head" {
         cmd.extend(HEAD_SERVER_FLAGS.iter().map(|s| s.to_string()));
-        if let Some(ref c) = ctx_str {
+        if let Some(ref c) = per_slot_str {
             cmd.push(format!("-b {}", c));
             cmd.push(format!("-ub {}", c));
         }
@@ -646,6 +658,11 @@ pub fn build(
             {
                 cmd.push(format!("--cpu-offload-gb {}", gb));
             }
+            if let Some(s) = role_flags.get("slots").and_then(Value::as_i64)
+                && s > 1
+            {
+                cmd.push(format!("--max-num-seqs {}", s));
+            }
             json!({
                 "label": "vllm serve, the base weights rather than a gguf",
                 "text": cmd.join(" \\\n  "),
@@ -741,5 +758,66 @@ mod tests {
             &json!({"offload_to_cpu": true}),
         );
         assert!(sd["text"].as_str().unwrap().contains("--offload-to-cpu"));
+        let par_llama = build(
+            &m,
+            &json!({"k": "llama.cpp"}),
+            Some(&pick),
+            "tool-use",
+            &json!({"ctx": 32768, "slots": 4}),
+        );
+        assert!(par_llama["text"].as_str().unwrap().contains("--parallel 4"));
+        assert!(par_llama["text"].as_str().unwrap().contains("-c 131072"));
+        let par_vllm = build(
+            &m,
+            &json!({"k": "vllm"}),
+            None,
+            "",
+            &json!({"ctx": 32768, "slots": 4}),
+        );
+        assert!(
+            par_vllm["text"]
+                .as_str()
+                .unwrap()
+                .contains("--max-num-seqs 4")
+        );
+        assert!(
+            par_vllm["text"]
+                .as_str()
+                .unwrap()
+                .contains("--max-model-len 32768")
+        );
+        // per-rung draft overrides model-level draft (built-in null suppresses --hf-repo-draft)
+        let builtin_pick = json!({"repo": "unsloth/Model-GGUF", "quant": "Q8_0", "draft": null});
+        let builtin_cmd = build(
+            &m,
+            &json!({"k": "llama.cpp"}),
+            Some(&builtin_pick),
+            "tool-use",
+            &json!({}),
+        );
+        assert!(
+            !builtin_cmd["text"]
+                .as_str()
+                .unwrap()
+                .contains("--hf-repo-draft")
+        );
+        let xrepo_pick = json!({
+            "repo": "other/Model-GGUF",
+            "quant": "Q8_0",
+            "draft": {"repo": "drafter/Model-GGUF", "file": "mtp:Q4_0", "gib": 1.5}
+        });
+        let xrepo_cmd = build(
+            &m,
+            &json!({"k": "llama.cpp"}),
+            Some(&xrepo_pick),
+            "tool-use",
+            &json!({}),
+        );
+        assert!(
+            xrepo_cmd["text"]
+                .as_str()
+                .unwrap()
+                .contains("--hf-repo-draft drafter/Model-GGUF:mtp:Q4_0")
+        );
     }
 }

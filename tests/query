@@ -286,6 +286,17 @@ def json_parity_across_modalities_flags_params_and_columns():
     )
 
 
+    assert_json_parity(
+        ["--hardware", "gorgon-halo-192", "--ctx", "131072", "--slots", "4",
+         "--grep", "qwen3.8 27b",
+         "--columns", "short,quant,size,kv,fitctx"],
+        {"hardware": "gorgon-halo-192", "ctx": 131072, "slots": 4,
+         "grep": "qwen3.8 27b",
+         "columns": ["short", "quant", "size", "kv", "fitctx"]},
+        "gorgon halo 192 with 4 parallel slots",
+    )
+
+
 @test
 def tsv_and_limit_format_cleanly():
     r = aimbot("--columns", "short,quant,size,score", "--limit", "10", "--tsv")
@@ -299,9 +310,9 @@ def tsv_and_limit_format_cleanly():
 
 @test
 def lazy_tables_fit_qwen38_flash_next_q8_at_192g_and_no_lazy_drops_it():
-    base = ["--ram", "192", "--reserve", "12", "--ctx", "262144",
+    base = ["--ram", "192", "--reserve", "12", "--ctx", "262144", "--slots", "1",
             "--grep", "qwen3.8 flash next"]
-    assert_json_parity(base, {"ram": 192, "reserve": 12, "ctx": 262144,
+    assert_json_parity(base, {"ram": 192, "reserve": 12, "ctx": 262144, "slots": 1,
                               "grep": "qwen3.8 flash next"}, "192g lazy on")
     r_on = json.loads(aimbot(*base, "--json").stdout)
     flash_on = next(r for r in r_on["rows"] if r["repo"] == "Qwen/Qwen3.8-Flash-Next")
@@ -310,7 +321,7 @@ def lazy_tables_fit_qwen38_flash_next_q8_at_192g_and_no_lazy_drops_it():
     eq("-l" in flash_on["size"]["text"], True, "size cell marks lazy offload")
 
     assert_json_parity(base + ["--no-lazy"],
-                       {"ram": 192, "reserve": 12, "ctx": 262144,
+                       {"ram": 192, "reserve": 12, "ctx": 262144, "slots": 1,
                         "grep": "qwen3.8 flash next", "lazy": False},
                        "192g lazy off")
     r_off = json.loads(aimbot(*base, "--no-lazy", "--json").stdout)

@@ -10951,6 +10951,53 @@ def llama_support_shares_hf_tree_cache_key_with_gguf_sizes():
             os.path.exists(p) and os.remove(p)
 
 
+@test
+def draft_for_repo_resolves_builtin_sidecar_and_disabled_per_repo():
+    """Each repo on a speculative model resolves its own drafter: built-in MTP
+    (None / 0 gib), own-repo sidecar (e.g. unsloth mtp:Q8_0), cross-repo
+    dspark/dflash fallback, or disabled (speculative: false)."""
+    bv = load_script("build_viewer", os.path.join(ROOT, "scripts", "build-viewer"))
+    eq(callable(getattr(bv, "draft_for_repo", None)), True,
+       "build-viewer exposes draft_for_repo()")
+    model = {
+        "repos": [
+            {"repo": "ggml-org/Nano-GGUF"},
+            {"repo": "unsloth/Nano-GGUF"},
+            {"repo": "AtomicChat/Nano-GGUF", "speculative": False},
+        ],
+        "speculative": {"type": "draft-mtp", "n_max": 3},
+    }
+    sizes = {
+        "ggml-org/Nano-GGUF": {"MXFP4": 59893000000},
+        "unsloth/Nano-GGUF": {"UD-Q4_K_XL": 53383000000, "mtp:Q8_0": 3530000000},
+        "AtomicChat/Nano-GGUF": {"MXFP4_MOE": 53383000000},
+    }
+    eq(bv.draft_for_repo(model["speculative"], model, "ggml-org/Nano-GGUF", sizes, None),
+       None, "ggml-org built-in mtp has no extra sidecar")
+    u = bv.draft_for_repo(model["speculative"], model, "unsloth/Nano-GGUF", sizes, None)
+    eq((u or {}).get("repo"), "unsloth/Nano-GGUF", "unsloth resolves its own mtp sidecar")
+    eq((u or {}).get("file"), "mtp:Q8_0", "unsloth picks smallest concrete mtp sidecar")
+    eq(bv.draft_for_repo(model["speculative"], model, "AtomicChat/Nano-GGUF", sizes, None),
+       None, "speculative: false repo has no drafter")
+
+    # cross-repo dflash still falls back when a repo ships no sidecar of its own
+    m_df = {
+        "repos": [
+            {"repo": "nvidia/Bolt-GGUF"},
+            {"repo": "unsloth/Bolt-GGUF"},
+        ],
+        "speculative": {"type": "draft-dflash", "n_max": 4},
+    }
+    s_df = {
+        "nvidia/Bolt-GGUF": {"Q4_K_M": 20000000000},
+        "unsloth/Bolt-GGUF": {"Q4_K_M": 20000000000, "dflash:NVFP4": 998242560},
+    }
+    got_df = bv.draft_for_repo(m_df["speculative"], m_df, "nvidia/Bolt-GGUF", s_df,
+                               bv.draft_of(m_df["speculative"], m_df, s_df))
+    eq((got_df or {}).get("repo"), "unsloth/Bolt-GGUF",
+       "dflash falls back to cross-repo sidecar")
+
+
 def _init_worker(parent_cache):
     global CACHE
     worker_cache = os.path.join(parent_cache, "w-%d" % os.getpid())

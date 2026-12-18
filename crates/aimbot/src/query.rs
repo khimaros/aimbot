@@ -138,6 +138,16 @@ fn parse_args(argv: &[String]) -> Result<QueryArgs, String> {
                         as f64,
                 );
             }
+            "--slots" => {
+                let raw = val(flag)?;
+                let n = raw
+                    .parse::<i64>()
+                    .map_err(|_| format!("--slots '{}' is not an integer", raw))?;
+                if n < 1 {
+                    return Err(format!("--slots '{}' must be >= 1", raw));
+                }
+                args.settings.slots = Some(n as f64);
+            }
             "--cap" => args.settings.cap = Some(val(flag)?),
             "--floor" => args.settings.floor = Some(val(flag)?),
             "--raw" => args.settings.raw = Some(true),
@@ -469,11 +479,18 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
         Some(b) => {
             let r = hw.get("reserve").and_then(Value::as_f64).unwrap_or(0.0);
             let ctx = hw.get("minCtx").and_then(Value::as_f64).unwrap_or(0.0);
+            let s = hw.get("slots").and_then(Value::as_i64).unwrap_or(1);
+            let slot_s = if s > 1 {
+                format!(" x {} slots", s)
+            } else {
+                String::new()
+            };
             format!(
-                "{} gib less {} reserved, at {}k",
+                "{} gib less {} reserved, at {}k{}",
                 fmt_g(b),
                 fmt_g(r),
-                (ctx / 1024.0) as i64
+                (ctx / 1024.0) as i64,
+                slot_s
             )
         }
     };

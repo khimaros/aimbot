@@ -35,7 +35,7 @@ roster query (default when called with no command or with --flags):
   aimbot [--list] [--columns K,...] [--sort K] [--asc|--desc] [--limit N]
          [--grep TEXT] [--modality M,...] [--flag F,...] [--engine E,...]
          [--license L,...] [--publisher P,...] [--min-params B] [--max-params B]
-         [--weights W] [--ram GIB] [--reserve GIB] [--ctx N] [--cap C]
+         [--weights W] [--ram GIB] [--reserve GIB] [--ctx N] [--slots N] [--cap C]
          [--floor F] [--raw] [--no-lazy] [--ladder] [--all] [--json|--tsv] [--data JSON]
 
 host commands:

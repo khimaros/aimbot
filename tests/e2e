@@ -315,7 +315,7 @@ test('with fits vram on, nothing on screen names a quant that does not fit', () 
   const over = [];
   for (const m of visible()) {
     for (const q of fittingQuants(m)) {
-      const need = residentGib(q) + kvGib(m, wantCtx(m)) + draftGib(m);
+      const need = residentGib(q) + kvGib(m, wantCtx(m)) + draftGib(m, q);
       if (q.gib && need > usable()) over.push(`${m.short} ${q.quant} at ${residentGib(q)}`);
     }
     const cell = col('quant').cell(m);
@@ -3583,6 +3583,8 @@ test('the video roster is measured on the video arenas', () => {
 });
 
 test('the kv cache follows each model\'s own attention geometry', () => {
+  RESET();
+  setHardware({slots: 1});
   // gemma 4 31b runs a 1024-token window on all but every fifth layer, so its
   // cache at 128k is a fraction of what layers * kv_heads * head_dim implies
   const g = model('gemma 4 31b'), a = g.facts.attn;
@@ -3592,6 +3594,7 @@ test('the kv cache follows each model\'s own attention geometry', () => {
   ok(real < naive / 3, 'windowed layers are not counted as global ('
     + real.toFixed(1) + ' vs ' + naive.toFixed(1) + ' gib)');
   near(real, 20.78, 0.05, 'gemma 4 31b kv at 128k');
+  RESET();
 });
 
 test('the fitted quant is the largest that clears vram, cap and floor', () => {
@@ -3600,9 +3603,9 @@ test('the fitted quant is the largest that clears vram, cap and floor', () => {
   eq(activeQuant(m).quant, 'UD-Q8_K_XL', 'max q8 with room to spare');
   setHardware({cap: 'q4'});
   ok(activeQuant(m).bpw <= 5.3, 'the ceiling holds');
-  // pins the reserve rather than inheriting it: this case is about the budget,
-  // and the default reserve is a measurement of one box that may move again
-  setHardware({budget: 16, reserve: 2});
+  // pins the reserve and slots rather than inheriting them: this case is about
+  // the budget, and defaults may move
+  setHardware({budget: 16, reserve: 2, slots: 1});
   ok(activeQuant(m).gib <= 16, 'and so does the budget');
   setHardware({floor: 'q6'});
   eq(activeQuant(m), null, 'nothing between a 16 gib budget and a q6 floor');
@@ -3632,7 +3635,7 @@ test('speed columns come and go with the setting behind them', () => {
 
 test('generation speed is bandwidth over the bytes a token reads', () => {
   RESET();
-  setHardware({bandwidth: 256, flops: 60});
+  setHardware({bandwidth: 256, flops: 60, slots: 1});
   const m = model('gemma 4 31b'), q = activeQuant(m), t = tgTps(m), y = draftYield(m);
   near(t.empty, y * 256e9 * BW_EFFICIENCY / (activeB(m) * 1e9 * q.bpw / 8), 1e-6,
        'empty-cache generation');
@@ -3643,6 +3646,7 @@ test('generation speed is bandwidth over the bytes a token reads', () => {
   ok(t.full < t.empty, 'a resident cache costs something');
   near(ppTps(m), 60e12 * FLOPS_EFFICIENCY / (2 * activeB(m) * 1e9), 1e-6,
        'prefill');
+  RESET();
 });
 
 test('every declared drafter earns a yield, whatever the method', () => {
@@ -3869,6 +3873,7 @@ test('the drafter comes out of the budget before a quant is chosen', () => {
 
 test('latent attention is not costed as a key and a value per head', () => {
   RESET();
+  setHardware({slots: 1});
   // kimi k3, ling 3.0 flash and deepseek v4 flash all cache one compressed
   // vector per token per layer instead
   ['kimi k3', 'ling 3.0 flash', 'deepseek v4 flash 0731'].forEach(s => {
@@ -3881,6 +3886,7 @@ test('latent attention is not costed as a key and a value per head', () => {
   // ling was reading 84 gib at 128k before this
   ok(kvGib(model('ling 3.0 flash'), 131072) < 8,
      'ling 3.0 flash at 128k, got ' + kvGib(model('ling 3.0 flash'), 131072).toFixed(1));
+  RESET();
 });
 
 test('the trained window is kept apart from what rope extends it to', () => {
@@ -4068,9 +4074,9 @@ test('a model mainline cannot load says where to go instead', () => {
   ok(nano, 'mistral 5 nano is in the roster');
   ok(nano.facts && nano.facts.attn && nano.facts.attn.full_layers === 8,
      'mistral 5 nano carries attention geometry from params.json');
-  const nanoKv128k = kvGib(nano, 131072, 'f16');
-  ok(nanoKv128k > 0.5 && nanoKv128k < 2.0,
-     'mistral 5 nano 128k f16 KV cache is ~1 GiB (got ' + nanoKv128k + ')');
+  const nanoKv128kPerSlot = kvGib(nano, 131072) / slots;
+  ok(nanoKv128kPerSlot > 0.5 && nanoKv128kPerSlot < 2.0,
+     'mistral 5 nano 128k f16 KV cache per slot is ~1 GiB (got ' + nanoKv128kPerSlot + ')');
   const nanoBlock = runtimeBlock(nano);
   ok(nanoBlock.includes('merged') && nanoBlock.includes('ngxson'),
      'runtimeBlock surfaces PR state and author: ' + nanoBlock);
@@ -4112,14 +4118,14 @@ test('a model mainline cannot load says where to go instead', () => {
      'operate what loads it shows mainline nemochonk b13445: ' + loadsSec);
   eq(loadsSec.includes('fakerybakery') || loadsSec.includes('not mainline llama.cpp'), false,
      'operate what loads it does not show mrfakename fork for mainline rung: ' + loadsSec);
-  // selecting unsloth explicitly omits built-in MTP, keeps full template and mmproj image input
+  // selecting unsloth explicitly drafts via its mtp:Q8_0 sidecar, keeps full template and mmproj image input
   ops = {...resetOps(), runtime: 'llama.cpp', repo: 'unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF'};
   const unslothPick = pickedQuant(nano);
   ok(unslothPick && unslothPick.repo.startsWith('unsloth/') && unslothPick.nativeLossless,
      'operate honors explicit unsloth repo selection with native_lossless rung');
   const unslothOp = tabOperate(nano);
-  eq(unslothOp.includes('--spec-type draft-mtp'), false,
-     'operate tab omits built-in draft-mtp for unsloth split-MTP repo');
+  ok(unslothOp.includes('--spec-type draft-mtp') && unslothOp.includes('mtp:Q8_0'),
+     'operate tab drafts via unsloth mtp:Q8_0 sidecar');
   eq(unslothOp.includes('--chat-template-file'), false,
      'operate tab omits --chat-template-file for unsloth 187-line template');
   const unslothPi = JSON.parse(piProvider(nano, unslothPick, pickedProfile(nano), true));
@@ -4278,6 +4284,7 @@ test('the ladder and the fit read every repo the registry lists', () => {
 
 test('a model is judged by the smallest rung anybody publishes', () => {
   RESET();
+  setHardware({slots: 1});
   const m = model('mimo v2.6 flash');
   const room = usable() - kvGib(m, wantCtx(m)) - draftGib(m);
   const smallest = quantChoices(m).filter(c => c.gib)
@@ -4912,8 +4919,8 @@ test('the page loads aimbot-core wasm and builds operate commands through it', (
   const withAttn = D.models.filter(m => m.facts && m.facts.attn);
   ok(withAttn.length > 50, 'many models carry attention geometry');
   const drift = withAttn.filter(m =>
-    Math.abs((CORE.kvGib(m.facts, 32768) || 0) - kvGib(m, 32768)) > 1e-9);
-  eq(drift.length, 0, 'wasm kv_gib agrees with roster.js across the roster');
+    Math.abs((CORE.kvGib(m.facts, 32768) || 0) * slots - kvGib(m, 32768)) > 1e-9);
+  eq(drift.length, 0, 'wasm kv_gib * slots agrees with roster.js across the roster');
   const m = model('qwen3.8 flash next');
   const pick = pickedQuant(m);
   const res = CORE.command(m, {k: 'llama.cpp'}, pick, pickedProfile(m), roleFlags('llama.cpp', m, pick));
@@ -5128,7 +5135,8 @@ test('operate tab defaults offload and context to registry list config and lets 
   ok(op1.includes('data-op-offload="layers"'), 'operate tab shows layers offload chip');
   ok(op1.includes('data-op-num="nCpuMoe"'), 'operate tab shows --n-cpu-moe tuner when active');
   const cmd1 = snippets(glm).find(s => s.label.startsWith('llama-server')).text;
-  ok(cmd1.includes('-c 32768'), 'operate command matches list minCtx (-c 32768): ' + cmd1);
+  ok(cmd1.includes('--parallel 4') && cmd1.includes('-c 131072'),
+     'operate command scales list minCtx (32768) by default 4 slots (-c 131072): ' + cmd1);
   ok(cmd1.includes('--cpu-moe') || cmd1.includes('--n-cpu-moe'),
      'operate command defaults to list experts offload flag: ' + cmd1);
   // tune --n-cpu-moe directly on operate tab
@@ -5566,6 +5574,121 @@ test('multi-signal quant selection prefers runtime tier, compact lossless, capab
      'inkling 2 mini 2.4-bpw AD-IQ2_XXS-Q2 does not inherit bogus 99.8% KLD retention: '
      + (iq2Ret * 100).toFixed(1) + '%');
 
+  RESET();
+});
+
+test('single-profile models still display a selectable samplers row on operate', () => {
+  RESET();
+  const nano = model('mistral 5 nano');
+  eq(profileNames(nano).length, 1, 'mistral 5 nano has one sampling profile');
+  const html = tabOperate(nano);
+  ok(html.includes('<span class="k">samplers</span>')
+     && html.includes('data-profile="thinking"'),
+     'operate renders selectable samplers row even with a single profile');
+  RESET();
+});
+
+test('slots on the limit row scales kv gib, fit context per slot, and server flags', () => {
+  RESET();
+  ok(document.querySelector('#slots'), '#slots input exists on the limit row');
+  eq(DEFAULT_HARDWARE.slots, 4, 'default slots is 4');
+  ok(LIMIT_KEYS.includes('slots'), 'slots belongs to the limit row reset group');
+
+  setHardware({budget: 48, reserve: 8, minCtx: 32768, slots: 1});
+  const m = model('qwen3.8 27b');
+  const kv1 = kvGib(m, wantCtx(m));
+  const fc1 = fitContext(m);
+  ok(kv1 > 0 && fc1 > 0, 'baseline 1-slot kv and fitContext are positive');
+
+  setHardware({slots: 4});
+  const kv4 = kvGib(m, wantCtx(m));
+  const fc4 = fitContext(m);
+  ok(Math.abs(kv4 - kv1 * 4) < 0.05,
+     `4 slots multiplies resident kv gib by 4 (${kv1} -> ${kv4})`);
+  ok(fc4 < fc1, `4 slots reduces per-slot fitting context (${fc1} -> ${fc4})`);
+
+  // decode speed for a single active sequence does not divide by slot count
+  setHardware({budget: 256, reserve: 12, minCtx: 32768, slots: 1, bandwidth: 256});
+  const tgBig1 = tgTps(m);
+  const q1 = activeQuant(m);
+  setHardware({slots: 4});
+  const tgBig4 = tgTps(m);
+  const q4 = activeQuant(m);
+  eq(q4.quant, q1.quant, 'same quant chosen at 256g');
+  ok(Math.abs(tgBig4.full - tgBig1.full) < 0.05,
+     `single-request decode tg does not drop 4x with 4 slots (${tgBig1.full} vs ${tgBig4.full})`);
+
+  // operate tab emits --parallel and total -c = per_slot * slots
+  const nano = model('mistral 5 nano');
+  setHardware({budget: 192, reserve: 16, minCtx: 32768, slots: 4});
+  const opHtml = tabOperate(nano);
+  ok(opHtml.includes('--parallel 4') && opHtml.includes('-c 131072'),
+     'llama-server command scales -c by slots and adds --parallel 4');
+  ok(opHtml.includes('4 slots'), 'opFitLine displays slot multiplier');
+
+  // reset-limit restores slots to default 4
+  setHardware({slots: 2});
+  SECTIONS.limit.back();
+  eq(slots, 4, 'reset-limit restores slots to default 4');
+  RESET();
+});
+
+test('what drafts for it and draftGib resolve per rung across multi-repo models', () => {
+  RESET();
+  setHardware({budget: 192, reserve: 16, minCtx: 32768, slots: 1});
+  const nano = model('mistral 5 nano');
+
+  // ggml-org: built-in MTP (0 gib extra)
+  ops = {...resetOps(), runtime: 'llama.cpp', repo: 'ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF', quant: 'MXFP4'};
+  const ggPick = pickedQuant(nano);
+  eq(draftGib(nano, ggPick), 0, 'ggml-org MXFP4 has 0 extra draft gib');
+  const ggOp = tabOperate(nano);
+  ok(ggOp.includes('built into weights'), 'ggml-org draftBlock says built into weights');
+  ok(ggOp.includes('--spec-type draft-mtp') && !ggOp.includes('--hf-repo-draft'),
+     'ggml-org emits built-in draft-mtp without --hf-repo-draft');
+
+  // unsloth: separate mtp:Q8_0 sidecar (+3.29 gib resident)
+  ops = {...resetOps(), runtime: 'llama.cpp', repo: 'unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF', quant: 'UD-Q4_K_XL'};
+  const uPick = pickedQuant(nano);
+  ok(draftGib(nano, uPick) > 3.0 && draftGib(nano, uPick) < 3.6,
+     'unsloth UD-Q4_K_XL charges its 3.29 gib mtp:Q8_0 sidecar: got ' + draftGib(nano, uPick));
+  const uOp = tabOperate(nano);
+  ok(uOp.includes('mtp:Q8_0') && uOp.includes('3.3 gib resident'),
+     'unsloth draftBlock shows its own mtp:Q8_0 sidecar and 3.3 gib cost');
+  ok(uOp.includes('--spec-type draft-mtp'), 'unsloth rung emits --spec-type draft-mtp');
+  eq(uOp.includes('it does not draft'), false, 'unsloth rung is not marked non-drafting');
+
+  // AtomicChat: genuinely no MTP head
+  ops = {...resetOps(), runtime: 'llama.cpp', repo: 'AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF'};
+  const aPick = pickedQuant(nano);
+  eq(draftGib(nano, aPick), 0, 'AtomicChat has 0 draft gib');
+  const aOp = tabOperate(nano);
+  ok(aOp.includes('it does not draft') && !aOp.includes('3.29 gib resident'),
+     'AtomicChat draftBlock says it does not draft without showing sidecar costs');
+
+  // Nemotron 3.5 Super VL: ggml-org has 2.11 gib mtp:Q4_0 sidecar, unsloth is built-in (0 gib)
+  const nem = model('nemotron 3.5 super vl');
+  const nemGg = quantChoices(nem).find(c => c.repo.startsWith('ggml-org/'));
+  const nemUn = quantChoices(nem).find(c => c.repo.startsWith('unsloth/'));
+  ok(nemGg && nemUn, 'nemotron 3.5 super vl has both ggml-org and unsloth rungs');
+  ok(draftGib(nem, nemGg) > 1.8 && draftGib(nem, nemGg) < 2.4,
+     'nemotron ggml-org charges ~2.11 gib mtp:Q4_0: got ' + draftGib(nem, nemGg));
+  eq(draftGib(nem, nemUn), 0, 'nemotron unsloth has built-in mtp (0 gib extra)');
+  ops = {...resetOps(), runtime: 'llama.cpp', repo: nemUn.repo, quant: nemUn.quant};
+  const nemUnOp = tabOperate(nem);
+  ok(nemUnOp.includes('built into weights') && !nemUnOp.includes('--hf-repo-draft'),
+     'nemotron unsloth shows built-in mtp and omits --hf-repo-draft ggml-org');
+
+  // Qwen3.8 27B: ggml-org uses its own mtp:Q4_0 (~1.56 gib), ISTA-DASLab -mtp is built-in (0 gib)
+  const q38 = model('qwen3.8 27b');
+  const q38Gg = quantChoices(q38).find(c => c.repo === 'ggml-org/Qwen3.8-27B-GGUF');
+  const q38Ista = quantChoices(q38).find(c => c.repo === 'ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF');
+  ok(q38Gg && q38Ista, 'qwen3.8 27b has ggml-org and ISTA-DASLab rungs');
+  ok(draftGib(q38, q38Gg) > 1.4 && draftGib(q38, q38Gg) < 1.8,
+     'qwen3.8 ggml-org uses its own 1.56 gib mtp:Q4_0: got ' + draftGib(q38, q38Gg));
+  eq(draftGib(q38, q38Ista), 0, 'qwen3.8 ISTA-DASLab -mtp rung has 0 extra draft gib');
+
+  ops = resetOps();
   RESET();
 });
 """

@@ -395,6 +395,7 @@ pub struct Rung {
     pub rt_tier: u8,
     pub rt_tag: Option<String>,
     pub speculative: Option<bool>,
+    pub draft_gib: f64,
     pub crispasr_backend: Option<String>,
     pub engines_only: Option<Vec<String>>,
     pub engines_not: Vec<String>,
@@ -642,6 +643,7 @@ pub struct QuerySettings {
     pub fit_mode: Option<String>,
     pub offload: Option<Vec<String>>,
     pub ctx: Option<f64>,
+    pub slots: Option<f64>,
     pub cap: Option<String>,
     pub floor: Option<String>,
     pub bandwidth: Option<f64>,
@@ -699,6 +701,7 @@ pub struct Roster {
     pub fit_mode: String,
     pub offload: Vec<String>,
     pub min_ctx: f64,
+    pub slots: f64,
     pub cap: String,
     pub floor: String,
     pub bandwidth: f64,
@@ -1140,6 +1143,18 @@ fn parse_model(idx: usize, v: &Value) -> Model {
             .to_string();
         repo_order.push(rrepo.clone());
         let r_spec = r.get("speculative").and_then(Value::as_bool);
+        let model_draft_gib = spec
+            .get("draft")
+            .and_then(|d| d.get("gib"))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let r_draft_gib = if r_spec == Some(false) {
+            0.0
+        } else if let Some(rd) = r.get("draft") {
+            rd.get("gib").and_then(Value::as_f64).unwrap_or(0.0)
+        } else {
+            model_draft_gib
+        };
         let r_mmproj = r.get("mmproj").and_then(Value::as_bool).unwrap_or(false);
         let r_native_readout = r
             .get("readout")
@@ -1218,6 +1233,11 @@ fn parse_model(idx: usize, v: &Value) -> Model {
                         .is_some_and(|s| !s.is_empty()),
                 ),
                 speculative: r_spec,
+                draft_gib: if let Some(ad) = a.get("draft") {
+                    ad.get("gib").and_then(Value::as_f64).unwrap_or(0.0)
+                } else {
+                    r_draft_gib
+                },
                 crispasr_backend: r_crisp.clone(),
                 engines_only: a_only.or_else(|| r_only.clone()),
                 engines_not,
@@ -1746,6 +1766,11 @@ impl Roster {
                 }
             },
             min_ctx: hw.get("minCtx").and_then(Value::as_f64).unwrap_or(0.0),
+            slots: hw
+                .get("slots")
+                .and_then(Value::as_f64)
+                .map(|s| s.floor().max(1.0))
+                .unwrap_or(1.0),
             cap: hw
                 .get("cap")
                 .and_then(Value::as_str)
@@ -1921,6 +1946,9 @@ impl Roster {
         if let Some(c) = o.ctx {
             self.min_ctx = c;
         }
+        if let Some(s) = o.slots {
+            self.slots = s.floor().max(1.0);
+        }
         if let Some(cap) = &o.cap
             && !cap.is_empty()
         {
@@ -2091,6 +2119,13 @@ impl Roster {
         {
             self.min_ctx = v;
             cohort_dirty = true;
+        }
+        if let Some(v) = s.get("slots").and_then(Value::as_f64) {
+            let next = v.floor().max(1.0);
+            if next != self.slots {
+                self.slots = next;
+                cohort_dirty = true;
+            }
         }
         if let Some(v) = s.get("cap").and_then(Value::as_str)
             && v != self.cap
@@ -2268,7 +2303,7 @@ impl Roster {
         }
     }
 
-    pub fn kv_gib(&self, m: &Model, ctx: f64) -> f64 {
+    fn kv_gib_one(&self, m: &Model, ctx: f64) -> f64 {
         let Some(a) = &m.attn else {
             return 0.0;
         };
@@ -2282,6 +2317,10 @@ impl Roster {
             0.0
         };
         per_tok * (a.full_layers * ctx + windowed) / 1024_f64.powi(3)
+    }
+
+    pub fn kv_gib(&self, m: &Model, ctx: f64) -> f64 {
+        self.kv_gib_one(m, ctx) * self.slots.max(1.0)
     }
 
     pub fn want_ctx(&self, m: &Model) -> f64 {
@@ -2298,10 +2337,16 @@ impl Roster {
     }
 
     pub fn draft_gib(&self, m: &Model, q: Option<&Rung>) -> f64 {
-        if q.is_some_and(|c| c.speculative == Some(false)) {
-            0.0
+        if let Some(c) = q {
+            if c.speculative == Some(false) {
+                0.0
+            } else {
+                c.draft_gib
+            }
         } else {
-            m.draft_gib
+            self.active_quant(m, None)
+                .map(|c| self.draft_gib(m, Some(c)))
+                .unwrap_or(m.draft_gib)
         }
     }
 
@@ -2675,13 +2720,13 @@ impl Roster {
         out
     }
 
-    fn affordable<'a>(&self, m: &Model, all: &[&'a Rung], room: f64) -> Vec<&'a Rung> {
+    fn affordable<'a>(&self, m: &Model, all: &[&'a Rung], room: Option<f64>) -> Vec<&'a Rung> {
         let fits: Vec<&'a Rung> = all
             .iter()
             .copied()
             .filter(|c| {
                 c.gib.is_some_and(|g| g != 0.0)
-                    && (room.is_infinite() || self.placement(m, c, Some(room)).fits)
+                    && (room.is_some_and(f64::is_infinite) || self.placement(m, c, room).fits)
             })
             .collect();
         if m.kind != "text" {
@@ -3028,14 +3073,18 @@ impl Roster {
         let sc: HashMap<(*const Rung,), (f64, f64, u8, f64, usize)> = list
             .iter()
             .map(|&c| {
+                let bpw_rank = c.real_bpw.filter(|b| *b > 0.0);
                 let perf = self
-                    .perf_estimate(m, Some(c))
+                    .perf_estimate_for_bpw(m, Some(c), None, bpw_rank)
                     .map(|p| p.tps)
                     .unwrap_or(-1.0);
-                let tg = self.tg_at(m, c, 0.0).unwrap_or(-1.0);
+                let tg = self
+                    .tg_at_with_bpw(m, c, 0.0, None, bpw_rank)
+                    .unwrap_or(-1.0);
                 let p = self.placement(m, c, None);
                 let ram = if p.ram_gib > 0.0 { 1 } else { 0 };
-                let res = self.resident_gib_for(m, c).unwrap_or(f64::INFINITY);
+                let res = self.resident_gib_for(m, c).unwrap_or(f64::INFINITY)
+                    + self.draft_gib(m, Some(c));
                 let qi = *q_idx.get(&(c as *const Rung,)).unwrap_or(&0);
                 ((c as *const Rung,), (perf, tg, ram, res, qi))
             })
@@ -3083,15 +3132,12 @@ impl Roster {
             return self.by_quality(all, m).into_iter().next();
         }
         if self.budget.is_none_or(|b| b == 0.0) {
-            let aff = self.affordable(m, all, f64::INFINITY);
+            let aff = self.affordable(m, all, Some(f64::INFINITY));
             return self
                 .pick_best(&aff, m)
                 .or_else(|| self.by_quality(all, m).into_iter().next());
         }
-        let room = self.usable().unwrap_or(0.0)
-            - self.kv_gib(m, self.want_ctx(m))
-            - self.draft_gib(m, None);
-        let fits = self.affordable(m, all, room);
+        let fits = self.affordable(m, all, None);
         self.pick_best(&fits, m)
     }
 
@@ -3152,10 +3198,7 @@ impl Roster {
         if !self.flags.iter().any(|f| f == "fits") {
             return self.by_quality(&all, m);
         }
-        let room = self.usable().unwrap_or(0.0)
-            - self.kv_gib(m, self.want_ctx(m))
-            - self.draft_gib(m, None);
-        let aff = self.affordable(m, &all, room);
+        let aff = self.affordable(m, &all, None);
         self.by_quality(&aff, m)
     }
 
@@ -3185,13 +3228,19 @@ impl Roster {
         if room <= 0.0 {
             return Some(0.0);
         }
+        let room_per_slot = room / self.slots.max(1.0);
         let per_tok = self.kv_per_token(a);
-        let windowed = if a.window != 0.0 {
-            a.other_layers * a.window * per_tok
+        let ctx = if a.window != 0.0 {
+            let full_win = per_tok * (a.full_layers + a.other_layers) * a.window;
+            if room_per_slot < full_win {
+                room_per_slot / (per_tok * (a.full_layers + a.other_layers))
+            } else {
+                let windowed = a.other_layers * a.window * per_tok;
+                (room_per_slot - windowed) / (per_tok * a.full_layers)
+            }
         } else {
-            0.0
+            room_per_slot / (per_tok * a.full_layers)
         };
-        let ctx = (room - windowed) / (per_tok * a.full_layers);
         if ctx.is_nan() {
             return Some(0.0);
         }
@@ -3252,10 +3301,24 @@ impl Roster {
         ctx: f64,
         opts: Option<&PlacementOpts>,
     ) -> Option<f64> {
+        self.tg_at_with_bpw(m, q, ctx, opts, None)
+    }
+
+    fn tg_at_with_bpw(
+        &self,
+        m: &Model,
+        q: &Rung,
+        ctx: f64,
+        opts: Option<&PlacementOpts>,
+        bpw_override: Option<f64>,
+    ) -> Option<f64> {
         if self.bandwidth == 0.0 {
             return None;
         }
-        let bpw = rung_bpw(q).or(q.real_bpw).filter(|b| *b != 0.0)?;
+        let bpw = bpw_override
+            .or_else(|| rung_bpw(q))
+            .or(q.real_bpw)
+            .filter(|b| *b != 0.0)?;
         let a = self.active_b(m)?;
         let p = self.placement_with(m, q, None, opts);
         let vram_eff = self.bandwidth * 1e9 * self.bw_efficiency;
@@ -3267,7 +3330,7 @@ impl Roster {
         let ram_bytes = total_bytes * ram_share;
         let nvme_exp_bytes = total_bytes * nvme_exp_share;
         let kv_bytes = if ctx > 0.0 {
-            self.kv_gib(m, ctx) * 1024_f64.powi(3)
+            self.kv_gib_one(m, ctx) * 1024_f64.powi(3)
         } else {
             0.0
         };
@@ -3396,6 +3459,16 @@ impl Roster {
         q: Option<&Rung>,
         opts: Option<&PlacementOpts>,
     ) -> Option<PerfEstimate> {
+        self.perf_estimate_for_bpw(m, q, opts, None)
+    }
+
+    fn perf_estimate_for_bpw(
+        &self,
+        m: &Model,
+        q: Option<&Rung>,
+        opts: Option<&PlacementOpts>,
+        bpw_override: Option<f64>,
+    ) -> Option<PerfEstimate> {
         if self.bandwidth == 0.0 && self.flops == 0.0 {
             return None;
         }
@@ -3408,7 +3481,7 @@ impl Roster {
         let prompt_tok = PERF_PROMPT.min(cap_ctx);
         let want = opts.and_then(|o| o.ctx).unwrap_or_else(|| self.want_ctx(m));
         let work_ctx = PERF_WORK_CTX.min(if want > 0.0 { want } else { cap_ctx });
-        let tg_work = q.and_then(|rq| self.tg_at_with(m, rq, work_ctx, opts));
+        let tg_work = q.and_then(|rq| self.tg_at_with_bpw(m, rq, work_ctx, opts, bpw_override));
         let pp_prompt = self.pp_at_with(m, q, prompt_tok, opts);
         let (tps, ttft, gen_sec) = match (tg_work, pp_prompt) {
             (Some(tg), Some(pp)) => {
@@ -4579,6 +4652,7 @@ impl Roster {
             "fitMode": self.fit_mode,
             "offload": off,
             "minCtx": self.min_ctx,
+            "slots": self.slots as i64,
             "cap": self.cap,
             "floor": self.floor,
             "effective": self.effective,
@@ -4765,6 +4839,7 @@ impl Roster {
             native_readout: false,
             rt_tier: 4,
             speculative: None,
+            draft_gib: 0.0,
             crispasr_backend: None,
             engines_only: None,
             engines_not: Vec::new(),
@@ -4905,7 +4980,7 @@ impl Roster {
             "quality" => self.by_quality(&refs, m),
             "perf" => self.by_perf(&refs, m),
             "best_of" => self.best_of(m, &refs).into_iter().collect(),
-            "affordable" => self.affordable(m, &refs, room.unwrap_or(f64::INFINITY)),
+            "affordable" => self.affordable(m, &refs, room),
             other => return Err(format!("unknown sort mode {}", other)),
         };
         let mut used = vec![false; resolved.len()];
