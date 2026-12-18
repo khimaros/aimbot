@@ -4066,34 +4066,59 @@ test('a model mainline cannot load says where to go instead', () => {
   const nanoBlock = runtimeBlock(nano);
   ok(nanoBlock.includes('merged') && nanoBlock.includes('ngxson'),
      'runtimeBlock surfaces PR state and author: ' + nanoBlock);
-  // PR #35028 merged in b13445: AtomicChat's nemochonk rung runs on mainline
-  // llama.cpp b13445+, while mrfakename's mistral5 fork stays on llama.cpp-fork
+  // PR #35028 merged in b13445 and MTP PR #35052 in b13448: ggml-org, lmstudio-community,
+  // and AtomicChat nemochonk rungs run on mainline llama.cpp, while mrfakename's mistral5
+  // fork stays on llama.cpp-fork
   ok((nano.engines || []).includes('llama.cpp') && (nano.engines || []).includes('llama.cpp-fork'),
-     'mistral 5 nano exposes both mainline llama.cpp (AtomicChat) and llama.cpp-fork (mrfakename): '
+     'mistral 5 nano exposes both mainline llama.cpp and llama.cpp-fork (mrfakename): '
      + JSON.stringify(nano.engines));
   RESET();
   ops = resetOps();
   eq(pickedRuntime(nano).k, 'llama.cpp',
-     'operate picks mainline llama.cpp for mistral 5 nano AtomicChat rung');
+     'operate picks mainline llama.cpp for mistral 5 nano');
   const nanoPick = pickedQuant(nano);
-  ok(nanoPick && nanoPick.repo.startsWith('AtomicChat/'),
-     'operate picks AtomicChat MXFP4_MOE rung by default');
+  ok(nanoPick && nanoPick.repo.startsWith('lmstudio-community/'),
+     'operate picks compact native-lossless lmstudio-community MXFP4_MOE rung by default');
   ok(opApplicableOffloads(nano, pickedRuntime(nano), nanoPick).some(o => o.k === 'experts'),
      'llama.cpp exposes MoE experts offload controls in operate for mistral 5 nano');
   const nanoOp = tabOperate(nano);
   eq(nanoOp.includes('non-mainline llama.cpp build required'), false,
      'operate tab does not mark mainline b13445 rung as non-mainline');
-  ok(nanoOp.includes('llama-server') && nanoOp.includes('--hf-repo AtomicChat/'),
-     'operate tab emits llama-server command for AtomicChat MXFP4_MOE');
-  ok(nanoOp.includes('mistralai-NemoChonk.jinja')
-     && nanoOp.includes('--chat-template-file models/templates/mistralai-NemoChonk.jinja'),
-     'operate tab notes and emits --chat-template-file for AtomicChat stub template');
+  ok(nanoOp.includes('llama-server') && nanoOp.includes('--hf-repo lmstudio-community/'),
+     'operate tab emits llama-server command for lmstudio-community MXFP4_MOE');
+  ok(nanoOp.includes('--spec-type draft-mtp'),
+     'operate tab emits built-in draft-mtp for lmstudio-community rung');
+  eq(nanoOp.includes('--chat-template-file'), false,
+     'operate tab omits --chat-template-file when lmstudio-community bundles the full template');
   const nanoPi = JSON.parse(piProvider(nano, nanoPick, pickedProfile(nano), true));
-  eq(nanoPi.providers.local.models[0].input.join(','), 'text',
+  eq(nanoPi.providers.local.models[0].input.join(','), 'text,image',
+     'pi snippet includes image when lmstudio-community GGUF repo ships mmproj');
+  // "what loads it" on operate reflects the picked mainline rung, not mrfakename's fork
+  const loadsAt = nanoOp.indexOf('<h3>what loads it</h3>');
+  const loadsSec = loadsAt !== -1 ? nanoOp.slice(loadsAt) : '';
+  ok(loadsSec.includes('nemochonk') && loadsSec.includes('b13445'),
+     'operate what loads it shows mainline nemochonk b13445: ' + loadsSec);
+  eq(loadsSec.includes('fakerybakery') || loadsSec.includes('not mainline llama.cpp'), false,
+     'operate what loads it does not show mrfakename fork for mainline rung: ' + loadsSec);
+  // selecting AtomicChat explicitly still emits --chat-template-file, omits MTP, and drops image
+  ops = {...resetOps(), runtime: 'llama.cpp', repo: 'AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF'};
+  const atomicPick = pickedQuant(nano);
+  ok(atomicPick && atomicPick.repo.startsWith('AtomicChat/'),
+     'operate honors explicit AtomicChat repo selection');
+  const atomicOp = tabOperate(nano);
+  ok(atomicOp.includes('mistralai-NemoChonk.jinja')
+     && atomicOp.includes('--chat-template-file models/templates/mistralai-NemoChonk.jinja'),
+     'operate tab notes and emits --chat-template-file for AtomicChat stub template');
+  eq(atomicOp.includes('--spec-type draft-mtp'), false,
+     'operate tab omits draft-mtp for AtomicChat repo without MTP head');
+  const atomicPi = JSON.parse(piProvider(nano, atomicPick, pickedProfile(nano), true));
+  eq(atomicPi.providers.local.models[0].input.join(','), 'text',
      'pi snippet omits image when AtomicChat GGUF repo has no mmproj');
+  ops = resetOps();
   // operate under mainline llama.cpp hides fork-only repos/quants (mrfakename, danil-van)
   // and hides forkType rungs (ik_llama _R4 / IQ4_KS on laguna m.1)
-  eq(repoChoices(nano).join(','), 'AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+  eq(repoChoices(nano).join(','),
+     'ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF,lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF,AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF',
      'under llama.cpp, operate only lists mainline-loadable repos for mistral 5 nano');
   ops = {...resetOps(), runtime: 'llama.cpp-fork'};
   eq(repoChoices(nano).join(','), 'mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF',
@@ -4125,9 +4150,9 @@ test('a model mainline cannot load says where to go instead', () => {
   const motifCell = col('quant').cell(motif);
   ok(motifCell.includes('pr#26298'), 'open PR model quant cell shows [pr#26298]: ' + motifCell);
   RESET();
-  const atomic = (nano.repos || []).find(r => r.repo.startsWith('AtomicChat/'));
-  const rung = atomic && (atomic.available || []).find(a => a.quant === 'MXFP4_MOE');
-  ok(rung, 'AtomicChat MXFP4_MOE rung is present');
+  const mrf = (nano.repos || []).find(r => r.repo.startsWith('mrfakename/'));
+  const rung = mrf && (mrf.available || []).find(a => a.quant === 'MXFP4_MOE');
+  ok(rung, 'mrfakename MXFP4_MOE rung is present');
   const rungHtml = rungRuntime(rung, nano);
   ok(rungHtml.includes('pull 35028') && rungHtml.includes('merged') && rungHtml.includes('ngxson'),
      'rungRuntime surfaces PR link, state, and author: ' + rungHtml);
@@ -5277,16 +5302,16 @@ test('quality discounting prefers measured -> kld -> native lossless before gene
   const mimoMxfp4 = quantChoices(mimo).find(c => c.quant === 'MXFP4');
   ok(mimoMxfp4 && mimoMxfp4.nativeLossless, 'mimo v2.6 flash MXFP4 is marked nativeLossless');
 
-  // Mistral 5 Nano is native MXFP4: pick native MXFP4_MOE (~50 GiB, 100%) over bloated upcast Q8_0 (~94 GiB),
-  // and prefer AtomicChat (upstream llama.cpp PR #35028) over mrfakename (third-party fork)
+  // Mistral 5 Nano is native MXFP4: pick native MXFP4_MOE (~51 GiB, 100%) over bloated upcast Q8_0 (~94 GiB),
+  // and prefer mainline lmstudio-community (with mmproj + MTP) over AtomicChat (no mmproj/MTP) and mrfakename (fork)
   setHardware({...DEFAULT_HARDWARE, budget: 0, reserve: 0, sram: 0, minCtx: 0});
   filters.engines = new Set();
   const m5n = model('mistral 5 nano');
   const m5q = activeQuant(m5n);
   ok(m5q && m5q.quant === 'MXFP4_MOE' && m5q.nativeLossless,
      'mistral 5 nano picks native MXFP4_MOE over upcast Q8_0: ' + JSON.stringify(m5q && {q: m5q.quant, nl: m5q.nativeLossless, gib: m5q.gib}));
-  eq(m5q && m5q.repo, 'AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF',
-     'mistral 5 nano prefers upstream llama.cpp PR (AtomicChat) over third-party fork (mrfakename)');
+  eq(m5q && m5q.repo, 'lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'mistral 5 nano prefers mainline lmstudio-community (mmproj + MTP) over AtomicChat and mrfakename fork');
   const m5q8 = quantChoices(m5n).find(c => c.quant === 'Q8_0');
   eq(m5q8 && m5q8.nativeLossless, false, 'upcast Q8_0 on mistral 5 nano is not nativeLossless');
 
@@ -5404,8 +5429,8 @@ test('multi-signal quant selection prefers runtime tier, compact lossless, capab
   // 1. Runtime compatibility tier: mainline > upstream llama.cpp PR (maintainer > community) > prebuilt fork > ad-hoc fork / fork_type
   const m5n = model('mistral 5 nano');
   const m5q = activeQuant(m5n);
-  eq(m5q && m5q.repo, 'AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF',
-     'mistral 5 nano prefers upstream llama.cpp PR (AtomicChat) over third-party fork (mrfakename)');
+  eq(m5q && m5q.repo, 'lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'mistral 5 nano prefers mainline lmstudio-community (mmproj + MTP) over AtomicChat and mrfakename fork');
 
   const inkMini = model('inkling 2 mini');
   const inkMiniQ = activeQuant(inkMini);

@@ -2052,10 +2052,12 @@ function trackingLink(r) {
   return tags.length ? link + ` <span class="dim">(${esc(tags.join(', '))})</span>` : link;
 }
 
-function runtimeBlock(m) {
-  const r = m.runtime || {};
-  if (!r.arch) return '';
-  const rows = [['gguf architecture', esc(r.arch)]];
+function runtimeBlock(m, pick) {
+  const r = (pick && pick.runtime && typeof pick.runtime === 'object')
+    ? pick.runtime : (m.runtime || {});
+  const arch = r.arch || (m.runtime || {}).arch;
+  if (!arch && !r.fork && !r.tracking && !r.patch) return '';
+  const rows = arch ? [['gguf architecture', esc(arch)]] : [];
   if (r.mainline) {
     rows.push(['loads on', r.since
       ? `mainline llama.cpp <b>${esc(r.since)}</b> or newer`
@@ -2063,17 +2065,20 @@ function runtimeBlock(m) {
         ? `mainline llama.cpp <b>master</b> (via ${trackingLink(r)})`
         : 'mainline llama.cpp']);
     if (r.merged) rows.push(['merged upstream', esc(r.merged)]);
+    if (r.tracking && r.since) rows.push(['tracking', trackingLink(r)]);
   } else {
     rows.push(['loads on', '<span class="warn">not mainline llama.cpp</span>'
-      + (r.near ? ` -- the header says <code>${esc(r.arch)}</code> where mainline`
+      + (r.near ? ` -- the header says <code>${esc(arch)}</code> where mainline`
                 + ` spells it <code>${esc(r.near)}</code>, and the lookup is exact` : '')]);
     if (r.fork) rows.push(['fork', forkLink(r.fork)
       + (r.branch ? ` (<code>${esc(r.branch)}</code> branch)` : '')]);
+    if (r.pin) rows.push(['pin', out_link(r.pin, r.pin.split('/').slice(-2).join(' '))]);
     if (r.patch) rows.push(['patch shipped in',
                             out_link('https://huggingface.co/' + r.patch, r.patch)]);
     if (r.tracking) rows.push(['tracking', trackingLink(r)]);
   }
-  if (r.note) rows.push(['', `<span class="dim">${proseHtml(r.note, m)}</span>`]);
+  const note = r.note || (m.runtime || {}).note;
+  if (note) rows.push(['', `<span class="dim">${proseHtml(note, m)}</span>`]);
   return '<h3>what loads it</h3><table><tbody>'
     + rows.map(([k, v]) => `<tr><th class="nw">${k}</th><td>${v}</td></tr>`).join('')
     + '</tbody></table>';
@@ -2754,7 +2759,7 @@ function tabOperate(m) {
     + samplerTable(m, profile)
     + templateSection(m, repo);
 
-  out += runtimeBlock(m);
+  out += runtimeBlock(m, rt.gguf ? pick : null);
   out += draftBlock(m, pick);
   return out;
 }

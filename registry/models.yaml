@@ -7610,40 +7610,52 @@ models:
       linear attention and sparse attention with a 1m-token context, image input, and a
       3-token mtp head {card}. the card reports preliminary artificial analysis v5 (35.7)
       and cyber index (64.4) scores. `nemochonk` support merged into mainline llama.cpp
-      in b13445 (PR 35028), which loads atomicchat's builds; mrfakename's `mistral5`
-      ladder runs on fakerybakery's `nemochonk` fork, and danil-van's compact single-file
-      mc quants target ds4 PR 1421. start with `MXFP4_MOE` to keep the native packed
-      expert weights losslessly.
+      in b13445 (PR 35028), with built-in mtp drafting in b13448 (PR 35052). prefer
+      ggml-org (`MXFP4` with bf16 core, or imatrix `IQ2_M`) or lmstudio-community
+      (`MXFP4_MOE` with q8_0 core), which bundle the full 102-line chat template, bf16
+      `mmproj`, and mtp head; atomicchat omits `mmproj`, mtp, and the full template,
+      mrfakename's `mistral5` ladder runs on fakerybakery's `nemochonk` fork, and
+      danil-van's mc quants target ds4 PR 1421.
     repos:
-    - repo: mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF
+    - repo: ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF
+      files:
+        MXFP4:
+          note: '{gib}; official ggml-org conversion keeping native mxfp4 routed experts, bf16 non-experts, built-in mtp head (`--spec-type draft-mtp`, b13448+), bf16 mmproj, and full 102-line chat template'
+        IQ2_M:
+          note: '{gib}; imatrix-quantized routed experts with q8_0 core, mxfp4 mtp head, and bf16 mmproj'
+    - repo: lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF
       files:
         MXFP4_MOE:
+          note: '{gib}; native mxfp4 routed experts with q8_0 core, built-in mtp head, bf16 mmproj, and full 102-line chat template'
+        BF16:
+          note: '{gib}; native mxfp4 routed experts with bf16 core, built-in mtp head, and bf16 mmproj'
+    - repo: AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF
+      speculative: false
+      chat_template: mistralai-NemoChonk.jinja
+      files:
+        MXFP4_MOE:
+          note: '{gib}; keeps native mxfp4 routed experts, loads on mainline llama.cpp b13445+ (PR 35028); ships no mmproj or mtp head and embeds a stripped chat template -- pass llama.cpp''s `models/templates/mistralai-NemoChonk.jinja` via `--chat-template-file`'
+    - repo: mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF
+      speculative: false
+      files:
+        Q3_K_M:
+          runtime: {arch: mistral5, mainline: false, fork: 'https://github.com/fakerybakery/llama.cpp', branch: nemochonk, tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+        MXFP4_MOE:
+          runtime: {arch: mistral5, mainline: false, fork: 'https://github.com/fakerybakery/llama.cpp', branch: nemochonk, tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
           note: preserves mistral's native MXFP4 routed experts losslessly with Q8_0
-            non-experts ({gib}); recommended over the larger upcast rungs
+            non-experts ({gib}); pre-merge `mistral5` header needs fakerybakery's fork
             {card@mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF}
+        Q4_K_M:
+          runtime: {arch: mistral5, mainline: false, fork: 'https://github.com/fakerybakery/llama.cpp', branch: nemochonk, tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+        Q6_K:
+          runtime: {arch: mistral5, mainline: false, fork: 'https://github.com/fakerybakery/llama.cpp', branch: nemochonk, tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
         Q8_0:
+          runtime: {arch: mistral5, mainline: false, fork: 'https://github.com/fakerybakery/llama.cpp', branch: nemochonk, tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
           note: dequantized from native MXFP4 experts to BF16 and re-quantized to Q8_0
             ({gib}); nearly 2x the size of `MXFP4_MOE` with no quality gain
             {card@mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF}
-    - repo: AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF
-      chat_template: mistralai-NemoChonk.jinja
-      files:
-        IQ1_S:
-          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
-        IQ2_XXS:
-          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
-        IQ2_S:
-          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
-        IQ2_M:
-          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
-        Q3_K_M:
-          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
-        MXFP4_MOE:
-          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
-          note: '{gib}; keeps native mxfp4 routed experts, loads on mainline llama.cpp b13445+ (PR 35028); ships no mmproj (text only) and embeds a stripped chat template without thinking or tool tags -- pass llama.cpp''s `models/templates/mistralai-NemoChonk.jinja` via `--chat-template-file`'
-        Q4_K_M:
-          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
     - repo: danil-van/NemoChonk-Nano-95B-A7B-MC-GGUF
+      speculative: false
       files:
         MXFP4-Q8_0:
           runtime: {arch: mistral5, mainline: false, tracking: 'https://github.com/antirez/ds4/pull/1421'}
@@ -7660,12 +7672,18 @@ models:
           quant: MC-Q2_K-Mini
           runtime: {arch: mistral5, mainline: false, tracking: 'https://github.com/antirez/ds4/pull/1421'}
           note: '{gib}; 10 mxfp4 + 46 q2_k layers (kld 0.1355), built for ds4 PR 1421'
+    speculative:
+      type: draft-mtp
+      n_max: 3
+      note: built-in 3-token mtp head in ggml-org {card@ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF}
+        and lmstudio-community builds (requires llama.cpp b13448+, {url@https://github.com/ggml-org/llama.cpp/pull/35052})
     runtime:
-      arch: mistral5
-      mainline: false
-      fork: https://github.com/fakerybakery/llama.cpp
-      branch: nemochonk
+      arch: nemochonk
+      mainline: true
+      since: b13445
+      merged: '2026-12-17'
       tracking: https://github.com/ggml-org/llama.cpp/pull/35028
+      note: mainline llama.cpp b13445 loads `nemochonk` (PR 35028) and b13448 adds built-in mtp drafting (PR 35052)
     ids:
       aa: mistral-5-0-nano
       gbench: ''
@@ -7693,10 +7711,10 @@ models:
       accepts: [low, high, max]
       default: high
     turns:
-      source: mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF
+      source: ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF
       developer: rejected
-      leading_system_max: 1
-      mid_system: rejected
+      leading_system_max: unlimited
+      mid_system: ok
       mid_developer: rejected
   mistralai/NemoChonk-Flash-422B-A24B-Preview:
     kind: text
@@ -7705,18 +7723,42 @@ models:
       match: nemochonk[\s-]*flash|mistral[\s-]*5[\s-]*flash
     notes: >-
       mistral 5 flash preview (nemochonk 422b), the larger 422b total / 24b active
-      sibling of mistral 5 nano on the same hybrid `mistral5` architecture with native
+      sibling of mistral 5 nano on the same hybrid `nemochonk` architecture with native
       mxfp4 routed experts, 1m-token context, image input, and 3-token mtp head {card}.
-      mainline llama.cpp support is tracked in PR 35028; mrfakename's MXFP4_MOE build
+      mainline llama.cpp support landed in b13445 (PR 35028) with built-in mtp in b13448
+      (PR 35052). prefer ggml-org (`MXFP4` with bf16 core, or imatrix `IQ2_M`) or
+      lmstudio-community (`MXFP4_MOE`); mrfakename's `mistral5` build
       targets fakerybakery's `nemochonk` fork {card@mrfakename/NemoChonk-Flash-422B-A24B-Preview-GGUF}.
     repos:
-    - mrfakename/NemoChonk-Flash-422B-A24B-Preview-GGUF
+    - repo: ggml-org/NemoChonk-Flash-422B-A24B-Preview-GGUF
+      files:
+        MXFP4:
+          note: '{gib}; official ggml-org conversion keeping native mxfp4 routed experts, bf16 non-experts, built-in mtp head (`--spec-type draft-mtp`, b13448+), bf16 mmproj, and full 102-line chat template'
+        IQ2_M:
+          note: '{gib}; imatrix-quantized routed experts with q8_0 core, mxfp4 mtp head, and bf16 mmproj'
+    - repo: lmstudio-community/NemoChonk-Flash-422B-A24B-Preview-GGUF
+      files:
+        MXFP4_MOE:
+          note: '{gib}; native mxfp4 routed experts with q8_0 core, built-in mtp head, bf16 mmproj, and full 102-line chat template'
+        BF16:
+          note: '{gib}; native mxfp4 routed experts with bf16 core, built-in mtp head, and bf16 mmproj'
+    - repo: mrfakename/NemoChonk-Flash-422B-A24B-Preview-GGUF
+      speculative: false
+      files:
+        MXFP4_MOE:
+          runtime: {arch: mistral5, mainline: false, fork: 'https://github.com/fakerybakery/llama.cpp', branch: nemochonk, tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+    speculative:
+      type: draft-mtp
+      n_max: 3
+      note: built-in 3-token mtp head in ggml-org {card@ggml-org/NemoChonk-Flash-422B-A24B-Preview-GGUF}
+        and lmstudio-community builds (requires llama.cpp b13448+, {url@https://github.com/ggml-org/llama.cpp/pull/35052})
     runtime:
-      arch: mistral5
-      mainline: false
-      fork: https://github.com/fakerybakery/llama.cpp
-      branch: nemochonk
+      arch: nemochonk
+      mainline: true
+      since: b13445
+      merged: '2026-12-17'
       tracking: https://github.com/ggml-org/llama.cpp/pull/35028
+      note: mainline llama.cpp b13445 loads `nemochonk` (PR 35028) and b13448 adds built-in mtp drafting (PR 35052)
     ids:
       aa: mistral-5-0-flash
       gbench: ''
@@ -7744,10 +7786,10 @@ models:
       accepts: [low, high, max]
       default: high
     turns:
-      source: mrfakename/NemoChonk-Flash-422B-A24B-Preview-GGUF
+      source: ggml-org/NemoChonk-Flash-422B-A24B-Preview-GGUF
       developer: rejected
-      leading_system_max: 1
-      mid_system: rejected
+      leading_system_max: unlimited
+      mid_system: ok
       mid_developer: rejected
   meta-models/Muse-Spark-Open-816B-A42B:
     kind: text
