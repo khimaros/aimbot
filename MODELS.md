@@ -4111,7 +4111,7 @@ the way a model is supposed to: AA scored it.
 | raon 1 mini | Q8_0 | 28.6 | 28.78b / ? | 53,727 | 50 | krafton's compact reasoning model with 256k context and an official gguf ladder plus a DFlash drafter https://huggingface.co/KRAFTON/Raon-1-mini-gguf. upstream llama.cpp merged `raon1` in PR 32176 (2026-11-25). |
 | xing4.0 29b a4b | Q8_0 | 30.9 | 31.22b / 4b | 13,717 | 1 | 29b-a4b sparse MoE with 256k context https://huggingface.co/bartowski/XingChen-AGI_Xing4.0-29B-A4B-GGUF. upstream llama.cpp merged `xing4_0` in PR 31589 (2026-11-05). |
 | hy-memory 30b a3b | Q8_0 | 29.8 | 30.06b / 3b | 11,662 | 28 | a single-purpose model: "a compact long-term-memory writer model" https://huggingface.co/tencent/Hy-Memory-30B-A3B-GGUF that replaces the general-purpose llm on the write path of an external memory framework -- mem0, memos and tencent's own hy-memory -- deciding what to store. the card's own comparison puts it at 55.49 averaged over four harnesses against 54.62 for claude opus 5, on fixed 20% subsamples with everything but the writer held fixed. its usage example runs at temperature 0 with thinking off. |
-| hy4 flash | AD-IQ2_S-IQ2_XXS | 78.9 | 220.25b / ? | 46,036 | 43 | a 220b moe with 12b active, 64b of which is an engram n-gram table read a few rows per token https://huggingface.co/AtomicChat/Hy4-flash-GGUF. every publisher ships that table as its own second shard so it can stay memory-mapped on disk with `--lazy-mode on`. |
+| hy4 flash | Q5_K_M | 164.6 | 220.25b / ? | 91,938 | 8 | a 220b moe with 12b active, 64b of which is an engram n-gram table read a few rows per token https://huggingface.co/Xylolabs/Hy4-flash-GGUF. every publisher ships that table as its own second shard so it can stay memory-mapped on disk with `--lazy-mode on`. |
 | gemma 4 12b coder | Q8_0 | 11.8 | 11.96b / ? | 97,984 | 3008 | five rungs off one 12b dense base, q2_k through q8_0. q8 is 11.80 gib, which the card calls "basically full quality" https://huggingface.co/yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF, against "near-lossless" for q6_k at 9.11 gib and "the sweet spot" for q4_k_m at 6.87 gib, so the top rung buys little. early copies misreported the window: every quant was re-patched to the "full 256K context" after shipping at 131k, so a copy from before that reads short |
 | gemma 4 12b agentic | Q8_0 | 11.8 | 11.96b / ? | 64,847 | 1796 | four rungs, q3_k_m through q8_0 -- the author withheld q2_k as failing his own stress test, which is on the card https://huggingface.co/yuxinlu1/gemma-4-12B-agentic-fable5-composer2.5-v2-3.5x-tau2-GGUF and nowhere else. needs --jinja to parse the native tool format, and rep_pen 1.1 to stop the repeated-zeroes failure his pinned discussion attributes to sampler defaults |
 | ternary bonsai 8b | Q2_0_G64 | 2.1 | 8.19b / ? | 114,008 | 180 | the 8b rung of the ternary line https://huggingface.co/prism-ml/Ternary-Bonsai-8B-gguf, from qwen3-8b rather than the qwen3.6-27b its 27b siblings derive from. unlike them it DOES publish base weights, which is why this is keyed on the unpacked repo where they are keyed on their gguf. ternary weights, so the bits-per-weight retention curve does not model it and any quant-adjusted score for it is an extrapolation rather than a fit. the template in its gguf header, which is the one llama.cpp loads, closes the reasoning block unconditionally where the 27b gates it on enable_thinking -- this rung ships with no way to turn thinking on, which is why it carries no thinking knob here. |
@@ -4398,32 +4398,32 @@ takes images in, according to its own config
 |--:|---|---|--:|---|--:|--:|
 | 1 | kimi k3.1 pro | IQ1_S KarLexAI, over the box | 552.0 | llama.cpp, unslothai/llama.cpp, vllm | 80% | **83.9** |
 | 2 | deepseek v4.1 flash 1214 | UD-IQ1_S unsloth, over the box | 114.0 | llama.cpp, unslothai/llama.cpp, vllm | 50% | **82.0** |
-| 3 | mistral 5 nano | MXFP4_MOE AtomicChat | 49.7 | vllm | 50% | **80.2** |
-| 4 | hy4 | IQ2_XXS Xylolabs, over the box | 204.3 | vllm | 55% | **79.0** |
-| 5 | mimo v2.6 pro | Q2_K ggml-org, over the box | 390.0 | llama.cpp, unslothai/llama.cpp, vllm | 85% | **77.7** |
-| 6 | mistral 5 flash | MXFP4_MOE mrfakename, over the box | 217.4 | vllm | 50% | **77.5** |
-| 7 | deepseek v4.1 flash 1017 | UD-IQ1_S unsloth, over the box | 114.0 | llama.cpp, unslothai/llama.cpp, vllm | 75% | **76.0** |
-| 8 | deepseek v4.1 flash | IQ2_XXS_GU smalinin, over the box | 151.4 | llama.cpp, unslothai/llama.cpp, vllm | 55% | **74.9** |
-| 9 | ling 3.2 flash | IQ3_M Xylolabs, over the box | 245.9 | llama.cpp, unslothai/llama.cpp, vllm | 50% | **73.4** |
-| 10 | kimi k3 | UD-Q1_0 unsloth, over the box | 434.3 | llama.cpp, unslothai/llama.cpp, vllm | 40% | **72.6** |
-| 11 | inkling 2 small | UD-IQ1_S unsloth, over the box | 159.9 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **71.0** |
-| 12 | qwen3.8 flash next | UD-Q6_K_XL unsloth | 106.9 | llama.cpp, unslothai/llama.cpp, vllm | 75% | **67.7** |
-| 13 | minimax m3.1 flash | UD-IQ1_M unsloth, over the box | 120.5 | llama.cpp, unslothai/llama.cpp, vllm | 75% | **66.0** |
-| 14 | qwen4 35b a3b | UD-Q8_K_XL unsloth | 37.7 | llama.cpp, unslothai/llama.cpp, vllm | 55% | **65.0** |
-| 15 | glm-5.3-flash | UD-IQ3_XXS unsloth | 112.1 | llama.cpp, unslothai/llama.cpp, vllm | 85% | **64.9** |
-| 16 | mistral large 4 | UD-IQ1_S unsloth, over the box | 217.0 | llama.cpp, unslothai/llama.cpp, vllm | 90% | **64.6** |
+| 3 | mistral 5 nano | MXFP4_MOE AtomicChat | 49.7 | llama.cpp-fork, vllm | 50% | **80.2** |
+| 4 | hy4 | IQ2_XXS Xylolabs, over the box | 204.3 | llama.cpp-fork, vllm | 55% | **79.0** |
+| 5 | mimo v2.6 pro | Q2_K ggml-org, over the box | 390.0 | llama.cpp, unslothai/llama.cpp, vllm | 85% | **77.5** |
+| 6 | mistral 5 flash | MXFP4_MOE mrfakename, over the box | 217.4 | llama.cpp-fork, vllm | 50% | **77.5** |
+| 7 | deepseek v4.1 flash 1017 | UD-IQ1_S unsloth, over the box | 114.0 | llama.cpp, llama.cpp-fork, unslothai/llama.cpp, vllm | 75% | **76.0** |
+| 8 | deepseek v4.1 flash | IQ2_XXS_GU smalinin, over the box | 151.4 | llama.cpp, llama.cpp-fork, unslothai/llama.cpp, vllm | 55% | **74.2** |
+| 9 | ling 3.2 flash | IQ3_M Xylolabs, over the box | 245.9 | llama.cpp, unslothai/llama.cpp, vllm | 50% | **72.8** |
+| 10 | kimi k3 | UD-Q1_0 unsloth, over the box | 434.3 | llama.cpp, unslothai/llama.cpp, vllm | 40% | **72.3** |
+| 11 | inkling 2 small | UD-IQ1_S unsloth, over the box | 159.9 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **70.6** |
+| 12 | qwen3.8 flash next | UD-Q6_K_XL unsloth | 106.9 | llama.cpp, unslothai/llama.cpp, vllm | 75% | **67.2** |
+| 13 | minimax m3.1 flash | UD-IQ1_M unsloth, over the box | 120.5 | llama.cpp, unslothai/llama.cpp, vllm | 75% | **65.7** |
+| 14 | mistral large 4 | UD-IQ1_S unsloth, over the box | 217.0 | llama.cpp, unslothai/llama.cpp, vllm | 90% | **64.5** |
+| 15 | qwen4 35b a3b | UD-Q8_K_XL unsloth | 37.7 | llama.cpp, unslothai/llama.cpp, vllm | 55% | **64.5** |
+| 16 | glm-5.3-flash | UD-IQ3_XXS unsloth | 112.1 | llama.cpp, unslothai/llama.cpp, vllm | 85% | **64.4** |
 | 17 | muse spark open | UD-IQ1_S unsloth, over the box | 163.6 | llama.cpp, unslothai/llama.cpp, vllm | 90% | **63.3** |
-| 18 | qwen3.8 27b | UD-Q8_K_XL unsloth | 29.3 | gufo, llama.cpp, unslothai/llama.cpp, vllm | 80% | **61.2** |
-| 19 | mimo v2.6 flash | IQ2_XS TrevorJS | 91.9 | llama.cpp, unslothai/llama.cpp, vllm | 85% | **60.3** |
-| 20 | ling 3.2 air | Q6_K bartowski | 103.8 | llama.cpp, unslothai/llama.cpp, vllm | 50% | **58.8** |
-| 21 | hy4 flash | AD-IQ2_S-IQ2_XXS AtomicChat | 45.7 | vllm | 55% | **54.0** |
-| 22 | inkling 2 mini | NVFP4 ggml-org | 16.4 | llama.cpp, unslothai/llama.cpp, vllm | 65% | **52.6** |
-| 23 | minimax m3 | UD-IQ1_M unsloth, over the box | 120.4 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **52.6** |
+| 18 | qwen3.8 27b | UD-Q8_K_XL unsloth | 29.3 | gufo, llama.cpp, unslothai/llama.cpp, vllm | 80% | **61.0** |
+| 19 | hy4 flash | Q5_K_M Xylolabs | 105.6 | llama.cpp-fork, vllm | 55% | **60.1** |
+| 20 | mimo v2.6 flash | IQ2_XS TrevorJS | 91.9 | llama.cpp, unslothai/llama.cpp, vllm | 85% | **60.0** |
+| 21 | ling 3.2 air | Q6_K bartowski | 103.8 | llama.cpp, unslothai/llama.cpp, vllm | 50% | **58.8** |
+| 22 | inkling 2 mini | NVFP4 ggml-org | 16.4 | llama.cpp, unslothai/llama.cpp, vllm | 65% | **52.4** |
+| 23 | minimax m3 | UD-IQ1_M unsloth, over the box | 120.4 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **52.4** |
 | 24 | inkling | UD-IQ1_S unsloth, over the box | 251.6 | unslothai/llama.cpp, vllm | 95% | **47.9** |
 | 25 | inkling small | UD-Q3_K_XL unsloth | 111.3 | unslothai/llama.cpp, vllm | 70% | **47.4** |
 | 26 | qwen3.6 27b | UD-Q8_K_XL unsloth | 33.3 | llama.cpp, unslothai/llama.cpp, vllm | 35% | **45.8** |
 | 27 | ling 3.0 flash vl | Q6_K bartowski | 102.2 | llama.cpp, unslothai/llama.cpp, vllm | 35% | **45.0** |
-| 28 | nemotron 3.5 super vl | UD-Q6_K_XL unsloth | 112.7 | llama.cpp, unslothai/llama.cpp, vllm | 80% | **43.2** |
+| 28 | nemotron 3.5 super vl | UD-Q6_K_XL unsloth | 112.7 | llama.cpp, unslothai/llama.cpp, vllm | 80% | **43.0** |
 | 29 | mimo v2.5 | UD-Q2_K_XL unsloth | 95.9 | llama.cpp, unslothai/llama.cpp, vllm | 45% | **41.6** |
 | 30 | muse glimmer | UD-Q8_K_XL unsloth | 30.1 | llama.cpp, unslothai/llama.cpp, vllm | 95% | **40.8** |
 | 31 | step 3.7 flash | UD-Q4_K_S unsloth | 106.3 | llama.cpp, unslothai/llama.cpp, vllm | 35% | **35.5** |
@@ -4437,11 +4437,11 @@ takes images in, according to its own config
 | 39 | gemma 4 26b a4b | UD-Q8_K_XL unsloth | 25.7 | llama.cpp, unslothai/llama.cpp, vllm | 95% | **30.0** |
 | 40 | gemma 4 12b | UD-Q8_K_XL unsloth | 12.7 | llama.cpp, unslothai/llama.cpp, vllm | 65% | **27.1** |
 | 41 | gemma-4-e4b-it | UD-Q8_K_XL unsloth | 8.1 | llama.cpp, unslothai/llama.cpp, vllm | 75% | **24.8** |
-| 42 | lfm3-vl 2b | Q8_0 LiquidAI | 1.7 | llama.cpp, unslothai/llama.cpp, vllm | 55% | **22.4** |
+| 42 | lfm3-vl 2b | Q8_0 LiquidAI | 1.7 | llama.cpp, unslothai/llama.cpp, vllm | 55% | **22.2** |
 | 43 | ministral 3 3b | Q8_0 mistralai | 3.4 | llama.cpp, unslothai/llama.cpp, vllm | 50% | **18.4** |
 | 44 | aescode 32b | Q8_0 bartowski | 32.4 | llama.cpp, unslothai/llama.cpp, vllm | 5% | **-** |
-| 45 | bonsai 2 27b | Q2_0 prism-ml | 7.1 | llama.cpp, unslothai/llama.cpp, vllm | 5% | **-** |
-| 46 | bonsai 2.5 27b | Q2_0-MTP prism-ml | 7.4 | vllm | 0% | **-** |
+| 45 | bonsai 2 27b | Q2_0 prism-ml | 7.1 | llama.cpp, llama.cpp-fork, unslothai/llama.cpp, vllm | 5% | **-** |
+| 46 | bonsai 2.5 27b | Q2_0-MTP prism-ml | 7.4 | llama.cpp-fork, vllm | 0% | **-** |
 | 47 | bonsai 27b | Q1_0 prism-ml | 3.5 | llama.cpp, unslothai/llama.cpp, vllm | 5% | **-** |
 | 48 | coder390 efficientthink 27b | Q4_K nerkyor | 16.3 | llama.cpp, unslothai/llama.cpp, vllm | 5% | **-** |
 | 49 | deepseek v4 flash vision exp | Q2_K_S ggml-org | 91.8 | llama.cpp, unslothai/llama.cpp, vllm | 5% | **-** |
@@ -4734,7 +4734,7 @@ JevBench and AA Decision)
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
 | 1 | bison 31b | Q8_0 Interchained | 31.8 | llama.cpp, unslothai/llama.cpp | 49% | **79.8** |
-| 2 | drex-max-v1 | Q8_0 nace-ai | 25.4 | - | 49% | **73.8** |
+| 2 | drex-max-v1 | Q8_0 nace-ai | 25.4 | llama.cpp-fork | 49% | **73.8** |
 | 3 | jev-omni | Q8_0 ngquocvinh | 11.8 | llama.cpp, unslothai/llama.cpp | 51% | **72.2** |
 | 4 | winnow-12b | Q8_0 EldanRing | 11.8 | llama.cpp, unslothai/llama.cpp | 51% | **72.1** |
 | 5 | qwen3.5-9b | UD-Q8_K_XL unsloth | 12.3 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **72.0** |
@@ -4750,9 +4750,9 @@ JevBench and AA Decision)
 | 15 | decider-35b-a3b | Q8_0 mradermacher | 34.4 | llama.cpp, unslothai/llama.cpp | 26% | **53.4** |
 | 16 | gemma-4-e4b-it | UD-Q8_K_XL unsloth | 8.1 | llama.cpp, unslothai/llama.cpp, vllm | 100% | **50.0** |
 | 17 | nemotron 3.5 decision 8b | Q8_0 dbirks | 8.4 | llama.cpp, unslothai/llama.cpp | 49% | **50.0** |
-| 18 | pplx-decider-flash-v1.3 | Q4_K_M fxoz | 3.5 | llama.cpp, unslothai/llama.cpp | 49% | **44.0** |
+| 18 | pplx-decider-flash-v1.3 | Q4_K_M fxoz | 3.5 | llama.cpp, llama.cpp-fork, unslothai/llama.cpp | 49% | **44.0** |
 | 19 | decider-2b | Q8_0 Mapika | 1.9 | llama.cpp, unslothai/llama.cpp | 51% | **39.3** |
-| 20 | drex-v2.0 | Q8_0 nace-ai | 34.4 | - | 51% | **38.1** |
+| 20 | drex-v2.0 | Q8_0 nace-ai | 34.4 | llama.cpp-fork | 51% | **38.1** |
 | 21 | laya | Q8_0 ggml-org | 0.4 | llama.cpp, unslothai/llama.cpp | 26% | **36.9** |
 | 22 | kev 4b | Q8_0 ggml-org | 4.2 | llama.cpp, unslothai/llama.cpp | 26% | **35.6** |
 | 23 | clef | Q8_0 ggml-org | 26.8 | llama.cpp, unslothai/llama.cpp | 51% | **32.5** |

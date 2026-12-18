@@ -1304,6 +1304,9 @@ def listed(catalog):
 
 
 UNSLOTH = "unslothai/llama.cpp"
+LLAMA_FORK = "llama.cpp-fork"
+UNSLOTH_FORK_URL = "https://github.com/unslothai/llama.cpp"
+UPSTREAM_LLAMA_PREFIX = "github.com/ggml-org/llama.cpp/"
 PR = re.compile(r"github\.com/([^/]+/llama\.cpp)/pull/(\d+)")
 
 
@@ -1380,14 +1383,35 @@ def mark_native_lossless(rows, native_quant=None):
     return rows
 
 
+def is_llama_fork_runtime(rt, support=None, by_arch=True):
+    """Whether an off-mainline runtime block names a llama.cpp PR, fork, or patch
+    not already carried by unslothai/llama.cpp."""
+    if not isinstance(rt, dict) or rt.get("mainline") is not False:
+        return False
+    if unsloth_loads(rt, support, by_arch=by_arch):
+        return False
+    fork = str(rt.get("fork") or "")
+    if fork and fork != UNSLOTH_FORK_URL:
+        return True
+    if rt.get("patch"):
+        return True
+    tracking = str(rt.get("tracking") or "")
+    return UPSTREAM_LLAMA_PREFIX in tracking
+
+
 def off_mainline(rows, support):
     """Mark each rung a file's own runtime block keeps off a release build."""
     for row in rows:
         for a in row.get("available") or []:
             rt = a.get("runtime") or {}
             if rt.get("mainline") is False:
-                a["engines_not"] = ["llama.cpp"] + (
-                    [] if unsloth_loads(rt, support, by_arch=False) else [UNSLOTH])
+                excl = ["llama.cpp"]
+                unsloth_ok = unsloth_loads(rt, support, by_arch=False)
+                if not unsloth_ok:
+                    excl.append(UNSLOTH)
+                if rt.get("tracking") and not unsloth_ok and not is_llama_fork_runtime(rt, support, by_arch=False):
+                    excl.append(LLAMA_FORK)
+                a["engines_not"] = excl
     return rows
 
 
@@ -1395,8 +1419,9 @@ def engines_for(model, loaded=(), unsloth=None):
     """Every runtime that can load this model, derived plus written.
 
     `loaded` is what the two catalog joins say, so a runtime never appears here
-    twice from two places. llama.cpp is a release build, so an arch on an
-    unmerged PR is not one of its models; `unsloth` is the prebuilt's capture.
+    twice from two places. llama.cpp is a release build, unslothai/llama.cpp is
+    Unsloth's prebuilt capture, and llama.cpp-fork covers off-mainline llama.cpp
+    PRs, forks, and patches (on either the model or a specific rung).
     """
     out = set(model.get("engine") or []) | set(loaded)
     rt = model.get("runtime") or {}
@@ -1405,6 +1430,19 @@ def engines_for(model, loaded=(), unsloth=None):
             out.add("llama.cpp")
         if unsloth_loads(rt, unsloth):
             out.add(UNSLOTH)
+        if is_llama_fork_runtime(rt, unsloth, by_arch=True):
+            out.add(LLAMA_FORK)
+    for r in rungs.repos(model):
+        for f in (r.get("files") or {}).values():
+            rrt = f.get("runtime") if isinstance(f, dict) else None
+            if not isinstance(rrt, dict):
+                continue
+            if rrt.get("mainline"):
+                out.add("llama.cpp")
+            if unsloth_loads(rrt, unsloth, by_arch=False):
+                out.add(UNSLOTH)
+            if is_llama_fork_runtime(rrt, unsloth, by_arch=False):
+                out.add(LLAMA_FORK)
     if model.get("crispasr") or any(r.get("crispasr") for r in rungs.repos(model)):
         out.add("crispasr")
     if model.get("kind", "text") == "text":

@@ -152,6 +152,9 @@ button[aria-pressed="true"] { color: var(--fg); border-color: var(--faint); back
 .op-num input { width: 3.4rem; background: transparent; border: 0; color: var(--fg);
                 font: inherit; font-variant-numeric: tabular-nums; text-align: right; outline: none; }
 .op-fit { font-size: 11px; margin: .25rem 0 .6rem; color: var(--dim); }
+.op-req { font-size: 11px; margin: .35rem 0 .65rem; padding: .4rem .6rem;
+          border: 1px solid var(--warn); border-radius: 3px; color: var(--fg); }
+.op-req b { color: var(--warn); font-weight: 600; }
 
 /* the weighting sidebar beside the table, not above it: the point of a weight
    is watching the ranking move, and a panel that pushes the table off screen
@@ -493,6 +496,7 @@ async function loadCore(url) {
   const slimModel = m => !m ? null : {
     repo: m.repo,
     repos: (m.repos || []).map(r => ({repo: r.repo, readout: r.readout})),
+    runtime: m.runtime,
     facts: m.facts && {context_native: m.facts.context_native},
     sampling: m.sampling,
     speculative: m.speculative,
@@ -2226,6 +2230,40 @@ const scored = m => (m._s || (m._s = score(m)));
 // it was four hand-written copies of this loop before the shape joined them.
 const clearScores = () => { bridgeCache = {}; D.models.forEach(m => { m._s = null; }); };
 
+function quantRuntimeTag(m, q) {
+  if (!q) return '';
+  if (q.forkType) return 'fork';
+  const rt = (q.runtime && typeof q.runtime === 'object') ? q.runtime
+    : (m.runtime && typeof m.runtime === 'object') ? m.runtime : null;
+  if (!rt || rt.mainline !== false) return '';
+  if (rt.fork === 'https://github.com/unslothai/llama.cpp') return 'unsloth';
+  if (rt.fork) return 'fork';
+  if (rt.patch) return 'patch';
+  const pr = String(rt.tracking || '').match(/github\.com\/ggml-org\/llama\.cpp\/pull\/(\d+)/);
+  if (pr) return 'pr#' + pr[1];
+  return 'non-mainline';
+}
+
+function quantRuntimeHelp(m, q) {
+  if (!q) return '';
+  if (q.forkType) return `requires a llama.cpp fork supporting ${q.forkType}`;
+  const rt = (q.runtime && typeof q.runtime === 'object') ? q.runtime
+    : (m.runtime && typeof m.runtime === 'object') ? m.runtime : null;
+  if (!rt || rt.mainline !== false) return '';
+  const parts = [];
+  if (rt.fork) parts.push('fork ' + rt.fork.replace(/^https?:\/\/github\.com\//, '')
+    + (rt.branch ? ` (${rt.branch} branch)` : ''));
+  if (rt.patch) parts.push('patch in ' + rt.patch);
+  if (rt.tracking) {
+    const tags = [];
+    if (rt.pr_state) tags.push(rt.pr_draft ? rt.pr_state + ' draft' : rt.pr_state);
+    if (rt.pr_author) tags.push(rt.pr_author);
+    if (rt.pr_maintainer) tags.push('maintainer');
+    parts.push(rt.tracking.split('/').slice(-2).join(' ') + (tags.length ? ` (${tags.join(', ')})` : ''));
+  }
+  return parts.length ? 'non-mainline build: ' + parts.join(' / ') : 'non-mainline build';
+}
+
 // --- columns -----------------------------------------------------------------
 //
 // defined once: each column knows its label, how to pull a sortable value, and
@@ -2389,9 +2427,14 @@ const COLUMNS = [
      }
      if (!q) return '<td class="faint" title="the roster carries no gguf for this entry">-</td>';
      const miss = !activeQuant(m);
-     return `<td${miss ? ' class="warn" title="nothing this repo publishes clears the budget and context set on the page: this is its smallest rung"'
-                       : ` title="${esc(q.repo)}"`}>${esc(q.quant)}`
-       + `<span class="sub"> ${esc(quantAuthor(q))}</span></td>`;
+     const rtTag = quantRuntimeTag(m, q);
+     const rtHelp = rtTag ? quantRuntimeHelp(m, q) : '';
+     const tip = miss
+       ? 'nothing this repo publishes clears the budget and context set on the page: this is its smallest rung'
+       : (rtHelp ? `${q.repo} -- ${rtHelp}` : q.repo);
+     return `<td${miss ? ' class="warn"' : ''} title="${esc(tip)}">${esc(q.quant)}`
+       + `<span class="sub"> ${esc(quantAuthor(q))}</span>`
+       + (rtTag ? `<span class="sub warn"> [${esc(rtTag)}]</span>` : '') + '</td>';
    }},
   {k: 'size', t: 'gib', num: true,
    get: m => {
@@ -5279,6 +5322,35 @@ function readoutBlock(m, repo) {
     + '</tbody></table>';
 }
 
+function opRequirementBanner(m, rt, pick) {
+  if (!servesLlama(rt)) return '';
+  if (pick && pick.forkType) {
+    return '<div class="op-req"><b>non-mainline build required:</b> '
+      + `this quant uses <code>${esc(pick.forkType)}</code> (not in mainline llama.cpp)</div>`;
+  }
+  const r = (pick && pick.runtime && typeof pick.runtime === 'object') ? pick.runtime
+    : (m.runtime && typeof m.runtime === 'object') ? m.runtime : null;
+  if (!r || r.mainline !== false) return '';
+  const parts = [];
+  if (r.fork) {
+    parts.push('fork ' + forkLink(r.fork)
+      + (r.branch ? ` (<code>${esc(r.branch)}</code> branch)` : ''));
+  }
+  if (r.pin) parts.push('pin ' + out_link(r.pin, r.pin.split('/').slice(-2).join(' ')));
+  if (r.patch) {
+    parts.push('patch in ' + out_link('https://huggingface.co/' + r.patch, r.patch));
+  }
+  if (r.tracking) parts.push(trackingLink(r));
+  const excluded = pick && (pick.enginesNot || []).includes(rt.k);
+  const head = excluded
+    ? `this file does not load on ${esc(rt.k)}:`
+    : rt.k === 'unslothai/llama.cpp'
+      ? 'unslothai/llama.cpp prebuilt required:'
+      : 'non-mainline llama.cpp build required:';
+  const note = r.note ? `<div class="dim">${proseHtml(r.note, m)}</div>` : '';
+  return `<div class="op-req"><b>${head}</b> ${parts.join(' / ') || 'see overview'}${note}</div>`;
+}
+
 function tabOperate(m) {
   const profiles = profileNames(m);
   const rt = pickedRuntime(m);
@@ -5300,6 +5372,7 @@ function tabOperate(m) {
     + offloadRow(m, rt, pick, st)
     + '</div>'
     + opFitLine(m, rt, pick, st)
+    + opRequirementBanner(m, rt, pick)
     + readoutBlock(m, repo)
     // under a heading like every other section, and only the server command
     // open: it is what a reader came for, where a client config is twenty lines
@@ -5791,7 +5864,7 @@ const roleFlags = (k, m, pick) => {
   if (!m) return base;
   const st = opState(m, rt, pick);
   if (st.ctx > 0 && m.kind === 'text') base.ctx = st.ctx;
-  if (k === 'llama.cpp' || k === 'unslothai/llama.cpp') {
+  if (servesLlama(rt)) {
     base.lazy = st.lazyOn;
     if (st.expertsNvme) base.mmap = true;
     if (st.cpuMoe) base.cpu_moe = true;

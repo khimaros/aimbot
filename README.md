@@ -210,7 +210,7 @@ when `quant adjusted` is enabled (default), ratio-scale benchmark facets scale b
 clicking any row opens a six-tab modal (`overview`, `quality`, `community`, `vendor`, `quantization`, `operate`).
 
 - **`quantization`**: lists every repo's ladder with nominal bpw, tensor-table `real_bpw`, GGML type mix, retention curve plot, and best-first sweep tables.
-- **`operate`**: emits the exact runnable server command matching the table's fitted quant, context, and offload flags, with live offload toggles/counts, VRAM/RAM/NVMe placement readout, `match list` reset, and `pi` `models.json` snippets. decision models display native (`/v1/systemone`), layout, or head (`--embeddings` + Verdict) instructions; chat models with `decides:` also offer a `decisions` chip.
+- **`operate`**: emits the exact runnable server command matching the table's fitted quant, context, and offload flags, with live offload toggles/counts, VRAM/RAM/NVMe placement readout, `match list` reset, and `pi` `models.json` snippets. models requiring an off-mainline `llama.cpp` PR, fork, or patch appear under `llama.cpp-fork` (visible when `llama.cpp-fork` or `runtime any` is active), show a `[pr#N]` / `[fork]` / `[patch]` / `[unsloth]` badge in the `quant` column, display a build-requirements banner in `operate`, and prepend `# requires ...` to the generated command. decision models display native (`/v1/systemone`), layout, or head (`--embeddings` + Verdict) instructions; chat models with `decides:` also offer a `decisions` chip.
 
 ## sweeps, `MODELS.md`, and testing
 

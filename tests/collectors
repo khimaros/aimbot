@@ -4974,7 +4974,17 @@ def unsloths_prebuilt_loads_what_mainline_does_plus_its_pins():
        [U, "vllm"], "and so does one tracking a PR it pins")
     eq(engines({"arch": "x", "mainline": False,
                 "tracking": "https://github.com/ggml-org/llama.cpp/pull/1"}),
-       ["vllm"], "an open PR nobody pinned loads nowhere")
+       ["llama.cpp-fork", "vllm"], "an unpinned open llama.cpp PR maps to llama.cpp-fork, not mainline or unsloth")
+    eq(engines({"arch": "x", "mainline": False,
+                "tracking": "https://github.com/Baekpica/ds4-dfm-rs/pull/70"}),
+       ["vllm"], "a non-llama.cpp engine PR does not map to llama.cpp-fork")
+    # per-rung mainline support still exposes llama.cpp even when model-level runtime is off mainline
+    eq(bv.engines_for({
+        "kind": "text",
+        "runtime": {"arch": "mistral5", "mainline": False, "fork": "https://github.com/f/llama.cpp"},
+        "repos": [{"repo": "a/M-GGUF", "files": {"MXFP4_MOE": {"runtime": {"arch": "nemochonk", "mainline": True, "since": "b12600"}}}}],
+    }, unsloth=dict(support, meta={"base": "b12588"})), ["llama.cpp", "llama.cpp-fork", "vllm"],
+       "per-rung mainline runtime adds llama.cpp alongside model-level fork")
     # the prebuilt is its base tag plus pins, so an arch merged after the base
     # is mainline's alone: under a fork-first host it would fail at load
     based = dict(support, meta={"base": "b12588"})

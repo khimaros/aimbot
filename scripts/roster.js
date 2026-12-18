@@ -1703,6 +1703,40 @@ const scored = m => (m._s || (m._s = score(m)));
 // it was four hand-written copies of this loop before the shape joined them.
 const clearScores = () => { bridgeCache = {}; D.models.forEach(m => { m._s = null; }); };
 
+function quantRuntimeTag(m, q) {
+  if (!q) return '';
+  if (q.forkType) return 'fork';
+  const rt = (q.runtime && typeof q.runtime === 'object') ? q.runtime
+    : (m.runtime && typeof m.runtime === 'object') ? m.runtime : null;
+  if (!rt || rt.mainline !== false) return '';
+  if (rt.fork === 'https://github.com/unslothai/llama.cpp') return 'unsloth';
+  if (rt.fork) return 'fork';
+  if (rt.patch) return 'patch';
+  const pr = String(rt.tracking || '').match(/github\.com\/ggml-org\/llama\.cpp\/pull\/(\d+)/);
+  if (pr) return 'pr#' + pr[1];
+  return 'non-mainline';
+}
+
+function quantRuntimeHelp(m, q) {
+  if (!q) return '';
+  if (q.forkType) return `requires a llama.cpp fork supporting ${q.forkType}`;
+  const rt = (q.runtime && typeof q.runtime === 'object') ? q.runtime
+    : (m.runtime && typeof m.runtime === 'object') ? m.runtime : null;
+  if (!rt || rt.mainline !== false) return '';
+  const parts = [];
+  if (rt.fork) parts.push('fork ' + rt.fork.replace(/^https?:\/\/github\.com\//, '')
+    + (rt.branch ? ` (${rt.branch} branch)` : ''));
+  if (rt.patch) parts.push('patch in ' + rt.patch);
+  if (rt.tracking) {
+    const tags = [];
+    if (rt.pr_state) tags.push(rt.pr_draft ? rt.pr_state + ' draft' : rt.pr_state);
+    if (rt.pr_author) tags.push(rt.pr_author);
+    if (rt.pr_maintainer) tags.push('maintainer');
+    parts.push(rt.tracking.split('/').slice(-2).join(' ') + (tags.length ? ` (${tags.join(', ')})` : ''));
+  }
+  return parts.length ? 'non-mainline build: ' + parts.join(' / ') : 'non-mainline build';
+}
+
 // --- columns -----------------------------------------------------------------
 //
 // defined once: each column knows its label, how to pull a sortable value, and
@@ -1866,9 +1900,14 @@ const COLUMNS = [
      }
      if (!q) return '<td class="faint" title="the roster carries no gguf for this entry">-</td>';
      const miss = !activeQuant(m);
-     return `<td${miss ? ' class="warn" title="nothing this repo publishes clears the budget and context set on the page: this is its smallest rung"'
-                       : ` title="${esc(q.repo)}"`}>${esc(q.quant)}`
-       + `<span class="sub"> ${esc(quantAuthor(q))}</span></td>`;
+     const rtTag = quantRuntimeTag(m, q);
+     const rtHelp = rtTag ? quantRuntimeHelp(m, q) : '';
+     const tip = miss
+       ? 'nothing this repo publishes clears the budget and context set on the page: this is its smallest rung'
+       : (rtHelp ? `${q.repo} -- ${rtHelp}` : q.repo);
+     return `<td${miss ? ' class="warn"' : ''} title="${esc(tip)}">${esc(q.quant)}`
+       + `<span class="sub"> ${esc(quantAuthor(q))}</span>`
+       + (rtTag ? `<span class="sub warn"> [${esc(rtTag)}]</span>` : '') + '</td>';
    }},
   {k: 'size', t: 'gib', num: true,
    get: m => {

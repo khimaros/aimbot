@@ -109,7 +109,84 @@ fn partition(m: &Value, role_flags: &Value) -> (Vec<String>, Vec<String>) {
     (args, notes)
 }
 
-fn llama_command(m: &Value, pick: Option<&Value>, profile: &str, role_flags: &Value) -> Value {
+fn pr_status_label(rt: &Value) -> String {
+    let mut tags = Vec::new();
+    if let Some(st) = rt.get("pr_state").and_then(Value::as_str) {
+        let draft = rt.get("pr_draft").and_then(Value::as_bool) == Some(true);
+        tags.push(if draft {
+            format!("{} draft", st)
+        } else {
+            st.into()
+        });
+    }
+    if let Some(a) = rt.get("pr_author").and_then(Value::as_str) {
+        tags.push(a.into());
+    }
+    if rt.get("pr_maintainer").and_then(Value::as_bool) == Some(true) {
+        tags.push("maintainer".into());
+    }
+    tags.join(", ")
+}
+
+fn runtime_requirement_note(m: &Value, pick: Option<&Value>, rt_k: &str) -> Option<String> {
+    if let Some(ft) = pick
+        .and_then(|q| q.get("forkType").or_else(|| q.get("fork_type")))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(format!(
+            "# requires a llama.cpp fork supporting {} (not in mainline)",
+            ft
+        ));
+    }
+    let rt = crate::engine::runtime_info(m, pick)?;
+    if rt.get("mainline").and_then(Value::as_bool) != Some(false) {
+        return None;
+    }
+    let str_k = |k: &str| rt.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+    let mut parts = Vec::new();
+    if let Some(fork) = str_k("fork") {
+        let branch = str_k("branch")
+            .map(|b| format!(" (branch {})", b))
+            .unwrap_or_default();
+        parts.push(format!("fork {}{}", fork, branch));
+    }
+    if let Some(pin) = str_k("pin") {
+        parts.push(format!("pin {}", pin));
+    }
+    if let Some(patch) = str_k("patch") {
+        parts.push(format!("patch from https://huggingface.co/{}", patch));
+    }
+    if let Some(pr) = rt.get("pr").and_then(Value::as_u64) {
+        let st = pr_status_label(&rt);
+        let url = str_k("tracking").unwrap_or("");
+        let meta = if st.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", st)
+        };
+        parts.push(format!("PR #{}{}: {}", pr, meta, url));
+    } else if let Some(url) = str_k("tracking") {
+        parts.push(url.to_string());
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    let who = if rt_k == "unslothai/llama.cpp" {
+        "unslothai/llama.cpp"
+    } else {
+        "non-mainline llama.cpp"
+    };
+    Some(format!("# requires {}: {}", who, parts.join(" | ")))
+}
+
+fn llama_command(
+    m: &Value,
+    pick: Option<&Value>,
+    profile: &str,
+    role_flags: &Value,
+    rt_k: &str,
+) -> Value {
     let p = get(get(m, "sampling"), profile);
     let mut cmd = vec!["llama-server".to_string()];
     if let Some(q) = pick {
@@ -143,10 +220,11 @@ fn llama_command(m: &Value, pick: Option<&Value>, profile: &str, role_flags: &Va
     {
         cmd.push(format!("-ngl {}", ngl));
     }
-    let notes: Vec<String> = list(get(m, "components"))
-        .iter()
-        .map(component_note)
-        .collect();
+    let mut notes: Vec<String> = Vec::new();
+    if let Some(req) = runtime_requirement_note(m, pick, rt_k) {
+        notes.push(req);
+    }
+    notes.extend(list(get(m, "components")).iter().map(component_note));
     let no_spec = pick.is_some_and(|q| get(q, "speculative") == &Value::Bool(false))
         || profile == DECISION_PROFILE;
     let spec = if no_spec {
@@ -474,7 +552,7 @@ pub fn build(
         .filter(|s| !s.is_empty())
         .unwrap_or(rt_k);
     if like == "llama.cpp" {
-        return llama_command(m, pick, profile, role_flags);
+        return llama_command(m, pick, profile, role_flags, rt_k);
     }
     let ref_str = match pick {
         Some(q) => {

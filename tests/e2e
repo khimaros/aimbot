@@ -4066,6 +4066,30 @@ test('a model mainline cannot load says where to go instead', () => {
   const nanoBlock = runtimeBlock(nano);
   ok(nanoBlock.includes('merged') && nanoBlock.includes('ngxson'),
      'runtimeBlock surfaces PR state and author: ' + nanoBlock);
+  // under runtime any, mistral 5 nano exposes llama.cpp-fork with full offload
+  // controls, exact llama-server command + # requires comment, requirements
+  // banner in operate, and a [pr#35028] badge in the quant cell
+  ok((nano.engines || []).includes('llama.cpp-fork'),
+     'mistral 5 nano exposes llama.cpp-fork engine: ' + JSON.stringify(nano.engines));
+  filters.engines = new Set();
+  ops = resetOps();
+  eq(pickedRuntime(nano).k, 'llama.cpp-fork',
+     'under runtime any, operate picks llama.cpp-fork for mistral 5 nano');
+  const nanoPick = pickedQuant(nano);
+  ok(nanoPick && nanoPick.repo.startsWith('AtomicChat/'),
+     'operate picks AtomicChat MXFP4_MOE rung by default');
+  ok(opApplicableOffloads(nano, pickedRuntime(nano), nanoPick).some(o => o.k === 'experts'),
+     'llama.cpp-fork exposes MoE experts offload controls in operate');
+  const nanoOp = tabOperate(nano);
+  ok(nanoOp.includes('pull 35028') && nanoOp.includes('merged') && nanoOp.includes('ngxson'),
+     'operate tab displays clear PR build requirement banner');
+  ok(nanoOp.includes('llama-server') && nanoOp.includes('--hf-repo AtomicChat/')
+     && nanoOp.includes('# requires'),
+     'operate tab emits llama-server command with # requires comment');
+  const nanoCell = col('quant').cell(nano);
+  ok(nanoCell.includes('pr#35028'),
+     'table quant cell marks non-mainline PR requirement: ' + nanoCell);
+  RESET();
   const atomic = (nano.repos || []).find(r => r.repo.startsWith('AtomicChat/'));
   const rung = atomic && (atomic.available || []).find(a => a.quant === 'MXFP4_MOE');
   ok(rung, 'AtomicChat MXFP4_MOE rung is present');

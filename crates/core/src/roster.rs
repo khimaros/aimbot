@@ -393,6 +393,7 @@ pub struct Rung {
     pub has_mmproj: bool,
     pub native_readout: bool,
     pub rt_tier: u8,
+    pub rt_tag: Option<String>,
     pub speculative: Option<bool>,
     pub crispasr_backend: Option<String>,
     pub engines_only: Option<Vec<String>>,
@@ -1018,6 +1019,45 @@ fn runtime_tier(rung_rt: Option<&Value>, model_rt: Option<&Value>, has_fork_type
     0
 }
 
+fn runtime_tag(
+    rung_rt: Option<&Value>,
+    model_rt: Option<&Value>,
+    has_fork_type: bool,
+) -> Option<String> {
+    if has_fork_type {
+        return Some("fork".into());
+    }
+    let rt = rung_rt
+        .filter(|v| v.is_object())
+        .or_else(|| model_rt.filter(|v| v.is_object()))?;
+    if rt.get("mainline").and_then(Value::as_bool) != Some(false) {
+        return None;
+    }
+    let fork = rt.get("fork").and_then(Value::as_str).unwrap_or("");
+    if fork == "https://github.com/unslothai/llama.cpp" {
+        return Some("unsloth".into());
+    }
+    if !fork.is_empty() {
+        return Some("fork".into());
+    }
+    if !rt
+        .get("patch")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .is_empty()
+    {
+        return Some("patch".into());
+    }
+    if let Some(pr) = rt
+        .get("tracking")
+        .and_then(Value::as_str)
+        .and_then(crate::engine::parse_upstream_pr)
+    {
+        return Some(format!("pr#{}", pr));
+    }
+    Some("non-mainline".into())
+}
+
 fn parse_model(idx: usize, v: &Value) -> Model {
     let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let facts = v.get("facts").unwrap_or(&Value::Null);
@@ -1122,6 +1162,13 @@ fn parse_model(idx: usize, v: &Value) -> Model {
                 has_mmproj: r_mmproj,
                 native_readout: r_native_readout,
                 rt_tier: runtime_tier(
+                    a.get("runtime"),
+                    v.get("runtime"),
+                    a.get("fork_type")
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| !s.is_empty()),
+                ),
+                rt_tag: runtime_tag(
                     a.get("runtime"),
                     v.get("runtime"),
                     a.get("fork_type")
@@ -4095,7 +4142,12 @@ impl Roster {
                 }
                 Some(q) => {
                     let author = q.repo.split('/').next().unwrap_or("");
-                    format!("{} {}", q.quant, author).trim().to_string()
+                    let tag = q
+                        .rt_tag
+                        .as_deref()
+                        .map(|t| format!(" [{}]", t))
+                        .unwrap_or_default();
+                    format!("{} {}{}", q.quant, author, tag).trim().to_string()
                 }
             },
             "size" => match self.read_quant(m, exp) {
