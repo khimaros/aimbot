@@ -462,14 +462,15 @@ def manifest_requirements_and_argv_expose_runtime_pr_and_build_metadata():
         eq("b10660" in rq_txt.stdout and "32695" in rq_txt.stdout, True,
            "plain text requirements shows min_since and PR: %s" % rq_txt.stdout)
 
-        # `aimbot argv --json` exposes per-rung PR metadata even for non-mainline models
+        # `aimbot argv --json` exposes per-rung runtime and PR metadata
         av = aimbot("argv", "mistralai/NemoChonk-Nano-95B-A7B-Preview",
                     "--quant", "AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF:MXFP4_MOE",
                     "--engine", "llama.cpp", "--json")
         eq(av.returncode, 0, "argv --json exits 0: %s" % av.stderr)
         rt = (json.loads(av.stdout) or {}).get("runtime") or {}
         eq(rt.get("arch"), "nemochonk", "argv runtime picks per-rung arch")
-        eq(rt.get("mainline"), False, "argv runtime records mainline false")
+        eq(rt.get("mainline"), True, "argv runtime records mainline true after b13445")
+        eq(rt.get("since"), "b13445", "argv runtime records b13445 release tag")
         eq(rt.get("pr"), 35028, "argv runtime parses PR number")
         eq(rt.get("pr_state"), "merged", "argv runtime carries PR state")
         eq(rt.get("pr_author"), "ngxson", "argv runtime carries PR author")

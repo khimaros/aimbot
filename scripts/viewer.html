@@ -155,6 +155,8 @@ button[aria-pressed="true"] { color: var(--fg); border-color: var(--faint); back
 .op-req { font-size: 11px; margin: .35rem 0 .65rem; padding: .4rem .6rem;
           border: 1px solid var(--warn); border-radius: 3px; color: var(--fg); }
 .op-req b { color: var(--warn); font-weight: 600; }
+.op-req-info { border-color: var(--line); }
+.op-req-info b { color: var(--ok); }
 
 /* the weighting sidebar beside the table, not above it: the point of a weight
    is watching the ranking move, and a panel that pushes the table off screen
@@ -2053,7 +2055,9 @@ function runtimeBlock(m) {
   if (r.mainline) {
     rows.push(['loads on', r.since
       ? `mainline llama.cpp <b>${esc(r.since)}</b> or newer`
-      : 'mainline llama.cpp']);
+      : r.pr_state === 'merged' && r.tracking
+        ? `mainline llama.cpp <b>master</b> (via ${trackingLink(r)})`
+        : 'mainline llama.cpp']);
     if (r.merged) rows.push(['merged upstream', esc(r.merged)]);
   } else {
     rows.push(['loads on', '<span class="warn">not mainline llama.cpp</span>'
@@ -2674,6 +2678,10 @@ function opRequirementBanner(m, rt, pick) {
   const r = (pick && pick.runtime && typeof pick.runtime === 'object') ? pick.runtime
     : (m.runtime && typeof m.runtime === 'object') ? m.runtime : null;
   if (!r || r.mainline !== false) return '';
+  if (!r.fork && !r.patch && r.pr_state === 'merged' && r.tracking) {
+    return '<div class="op-req op-req-info"><b>mainline llama.cpp (master):</b> '
+      + `merged in ${trackingLink(r)} -- build from master until the next release tag</div>`;
+  }
   const parts = [];
   if (r.fork) {
     parts.push('fork ' + forkLink(r.fork)
@@ -2742,8 +2750,15 @@ function rungRuntime(q, m) {
   const r = q.runtime || {};
   if (!r.note && !r.fork && !r.tracking) return '';
   const parts = [];
-  if (r.fork) parts.push(forkLink(r.fork) + (r.branch ? ` (<code>${esc(r.branch)}</code>)` : ''));
-  if (r.tracking) parts.push(trackingLink(r));
+  if (r.mainline && r.since) {
+    parts.push(`mainline llama.cpp <b>${esc(r.since)}</b> or newer`
+      + (r.tracking ? ` (${trackingLink(r)})` : ''));
+  } else if (r.mainline && !r.since && r.pr_state === 'merged' && r.tracking) {
+    parts.push('mainline llama.cpp (master, via ' + trackingLink(r) + ')');
+  } else {
+    if (r.fork) parts.push(forkLink(r.fork) + (r.branch ? ` (<code>${esc(r.branch)}</code>)` : ''));
+    if (r.tracking) parts.push(trackingLink(r));
+  }
   const where = parts.join(' / ');
   return '<div class="faint">what loads this file' + (where ? ': ' + where : '')
     + (r.note ? ' -- ' + proseHtml(r.note, m) : '') + '</div>';

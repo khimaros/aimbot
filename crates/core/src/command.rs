@@ -144,6 +144,17 @@ fn runtime_requirement_note(m: &Value, pick: Option<&Value>, rt_k: &str) -> Opti
         return None;
     }
     let str_k = |k: &str| rt.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+    if str_k("fork").is_none()
+        && str_k("patch").is_none()
+        && str_k("pr_state") == Some("merged")
+        && let Some(pr) = rt.get("pr").and_then(Value::as_u64)
+    {
+        let url = str_k("tracking").unwrap_or("");
+        return Some(format!(
+            "# requires llama.cpp master (PR #{} merged, awaiting release tag): {}",
+            pr, url
+        ));
+    }
     let mut parts = Vec::new();
     if let Some(fork) = str_k("fork") {
         let branch = str_k("branch")

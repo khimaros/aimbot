@@ -1334,9 +1334,12 @@ def unsloth_loads(rt, support, by_arch=True):
     base = (support.get("meta") or {}).get("base") or support.get("base")
     arches = support.get("arches") or {}
     arches = set(listed(arches)) if isinstance(arches, dict) else set(arches)
-    # mainline from the base tag on: an arch merged after it is not in the tree
-    if rt.get("mainline") and not (base and rt.get("since")
-                                   and build_number(rt["since"]) > build_number(base)):
+    # mainline from the base tag on: an arch merged after it (or merged to
+    # master with no bNNNN tag yet) is not in an older tagged prebuilt
+    if (rt.get("mainline")
+            and not (rt.get("pr_state") == "merged" and not rt.get("since"))
+            and not (base and rt.get("since")
+                     and build_number(rt["since"]) > build_number(base))):
         return True
     if by_arch and rt.get("arch") in arches:
         return True
@@ -1399,32 +1402,35 @@ def is_llama_fork_runtime(rt, support=None, by_arch=True):
     return UPSTREAM_LLAMA_PREFIX in tracking
 
 
-def off_mainline(rows, support):
-    """Mark each rung a file's own runtime block keeps off a release build."""
+def off_mainline(rows, support, model_rt=None):
+    """Mark each rung whose effective runtime block keeps it off a release build."""
     for row in rows:
         for a in row.get("available") or []:
-            rt = a.get("runtime") or {}
+            own = a.get("runtime")
+            rt = own or model_rt or {}
             if rt.get("mainline") is False:
+                by_arch = not bool(own)
                 excl = ["llama.cpp"]
-                unsloth_ok = unsloth_loads(rt, support, by_arch=False)
+                unsloth_ok = unsloth_loads(rt, support, by_arch=by_arch)
                 if not unsloth_ok:
                     excl.append(UNSLOTH)
-                if rt.get("tracking") and not unsloth_ok and not is_llama_fork_runtime(rt, support, by_arch=False):
+                if (rt.get("tracking") and not unsloth_ok
+                        and not is_llama_fork_runtime(rt, support, by_arch=by_arch)):
                     excl.append(LLAMA_FORK)
                 a["engines_not"] = excl
     return rows
 
 
-def engines_for(model, loaded=(), unsloth=None):
+def engines_for(model, loaded=(), unsloth=None, prs=None):
     """Every runtime that can load this model, derived plus written.
 
     `loaded` is what the two catalog joins say, so a runtime never appears here
-    twice from two places. llama.cpp is a release build, unslothai/llama.cpp is
-    Unsloth's prebuilt capture, and llama.cpp-fork covers off-mainline llama.cpp
-    PRs, forks, and patches (on either the model or a specific rung).
+    twice from two places. llama.cpp is a release build (or master via a merged
+    upstream PR), unslothai/llama.cpp is Unsloth's prebuilt capture, and
+    llama.cpp-fork covers off-mainline llama.cpp PRs, forks, and patches.
     """
     out = set(model.get("engine") or []) | set(loaded)
-    rt = model.get("runtime") or {}
+    rt = enrich_runtime(model.get("runtime") or {}, prs)
     if rt.get("arch"):
         if rt.get("mainline"):
             out.add("llama.cpp")
@@ -1434,7 +1440,7 @@ def engines_for(model, loaded=(), unsloth=None):
             out.add(LLAMA_FORK)
     for r in rungs.repos(model):
         for f in (r.get("files") or {}).values():
-            rrt = f.get("runtime") if isinstance(f, dict) else None
+            rrt = enrich_runtime(f.get("runtime"), prs) if isinstance(f, dict) else None
             if not isinstance(rrt, dict):
                 continue
             if rrt.get("mainline"):
@@ -1822,8 +1828,9 @@ def build_model(repo, model, ctx):
         rows = merge_rows(rows, ac.pop("rows"))
     lora = adapter(model, ctx["sizes"])
     total_b = facts.get("params_total_b") or use_params.get("advertised_total_b")
+    model_rt = enrich_runtime(rendered_notes(model.get("runtime") or {}, repo), ctx.get("prs"))
     rows = mark_native_lossless(off_mainline(with_bpw(built_on(rows, lora), total_b),
-                                             ctx["unsloth"]),
+                                             ctx["unsloth"], model_rt=model_rt),
                                 native_quant=facts.get("native_quant"))
     gufo = gufo_block(repo, model, ctx["gufo"])
     if gufo:
@@ -1880,10 +1887,10 @@ def build_model(repo, model, ctx):
         "notes": (notes.render_parts(model.get("notes"), repo, None,
                                      note_data(), model=repo)
                   if model.get("notes") else None),
-        "runtime": enrich_runtime(rendered_notes(model.get("runtime") or {}, repo), ctx.get("prs")),
+        "runtime": model_rt,
         "engines": engines_for(model, [e for e, block in (("audio.cpp", ac),
                                                           ("gufo", gufo))
-                                       if block], ctx["unsloth"]),
+                                       if block], ctx["unsloth"], prs=ctx.get("prs")),
         "crispasr": crispasr_block(model, ctx["backends"]),
         # the two engines whose claim is a catalog join. either can be None, and
         # None means the runtime is not offered rather than that it was skipped

@@ -1713,7 +1713,7 @@ function quantRuntimeTag(m, q) {
   if (rt.fork) return 'fork';
   if (rt.patch) return 'patch';
   const pr = String(rt.tracking || '').match(/github\.com\/ggml-org\/llama\.cpp\/pull\/(\d+)/);
-  if (pr) return 'pr#' + pr[1];
+  if (pr) return rt.pr_state === 'merged' ? 'master' : 'pr#' + pr[1];
   return 'non-mainline';
 }
 
@@ -1723,6 +1723,10 @@ function quantRuntimeHelp(m, q) {
   const rt = (q.runtime && typeof q.runtime === 'object') ? q.runtime
     : (m.runtime && typeof m.runtime === 'object') ? m.runtime : null;
   if (!rt || rt.mainline !== false) return '';
+  if (!rt.fork && !rt.patch && rt.pr_state === 'merged' && rt.tracking) {
+    return 'recent llama.cpp build (master): merged in ' + rt.tracking.split('/').slice(-2).join(' ')
+      + ' (awaiting release tag capture)';
+  }
   const parts = [];
   if (rt.fork) parts.push('fork ' + rt.fork.replace(/^https?:\/\/github\.com\//, '')
     + (rt.branch ? ` (${rt.branch} branch)` : ''));
@@ -1907,7 +1911,8 @@ const COLUMNS = [
        : (rtHelp ? `${q.repo} -- ${rtHelp}` : q.repo);
      return `<td${miss ? ' class="warn"' : ''} title="${esc(tip)}">${esc(q.quant)}`
        + `<span class="sub"> ${esc(quantAuthor(q))}</span>`
-       + (rtTag ? `<span class="sub warn"> [${esc(rtTag)}]</span>` : '') + '</td>';
+       + (rtTag ? `<span class="sub${rtTag === 'master' ? '' : ' warn'}"> [${esc(rtTag)}]</span>` : '')
+       + '</td>';
    }},
   {k: 'size', t: 'gib', num: true,
    get: m => {

@@ -4978,13 +4978,29 @@ def unsloths_prebuilt_loads_what_mainline_does_plus_its_pins():
     eq(engines({"arch": "x", "mainline": False,
                 "tracking": "https://github.com/Baekpica/ds4-dfm-rs/pull/70"}),
        ["vllm"], "a non-llama.cpp engine PR does not map to llama.cpp-fork")
-    # per-rung mainline support still exposes llama.cpp even when model-level runtime is off mainline
-    eq(bv.engines_for({
+    # per-rung mainline support exposes llama.cpp even when model-level runtime is a fork,
+    # without falsely claiming an older tagged unsloth prebuilt loads it
+    nano_model = {
         "kind": "text",
-        "runtime": {"arch": "mistral5", "mainline": False, "fork": "https://github.com/f/llama.cpp"},
-        "repos": [{"repo": "a/M-GGUF", "files": {"MXFP4_MOE": {"runtime": {"arch": "nemochonk", "mainline": True, "since": "b12600"}}}}],
-    }, unsloth=dict(support, meta={"base": "b12588"})), ["llama.cpp", "llama.cpp-fork", "vllm"],
-       "per-rung mainline runtime adds llama.cpp alongside model-level fork")
+        "runtime": {"arch": "mistral5", "mainline": False,
+                    "fork": "https://github.com/fakerybakery/llama.cpp",
+                    "tracking": "https://github.com/ggml-org/llama.cpp/pull/35028"},
+        "repos": [
+            {"repo": "m/Nano-GGUF"},
+            {"repo": "a/Nano-GGUF", "files": {"MXFP4_MOE": {"runtime": {
+                "arch": "nemochonk", "mainline": True, "since": "b13445",
+                "tracking": "https://github.com/ggml-org/llama.cpp/pull/35028",
+            }}}},
+        ],
+    }
+    eq(bv.engines_for(nano_model, unsloth=dict(support, meta={"base": "b12588"})),
+       ["llama.cpp", "llama.cpp-fork", "vllm"],
+       "per-rung mainline runtime adds llama.cpp without claiming older unsloth base")
+    # off_mainline uses by_arch=True for inherited model_rt (keeping Inkling-Small on unsloth)
+    ink_rows = [{"repo": "u/Ink-GGUF", "available": [{"quant": "UD-IQ3_S"}]}]
+    bv.off_mainline(ink_rows, support, model_rt={"arch": "inkling", "mainline": False})
+    eq(ink_rows[0]["available"][0].get("engines_not"), ["llama.cpp"],
+       "inherited model_rt preserves unsloth arch support on rungs")
     # the prebuilt is its base tag plus pins, so an arch merged after the base
     # is mainline's alone: under a fork-first host it would fail at load
     based = dict(support, meta={"base": "b12588"})

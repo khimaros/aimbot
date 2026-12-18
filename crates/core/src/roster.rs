@@ -1053,6 +1053,9 @@ fn runtime_tag(
         .and_then(Value::as_str)
         .and_then(crate::engine::parse_upstream_pr)
     {
+        if rt.get("pr_state").and_then(Value::as_str) == Some("merged") {
+            return Some("master".into());
+        }
         return Some(format!("pr#{}", pr));
     }
     Some("non-mainline".into())

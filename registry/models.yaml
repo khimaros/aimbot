@@ -1970,8 +1970,9 @@ models:
       mainline: true
       since: b7990
       merged: '2026-02-10'
-      note: the release above is when mainline learned the backbone. no release reads the pointer head,
-        which only nace's fork answers for {card@nace-ai/drex-max-v1-Q8_0}, on the one rung here
+      note: the release above is when mainline learned the backbone. no release reads the pointer
+        head, which only nace's fork answers for {card@nace-ai/drex-max-v1-Q8_0}, on the one rung
+        here
     ids:
       jev: ''
       aa-decision: nace_drex-max-v1-1
@@ -2092,10 +2093,9 @@ models:
       mainline: true
       since: b7990
       merged: '2026-02-10'
-      note: the release above is when mainline learned the qwen35 backbone; fxoz's Q4_K_M
-        runs native `/v1/systemone` on mainline llama.cpp b12182+ (pass `-np 1 --cache-ram 0`)
-        {card@fxoz/pplx-decider-flash-v1.3-GGUF}, while vblanco's Q8_0/Q6_K/MACaQ rungs need
-        vblanco20-1's `pplx-decider-v4-macaq` fork {card@vblanco/pplx-decider-flash-v1.3-GGUF}
+      note: the release above is when mainline learned the qwen35 backbone; fxoz's Q4_K_M runs native
+        `/v1/systemone` on mainline llama.cpp b12182+ (pass `-np 1 --cache-ram 0`) {card@fxoz/pplx-decider-flash-v1.3-GGUF},
+        while vblanco's Q8_0/Q6_K/MACaQ rungs need vblanco20-1's `pplx-decider-v4-macaq` fork {card@vblanco/pplx-decider-flash-v1.3-GGUF}
     ids:
       jev: ''
       aa-decision: perplexity_pplx-decider-flash-v1-3
@@ -2138,9 +2138,8 @@ models:
       mainline: true
       since: b7216
       merged: '2025-12-01'
-      note: the release above is when mainline learned the mistral3 backbone; native
-        `/v1/systemone` support for this decision head landed in llama.cpp b13263
-        {card@dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF}
+      note: the release above is when mainline learned the mistral3 backbone; native `/v1/systemone`
+        support for this decision head landed in llama.cpp b13263 {card@dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF}
     ids:
       jev: ''
       aa-decision: Nemotron 3.5 Decision
@@ -7610,11 +7609,11 @@ models:
       10 active plus 1 shared, native mxfp4 routed experts), hybrid gated deltaproduct
       linear attention and sparse attention with a 1m-token context, image input, and a
       3-token mtp head {card}. the card reports preliminary artificial analysis v5 (35.7)
-      and cyber index (64.4) scores. `mistral5` support is not yet merged into mainline
-      llama.cpp (tracked in PR 35028); mrfakename's ladder runs on fakerybakery's
-      `nemochonk` fork, atomicchat's builds target PR 35028 (text only up to 2,048 tokens),
-      and danil-van's compact single-file mc quants target ds4 PR 1421. start with
-      `MXFP4_MOE` to keep the native packed expert weights losslessly.
+      and cyber index (64.4) scores. `nemochonk` support merged into mainline llama.cpp
+      in b13445 (PR 35028), which loads atomicchat's builds; mrfakename's `mistral5`
+      ladder runs on fakerybakery's `nemochonk` fork, and danil-van's compact single-file
+      mc quants target ds4 PR 1421. start with `MXFP4_MOE` to keep the native packed
+      expert weights losslessly.
     repos:
     - repo: mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF
       files:
@@ -7630,11 +7629,11 @@ models:
       files:
         NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.gguf:
           quant: MXFP4_MOE
-          runtime: {arch: nemochonk, mainline: false, tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
-          note: '{gib}; keeps native mxfp4 routed experts, targets llama.cpp PR 35028 (text only up to 2,048 tokens)'
+          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+          note: '{gib}; keeps native mxfp4 routed experts, loads on mainline llama.cpp b13445+ (PR 35028)'
         NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.gguf:
           quant: Q4_K_M
-          runtime: {arch: nemochonk, mainline: false, tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
+          runtime: {arch: nemochonk, mainline: true, since: b13445, merged: '2026-12-17', tracking: 'https://github.com/ggml-org/llama.cpp/pull/35028'}
     - repo: danil-van/NemoChonk-Nano-95B-A7B-MC-GGUF
       files:
         MXFP4-Q8_0:
@@ -10644,7 +10643,8 @@ models:
       merged: '2026-11-20'
       note: a looped file holding NVFP4 experts gives wrong output before b12611, which carries PR
         32704's fix to their scales on the second and third pass {url@https://github.com/ggml-org/llama.cpp/pull/32704}.
-        unsloth's prebuilt reads the `inkling2` files with `loop.*` keys through its own PR from b12631-mix-acc0843 on
+        unsloth's prebuilt reads the `inkling2` files with `loop.*` keys through its own PR from b12631-mix-acc0843
+        on
     speculative:
       type: draft-dspark
       n_max: 2
