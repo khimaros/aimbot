@@ -13,11 +13,11 @@ Repos come from the registry's repos, components, drafters and adapters.
 
 import argparse
 import collections
+import concurrent.futures
 import datetime
 import json
 import os
 import re
-import subprocess
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture  # noqa: E402  the do-not-shrink guard
@@ -132,16 +132,39 @@ MAX_AGE = 48 * 3600
 
 def tree(repo, max_age=MAX_AGE, refresh=False):
     # the hub sends etags, so a revalidation past the window is a cheap 304
-    cmd = [os.path.join(HERE, "httpcache"), TREE % repo,
-           "--key", "hf-" + repo.replace("/", "_"), "--max-age", str(max_age)]
-    if refresh:
-        cmd.append("--refresh")
-    out = subprocess.run(cmd, stdout=subprocess.PIPE, text=True).stdout
+    out = capture.http_fetch(
+        TREE % repo, key="hf-" + repo.replace("/", "_"),
+        max_age=max_age, refresh=refresh,
+    )
     try:
-        t = json.loads(out)
+        t = json.loads(out) if out else None
     except ValueError:
         return None
     return t if isinstance(t, list) else None
+
+
+def files_by_tag_meta(repo, max_age=MAX_AGE, refresh=False, pinned=(), drafter=False):
+    """{tag: [(path, size, oid)]} for every weight file, sharded ones grouped.
+
+    Carries the LFS/git object id beside the byte size so downstream header
+    readers detect in-place replacements without extra API calls.
+    """
+    t = tree(repo, max_age, refresh)
+    if t is None:
+        return None
+    oids = {}
+    agg = collections.defaultdict(list)
+    for e in t:
+        path = e.get("path", "")
+        if e.get("type") != "file" or not WEIGHTS.search(path):
+            continue
+        size = e.get("size") or (e.get("lfs") or {}).get("size") or 0
+        oid = (e.get("lfs") or {}).get("oid") or e.get("oid") or ""
+        oids[path] = oid
+        agg[tag_of(path)].append((path, size))
+    grouped = split_pinned(agg if drafter else drafters_are_the_build(agg), pinned)
+    return {tag: [(p, s, oids.get(p, "")) for p, s in files]
+            for tag, files in grouped.items()}
 
 
 def files_by_tag(repo, max_age=MAX_AGE, refresh=False, pinned=(), drafter=False):
@@ -153,17 +176,10 @@ def files_by_tag(repo, max_age=MAX_AGE, refresh=False, pinned=(), drafter=False)
     what a rung even is. `pinned` is the files the registry names in this repo,
     and `drafter` says the registry names the repo as a model's drafter.
     """
-    t = tree(repo, max_age, refresh)
-    if t is None:
+    meta = files_by_tag_meta(repo, max_age, refresh, pinned, drafter)
+    if meta is None:
         return None
-    agg = collections.defaultdict(list)
-    for e in t:
-        path = e.get("path", "")
-        if e.get("type") != "file" or not WEIGHTS.search(path):
-            continue
-        size = e.get("size") or (e.get("lfs") or {}).get("size") or 0
-        agg[tag_of(path)].append((path, size))
-    return split_pinned(agg if drafter else drafters_are_the_build(agg), pinned)
+    return {tag: [(p, s) for p, s, _ in files] for tag, files in meta.items()}
 
 
 def drafters_are_the_build(agg):
@@ -388,8 +404,16 @@ def main():
     out, pinned, heads = {}, pinned_files(args.registry), drafter_repos(args.registry)
     attempted = roster(args.registry)
     to_fetch = [r for r in attempted if r not in prev] if args.only_missing else attempted
-    for repo in to_fetch:
-        q = quants(repo, args.max_age, args.refresh, pinned.get(repo, ()), repo in heads)
+    def fetch_one(repo):
+        return repo, quants(repo, args.max_age, args.refresh,
+                            pinned.get(repo, ()), repo in heads)
+
+    if len(to_fetch) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=capture.DEFAULT_FETCH_JOBS) as pool:
+            fetched = list(pool.map(fetch_one, to_fetch))
+    else:
+        fetched = [fetch_one(r) for r in to_fetch]
+    for repo, q in fetched:
         if q is None:
             print("  %-52s unavailable" % repo, file=sys.stderr)
             continue

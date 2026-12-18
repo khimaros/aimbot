@@ -28,13 +28,15 @@ but "no".
 
 import argparse
 import collections
+import concurrent.futures
+import hashlib
 import importlib.machinery
 import importlib.util
 import json
 import os
 import re
-import subprocess
 import sys
+import urllib.parse
 
 import capture
 
@@ -109,12 +111,45 @@ GGUF_FILE = re.compile(r"\.gguf$", re.I)
 AUDIOCPP = "data/audiocpp.json"
 
 
+# GGUF KV scalar byte widths by value type (8 = string, 9 = array)
+KV_WIDTH = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
+# built-in multi-token prediction layers inside a model gguf
+MTP_TENSOR = re.compile(r"(?:^|\.)(?:nextn|mtp)\.")
+
+
+def skip_bytes(h, n):
+    if h.i + n > len(h.d):
+        raise EOFError("header longer than the %d bytes read" % len(h.d))
+    h.i += n
+
+
+def skip_value(h, kind):
+    w = KV_WIDTH.get(kind)
+    if w is not None:
+        skip_bytes(h, w)
+        return
+    if kind == 8:
+        skip_bytes(h, h.u64())
+        return
+    if kind == 9:
+        et = h.u32()
+        n = h.u64()
+        ew = KV_WIDTH.get(et)
+        if ew is not None:
+            skip_bytes(h, n * ew)
+            return
+        for _ in range(n):
+            skip_value(h, et)
+        return
+    raise ValueError("unknown gguf kv type %d" % kind)
+
+
 def tensors_in(data):
     """[(name, elements, type name, bytes)] for every tensor in the header.
 
     The metadata has to be WALKED to be stepped over -- the tensor infos begin
-    wherever the kv table ends -- which is why the voices reader's parser is
-    borrowed rather than a second one written.
+    wherever the kv table ends -- using O(1) offset skips over fixed-width KV
+    arrays so multi-megabyte audio blobs do not decode millions of scalars.
     """
     h = voices.Header(data)
     if h.take(4) != b"GGUF":
@@ -122,8 +157,8 @@ def tensors_in(data):
     h.u32()
     n_tensors, n_kv = h.u64(), h.u64()
     for _ in range(n_kv):
-        h.string()
-        h.value(h.u32())
+        skip_bytes(h, h.u64())
+        skip_value(h, h.u32())
     out = []
     for _ in range(n_tensors):
         name = h.string()
@@ -145,20 +180,22 @@ def tensors_in(data):
 WINDOWS = (512 << 10, 12 << 20, 64 << 20)
 
 
+def resolve_url(repo, path):
+    return RESOLVE % (repo, urllib.parse.quote(path, safe="/"))
+
+
 def read_header(repo, path, refresh, window):
     """The first `window` bytes of a file, through the immutable cache."""
     key = "gtensors-%s-%s" % (repo.replace("/", "_"), path.replace("/", "_"))
     if window != WINDOWS[0]:
         key += "-w%d" % (window >> 20)
-    cmd = [os.path.join(HERE, "httpcache"), RESOLVE % (repo, path),
-           "--key", key, "--immutable", "--path",
-           "--header", "Range: bytes=0-%d" % (window - 1)]
-    if refresh:
-        cmd.append("--refresh")
-    r = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
-    if r.returncode or not r.stdout.strip():
+    cached = capture.http_fetch(
+        resolve_url(repo, path), key=key, immutable=True, as_path=True,
+        refresh=refresh, headers=("Range: bytes=0-%d" % (window - 1),),
+    )
+    if not cached:
         return None
-    with open(r.stdout.strip(), "rb") as f:
+    with open(cached, "rb") as f:
         return f.read()
 
 
@@ -199,6 +236,7 @@ def summarise(rows):
     """
     by = collections.Counter()
     total = bits = look = look_bits = 0
+    has_mtp = False
     for name, n, label, nbytes in rows:
         by[label] += n
         total += n
@@ -206,6 +244,8 @@ def summarise(rows):
         if LOOKUP.search(name):
             look += n
             look_bits += nbytes * 8
+        if MTP_TENSOR.search(name):
+            has_mtp = True
     if not total:
         return None
     out = {"tensors": len(rows), "elements": total,
@@ -215,21 +255,29 @@ def summarise(rows):
     if look and look < total:
         out["core_bpw"] = round((bits - look_bits) / (total - look), 3)
         out["lookup"] = round(look / total, 4)
+    if has_mtp:
+        out["mtp"] = True
     return out
 
 
+def rung_oid(files):
+    """Short content fingerprint of a rung's GGUF files from the HF tree."""
+    parts = ["%s:%d:%s" % (p, s, o) for p, s, o in sorted(files)]
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:12] if parts else ""
+
+
 def rungs(repo, max_age, refresh, pinned=(), drafter=False):
-    """(tag, [path]) for every rung this repo publishes, sidecars dropped."""
-    by = sizes.files_by_tag(repo, max_age, refresh, pinned, drafter)
+    """(tag, [path], oid) for every rung this repo publishes, sidecars dropped."""
+    by = sizes.files_by_tag_meta(repo, max_age, refresh, pinned, drafter)
     if by is None:
         return []
     out = []
     for tag, files in sorted(by.items()):
         if SKIP_TAG.search(tag):
             continue
-        paths = sorted(p for p, _size in files if GGUF_FILE.search(p))
-        if paths:
-            out.append((tag, paths))
+        ggufs = sorted((p, s, o) for p, s, o in files if GGUF_FILE.search(p))
+        if ggufs:
+            out.append((tag, [p for p, _, _ in ggufs], rung_oid(ggufs)))
     return out
 
 
@@ -267,6 +315,82 @@ def package_rungs(catalog):
     return out
 
 
+def sync_rungs(names, prev, max_age, refresh, reread, pinned, heads, catalog,
+               only_missing, repo_filter=None, stats=None):
+    """Read new or in-place-updated rungs into a copy of `prev`."""
+    out = {k: dict(v) if isinstance(v, dict) else v for k, v in prev.items()}
+    known = set() if reread or refresh else set(out)
+    known_repos = {k.split(":", 1)[0] for k in known} if only_missing else set()
+    if known_repos:
+        names = [r for r in names if r not in known_repos]
+
+    def list_repo(repo):
+        return [(repo, tag, paths, oid)
+                for tag, paths, oid in rungs(repo, max_age, refresh,
+                                             pinned.get(repo, ()), repo in heads)]
+
+    if len(names) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=capture.DEFAULT_FETCH_JOBS) as pool:
+            listed = list(pool.map(list_repo, names))
+    else:
+        listed = [list_repo(r) for r in names]
+
+    seen_jobs, jobs = set(), []
+    for batch in listed:
+        for job in batch:
+            k = (job[0], job[1])
+            if k not in seen_jobs:
+                seen_jobs.add(k)
+                jobs.append(job)
+    for repo, tag, paths in package_rungs(catalog):
+        if (not repo_filter or repo in repo_filter) and repo not in known_repos:
+            if (repo, tag) not in seen_jobs:
+                seen_jobs.add((repo, tag))
+                jobs.append((repo, tag, paths, ""))
+
+    to_read, skipped = [], 0
+    for repo, tag, paths, oid in jobs:
+        key = "%s:%s" % (repo, tag)
+        if key in known:
+            prev_oid = out[key].get("oid") if isinstance(out[key], dict) else None
+            if prev_oid and oid and prev_oid != oid:
+                # file content changed in place on the hub; bypass immutable cache
+                to_read.append((repo, tag, paths, oid, True))
+                continue
+            if oid and not prev_oid and isinstance(out[key], dict):
+                out[key]["oid"] = oid
+            skipped += 1
+            continue
+        to_read.append((repo, tag, paths, oid, refresh))
+
+    def read_one(job):
+        repo, tag, paths, oid, force = job
+        return repo, tag, oid, read_rung(repo, paths, force)
+
+    if len(to_read) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=capture.DEFAULT_FETCH_JOBS) as pool:
+            results = list(pool.map(read_one, to_read))
+    else:
+        results = [read_one(j) for j in to_read]
+
+    failed = 0
+    for repo, tag, oid, summary in results:
+        if not summary:
+            failed += 1
+            continue
+        if oid:
+            summary["oid"] = oid
+        out["%s:%s" % (repo, tag)] = summary
+        print("  %-46s %-16s %6.3f bpw  %s"
+              % (repo, tag, summary["bpw"],
+                 " ".join("%s %d%%" % (k, round(100 * v))
+                          for k, v in list(summary["types"].items())[:4])))
+
+    if stats is not None:
+        stats.update(repos=len(names), skipped=skipped, failed=failed)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -293,41 +417,13 @@ def main():
     if args.reread and not args.repo:
         sys.exit("!!! --reread is for named repos: the whole roster is --refresh")
 
-    # the capture is the durable cache and the downloaded bytes are scratch.
-    # reaching one tensor table means transferring the vocabulary in front of
-    # it, about 8 GB over this roster, and keeping that to re-answer a question
-    # whose answer is four numbers already on disk is the wrong trade. so a rung
-    # already recorded is skipped without a request, and the http bodies can be
-    # deleted -- `rm research/.cache/gtensors-*` -- at the cost of a re-download
-    # only for whatever is asked for again.
-    # `--refresh` re-reads every rung the way `--reread` does, and like it keeps
-    # a rung's row when the re-read fails: starting from nothing is how a sweep
-    # with --refresh would have lost every rung that did not answer
-    out = capture.previous(args.out)
-    known = set() if args.reread or args.refresh else set(out)
-    known_repos = {k.split(":", 1)[0] for k in known} if args.only_missing else set()
-    if known_repos:
-        names = [r for r in names if r not in known_repos]
-
-    failed, pinned = 0, sizes.pinned_files(args.registry)
-    heads = sizes.drafter_repos(args.registry)
-    jobs = [(repo, tag, paths) for repo in names
-            for tag, paths in rungs(repo, args.max_age, args.refresh,
-                                    pinned.get(repo, ()), repo in heads)]
-    jobs += [j for j in package_rungs(capture.previous(args.audiocpp))
-             if (not args.repo or j[0] in args.repo) and j[0] not in known_repos]
-    for repo, tag, paths in jobs:
-        if "%s:%s" % (repo, tag) in known:
-            continue
-        summary = read_rung(repo, paths, args.refresh)
-        if not summary:
-            failed += 1
-            continue
-        out["%s:%s" % (repo, tag)] = summary
-        print("  %-46s %-16s %6.3f bpw  %s"
-              % (repo, tag, summary["bpw"],
-                 " ".join("%s %d%%" % (k, round(100 * v))
-                          for k, v in list(summary["types"].items())[:4])))
+    stats = {}
+    out = sync_rungs(
+        names, capture.previous(args.out), args.max_age, args.refresh, args.reread,
+        sizes.pinned_files(args.registry), sizes.drafter_repos(args.registry),
+        capture.previous(args.audiocpp), args.only_missing,
+        repo_filter=set(args.repo) if args.repo else None, stats=stats,
+    )
 
     if not out:
         sys.exit("!!! no tensor tables read -- every gguf came back unreadable")
@@ -336,7 +432,7 @@ def main():
     if not written:
         sys.exit(capture.refused(args.out, now, before, "rung(s)"))
     print("wrote %s: %d rung(s) over %d repo(s), %d already read, %d unreadable"
-          % (args.out, now, len(names), len(known), failed))
+          % (args.out, now, stats["repos"], stats["skipped"], stats["failed"]))
 
 
 if __name__ == "__main__":

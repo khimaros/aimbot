@@ -26,9 +26,35 @@ read -- only ever accumulates. CONTRIBUTING.md has the cases.
 """
 
 import datetime
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
+import sys
+
+# bounded concurrency for Hugging Face API / GGUF header fetches inside a collector
+DEFAULT_FETCH_JOBS = 8
+_HTTPCACHE = None
+
+
+def http_fetch(url, key=None, refresh=False, max_age=0, immutable=False,
+               timeout="90", headers=(), as_path=False, log=sys.stderr):
+    """In-process wrapper around research/httpcache to avoid subprocess forks."""
+    global _HTTPCACHE
+    if _HTTPCACHE is None:
+        spec = importlib.util.spec_from_loader(
+            "research_httpcache",
+            importlib.machinery.SourceFileLoader(
+                "research_httpcache", os.path.join(HERE, "httpcache")),
+        )
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _HTTPCACHE = mod
+    return _HTTPCACHE.fetch(
+        url, key=key, refresh=refresh, max_age=max_age, immutable=immutable,
+        timeout=timeout, headers=headers, as_path=as_path, log=log,
+    )
 
 # the field a carried row is marked with: the date a sweep first found the
 # source no longer listing it

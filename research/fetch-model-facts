@@ -40,10 +40,10 @@ Repos come from registry/models.yaml unless --repos names a file.
 """
 
 import argparse
+import concurrent.futures
 import json
 import os
 import re
-import subprocess
 import sys
 
 import capture
@@ -110,11 +110,7 @@ def effort_levels(tpl):
 
 
 def get(url, key, max_age, refresh):
-    cmd = [os.path.join(HERE, "httpcache"), url, "--key", key, "--max-age", str(max_age)]
-    if refresh:
-        cmd.append("--refresh")
-    r = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
-    return r.stdout or None
+    return capture.http_fetch(url, key=key, max_age=max_age, refresh=refresh) or None
 
 
 def slug(repo, what):
@@ -663,11 +659,9 @@ def main():
                       for r, m in models.items()}
 
     before = capture.previous(args.out)
-    out = {}
-    disagreed = []
-    for repo in repos:
-        if args.only_missing and repo in before:
-            continue
+    to_fetch = [r for r in repos if not (args.only_missing and r in before)]
+
+    def fetch_one(repo):
         cfg = as_json(get(RAW % (repo, "config.json"), slug(repo, "cfg"),
                           args.max_age, args.refresh))
         params = None
@@ -675,13 +669,14 @@ def main():
             params = as_json(get(RAW % (repo, "params.json"), slug(repo, "params"),
                                  args.max_age, args.refresh))
         facts = shape_facts(cfg, params)
+        diff = None
         ctx = gguf_context(gguf_repos.get(repo), args.max_age, args.refresh)
         if ctx:
             facts["context_gguf"] = ctx
             if not facts.get("context_native"):
                 facts["context_native"] = ctx
             elif facts["context_native"] != ctx:
-                disagreed.append((repo, facts["context_native"], ctx))
+                diff = (repo, facts["context_native"], ctx)
         info = as_json(get(API % repo, slug(repo, "info"), args.max_age, args.refresh))
         total = ((info or {}).get("safetensors") or {}).get("total")
         # a published index that sums to less than a tenth of a billion is not
@@ -718,10 +713,23 @@ def main():
         facts = merge_facts(before.get(repo), facts, index_answered)
         if not facts:
             print("  %-40s unavailable" % repo, file=sys.stderr)
-            continue
-        out[repo] = facts
+            return repo, None, diff
         print("  %-40s %s%s" % (repo, facts.get("arch") or "?",
                                 "  knob=%s" % (think or {}).get("knob")), file=sys.stderr)
+        return repo, facts, diff
+
+    if len(to_fetch) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=capture.DEFAULT_FETCH_JOBS) as pool:
+            results = list(pool.map(fetch_one, to_fetch))
+    else:
+        results = [fetch_one(r) for r in to_fetch]
+
+    out, disagreed = {}, []
+    for repo, facts, diff in results:
+        if diff:
+            disagreed.append(diff)
+        if facts:
+            out[repo] = facts
 
     for repo, want, got in disagreed:
         print("  !!! %-40s config says %d, its gguf says %d"

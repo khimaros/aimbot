@@ -707,11 +707,22 @@ def draft_of(block, model, sizes):
     # the FIRST repo that ships a head, in registry order, and not the smallest
     # head anywhere: ggml-org publishes a separate `mtp-*.gguf` for qwen3.8 27b
     # beside unsloth's build that already carries one, and taking the smaller
-    # sent the page's command off to fetch a second copy from another repo
-    for repo in rungs.repo_names(model):
-        found = [(size, repo, key) for key, size in (sizes.get(repo) or {}).items()
+    # sent the page's command off to fetch a second copy from another repo.
+    # for `draft-mtp`, a primary repo whose own weights fold the head in has no
+    # `mtp*` sidecar in `sizes`; stop there rather than stealing a split
+    # `mtp-*.gguf` from a lower-ranked repo.
+    for entry in (model.get("repos") or []):
+        if isinstance(entry, dict) and entry.get("speculative") is False:
+            continue
+        repo = entry if isinstance(entry, str) else entry.get("repo")
+        have = sizes.get(repo) or {}
+        if not have:
+            continue
+        found = [(size, repo, key) for key, size in have.items()
                  if key.lower().startswith(kind)]
         if not found:
+            if kind == "mtp":
+                return None
             continue
         # a bare tag is the aggregate over every variant of the head; the
         # concrete file beside it is the one that gets loaded

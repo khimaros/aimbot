@@ -4096,6 +4096,10 @@ test('a model mainline cannot load says where to go instead', () => {
      'operate tab emits llama-server command for ggml-org MXFP4');
   ok(nanoOp.includes('--spec-type draft-mtp'),
      'operate tab emits built-in draft-mtp for ggml-org rung');
+  eq(nanoOp.includes('--hf-repo-draft'), false,
+     'operate tab does not steal unsloth split mtp sidecar for built-in ggml-org rung');
+  eq(draftGib(nano), 0,
+     'built-in mtp model charges 0 extra draft gib even when secondary repo ships mtp sidecar');
   eq(nanoOp.includes('--chat-template-file'), false,
      'operate tab omits --chat-template-file when ggml-org bundles the full template');
   const nanoPi = JSON.parse(piProvider(nano, nanoPick, pickedProfile(nano), true));
@@ -4108,6 +4112,19 @@ test('a model mainline cannot load says where to go instead', () => {
      'operate what loads it shows mainline nemochonk b13445: ' + loadsSec);
   eq(loadsSec.includes('fakerybakery') || loadsSec.includes('not mainline llama.cpp'), false,
      'operate what loads it does not show mrfakename fork for mainline rung: ' + loadsSec);
+  // selecting unsloth explicitly omits built-in MTP, keeps full template and mmproj image input
+  ops = {...resetOps(), runtime: 'llama.cpp', repo: 'unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF'};
+  const unslothPick = pickedQuant(nano);
+  ok(unslothPick && unslothPick.repo.startsWith('unsloth/') && unslothPick.nativeLossless,
+     'operate honors explicit unsloth repo selection with native_lossless rung');
+  const unslothOp = tabOperate(nano);
+  eq(unslothOp.includes('--spec-type draft-mtp'), false,
+     'operate tab omits built-in draft-mtp for unsloth split-MTP repo');
+  eq(unslothOp.includes('--chat-template-file'), false,
+     'operate tab omits --chat-template-file for unsloth 187-line template');
+  const unslothPi = JSON.parse(piProvider(nano, unslothPick, pickedProfile(nano), true));
+  eq(unslothPi.providers.local.models[0].input.join(','), 'text,image',
+     'pi snippet includes image when unsloth GGUF repo ships mmproj');
   // selecting AtomicChat explicitly still emits --chat-template-file, omits MTP, and drops image
   ops = {...resetOps(), runtime: 'llama.cpp', repo: 'AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF'};
   const atomicPick = pickedQuant(nano);
@@ -4126,7 +4143,7 @@ test('a model mainline cannot load says where to go instead', () => {
   // operate under mainline llama.cpp hides fork-only repos/quants (mrfakename, danil-van)
   // and hides forkType rungs (ik_llama _R4 / IQ4_KS on laguna m.1)
   eq(repoChoices(nano).join(','),
-     'ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF,lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF,AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF,lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF,unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF,AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF',
      'under llama.cpp, operate only lists mainline-loadable repos for mistral 5 nano');
   ops = {...resetOps(), runtime: 'llama.cpp-fork'};
   eq(repoChoices(nano).join(','), 'mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF',

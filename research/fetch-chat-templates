@@ -39,10 +39,10 @@ a gguf template belongs to).
 """
 
 import argparse
+import concurrent.futures
 import hashlib
 import json
 import os
-import subprocess
 import sys
 
 import capture
@@ -59,11 +59,7 @@ MAX_AGE = 48 * 3600
 
 
 def get(url, key, max_age, refresh):
-    cmd = [os.path.join(HERE, "httpcache"), url, "--key", key, "--max-age", str(max_age)]
-    if refresh:
-        cmd.append("--refresh")
-    r = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
-    return r.stdout or None
+    return capture.http_fetch(url, key=key, max_age=max_age, refresh=refresh) or None
 
 
 def slug(repo, what):
@@ -160,10 +156,14 @@ def main():
     prev = capture.previous(args.out)
     known = {k.split("@", 1)[0] for k in prev}
     index, patched = {}, []
-    for base, ggufs in repo_pairs(args):
+    pairs = repo_pairs(args)
+
+    def fetch_pair(pair):
+        base, ggufs = pair
         by_hash = {e.get("name"): e["sha256"] for k, e in prev.items()
                    if isinstance(e, dict) and e.get("kind") == "base"
                    and k.split("@", 1)[0] == base and e.get("sha256")}
+        rows, pair_patched = {}, []
         for repo, kind, fetch in ([(base, "base", base_template)]
                                   + [(g, "gguf", gguf_template) for g in ggufs]):
             if args.only_missing and repo in known:
@@ -183,10 +183,20 @@ def main():
                 else:
                     entry["same_as_base"] = digest == by_hash.get(name, by_hash.get(None))
                     if entry["same_as_base"] is False:
-                        patched.append(repo)
-                index[repo + ("@" + name if name else "")] = entry
+                        pair_patched.append(repo)
+                rows[repo + ("@" + name if name else "")] = entry
                 print("  %-46s %-5s %-22s %6d bytes" % (repo, kind, source, size),
                       file=sys.stderr)
+        return rows, pair_patched
+
+    if len(pairs) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=capture.DEFAULT_FETCH_JOBS) as pool:
+            done = list(pool.map(fetch_pair, pairs))
+    else:
+        done = [fetch_pair(p) for p in pairs]
+    for rows, pair_patched in done:
+        index.update(rows)
+        patched.extend(pair_patched)
 
     # a repo whose template did not arrive keeps its entry, and the .jinja it
     # names is still on disk: the probes the registry's `turns:` come from read

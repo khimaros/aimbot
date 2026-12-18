@@ -1,19 +1,35 @@
 {%- set adapter_map = {
     'guardian-core': {'token': '<|guardian-core|>', 'type': 'alora', 'invocation_text': '<guardian>', 'invocation_drop_chars': 1},
-    'decision': {'token': '<|decision|>', 'type': 'alora', 'invocation_text': '### DECISION', 'invocation_drop_chars': 3}
+    'answerability': {'token': '<|answerability|>', 'type': 'alora', 'invocation_text': '<|start_of_role|>assistant<|end_of_role|>', 'invocation_drop_chars': 17},
+    'citations': {'token': '<|citations|>', 'type': 'lora'},
+    'hallucination_detection': {'token': '<|hallucination_detection|>', 'type': 'lora'},
+    'query_clarification': {'token': '<|query_clarification|>', 'type': 'alora', 'invocation_text': '<|start_of_role|>assistant<|end_of_role|>', 'invocation_drop_chars': 17},
+    'query_rewrite': {'token': '<|query_rewrite|>', 'type': 'alora', 'invocation_text': '<|start_of_role|>assistant<|end_of_role|>', 'invocation_drop_chars': 17},
+    'decision': {'token': '<|decision|>', 'type': 'alora', 'invocation_text': '<|start_of_role|>user<|end_of_role|>', 'invocation_drop_chars': 17, 'invocation_site': 'role_header'}
 } %}
+{%- set head_names = [] %}
 {#- Look up adapter token, type, and invocation text from adapter_name -#}
 {%- set adapter_token = '' %}
 {%- set adapter_type = '' %}
 {%- set adapter_invocation_text = '' %}
 {%- set adapter_invocation_drop_chars = 1 %}
+{%- set adapter_invocation_site = '' %}
 {%- if adapter_name is defined and adapter_name in adapter_map %}
 {%- set adapter_token = adapter_map[adapter_name]['token'] %}
 {%- set adapter_type = adapter_map[adapter_name]['type'] %}
 {%- if adapter_map[adapter_name]['type'] == 'alora' %}
 {%- set adapter_invocation_text = adapter_map[adapter_name]['invocation_text'] %}
 {%- set adapter_invocation_drop_chars = adapter_map[adapter_name]['invocation_drop_chars'] %}
+{%- if 'invocation_site' in adapter_map[adapter_name] %}
+{%- set adapter_invocation_site = adapter_map[adapter_name]['invocation_site'] %}
 {%- endif %}
+{%- endif %}
+{%- endif %}
+{#- A head reads at its marker, so nothing may follow it: drop the
+    generation prompt even when the caller asks for one. -#}
+{%- set head_mode = adapter_name is defined and adapter_name in head_names %}
+{%- if head_mode %}
+{%- set add_generation_prompt = false %}
 {%- endif %}
 
 {%- set tools_system_message_prefix = 'You are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>'  %}
@@ -31,6 +47,7 @@
                        adapter_type=adapter_type,
                        adapter_invocation_text=adapter_invocation_text,
                        adapter_invocation_drop_chars=adapter_invocation_drop_chars,
+                       adapter_invocation_site=adapter_invocation_site,
                        alora_target_idx=-1,
                        skip_next_role_marker=false
                        ) %}
@@ -92,8 +109,10 @@
 {#- ALoRA Pass 1: find the last user message containing the invocation text.
      ns.alora_target_idx stays -1 when the invocation sequence is the assistant role
      token sequence (not present in any user message); the fallback insertion below
-     handles that case. -#}
-{%- if ns.adapter_type == 'alora' and ns.adapter_invocation_text %}
+     handles that case. A role-header invocation is template markup, not content:
+     it is skipped here (alora_target_idx stays -1, so Pass 2 is a no-op too) and
+     placed by the role-header wrap of the message loop. -#}
+{%- if ns.adapter_type == 'alora' and ns.adapter_invocation_text and ns.adapter_invocation_site != 'role_header' %}
     {%- for _msg in messages %}
         {%- if _msg.role == 'user' %}
             {%- if _msg.content is string and ns.adapter_invocation_text in _msg.content %}
@@ -109,7 +128,7 @@
         {%- endif %}
     {%- endfor %}
 {%- endif %}
-{%- for message in messages %}
+{%- set _gs_role_body %}{%- for message in messages %}
     {%- set content = namespace(val='') %}
     {%- if message.content is string %}
         {%- set content.val = message.content %}
@@ -175,12 +194,13 @@
             {{- '<|end_of_text|>\n' }}
         {%- endif %}
     {%- endif %}
-{%- endfor %}
+{%- endfor %}{%- endset %}{%- if ns.adapter_token and ns.adapter_type == 'alora' and ns.adapter_invocation_site == 'role_header' %}{%- set _gs_role_parts = _gs_role_body.rsplit(ns.adapter_invocation_text, 1) %}{%- if _gs_role_parts | length > 1 %}{{- _gs_role_parts[0] + ns.adapter_token + ns.adapter_invocation_text[ns.adapter_invocation_drop_chars:] + _gs_role_parts[1] }}{%- else %}{{- _gs_role_body }}{%- endif %}{%- else %}{{- _gs_role_body }}{%- endif %}
 {#- ALoRA fallback: insert activation token right before generation prompt.
      Only fires when Pass 1 found no user message with the invocation text
      (alora_target_idx == -1), meaning the adapter activates at the assistant
-     role token boundary rather than inside a user message. -#}
-{%- if ns.adapter_token and ns.adapter_type == 'alora' and ns.alora_target_idx == -1 %}
+     role token boundary rather than inside a user message. Never fires for a
+     role-header invocation, which the message-loop wrap places instead. -#}
+{%- if ns.adapter_token and ns.adapter_type == 'alora' and ns.alora_target_idx == -1 and ns.adapter_invocation_site != 'role_header' %}
 {{- ns.adapter_token }}
 {%- set ns.skip_next_role_marker = true %}
 {%- endif %}

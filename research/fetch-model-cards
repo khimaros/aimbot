@@ -32,12 +32,13 @@ answers "what should i use this for".
 """
 
 import argparse
+import concurrent.futures
 import html
 import json
 import os
 import re
-import subprocess
 import sys
+import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture  # noqa: E402  the do-not-shrink guard
 import rungs  # noqa: E402  a model's repos, whichever shape the registry is in
@@ -436,12 +437,10 @@ def highlights(text):
 
 
 def get(url, key, max_age, refresh, header=None):
-    cmd = [os.path.join(HERE, "httpcache"), url, "--key", key, "--max-age", str(max_age)]
-    if header:
-        cmd += ["--header", header]
-    if refresh:
-        cmd.append("--refresh")
-    return subprocess.run(cmd, stdout=subprocess.PIPE, text=True).stdout
+    return capture.http_fetch(
+        url, key=key, max_age=max_age, refresh=refresh,
+        headers=(header,) if header else (),
+    ) or ""
 
 
 def hub_meta(repo, max_age, refresh):
@@ -617,7 +616,7 @@ def main():
     reg = yaml.safe_load(open(args.registry)).get("models") or {}
 
     cards_dir = os.path.join(os.path.dirname(args.out), "cards")
-    kept = set()
+    kept, keep_lock = set(), threading.Lock()
 
     def keep(repo, text):
         """The publisher's own words, committed rather than cached.
@@ -635,59 +634,74 @@ def main():
             print("  redacted %d credential(s) in %s's card" % (redacted, repo),
                   file=sys.stderr)
         path = os.path.join(cards_dir, "%s.md" % repo.replace("/", "_"))
-        with open(path, "w") as f:
-            f.write(clean)
-        kept.add(repo)
+        with keep_lock:
+            with open(path, "w") as f:
+                f.write(clean)
+            kept.add(repo)
 
     if not os.path.isdir(cards_dir):
         os.makedirs(cards_dir)
 
     before = capture.previous(args.out)
-    out = {}
-    for repo, m in reg.items():
-        if "/" not in repo:
-            continue
-        if args.only_missing and repo in before:
-            have_q = all(os.path.exists(os.path.join(cards_dir, "%s.md" % q.replace("/", "_")))
-                         for q in rungs.repo_names(m))
-            if have_q:
-                continue
+    items = [(repo, m) for repo, m in reg.items() if "/" in repo]
+    if args.only_missing:
+        items = [
+            (repo, m) for repo, m in items
+            if repo not in before or not all(
+                os.path.exists(os.path.join(cards_dir, "%s.md" % q.replace("/", "_")))
+                for q in rungs.repo_names(m)
+            )
+        ]
+
+    def fetch_model(item):
+        repo, m = item
         text = get(RAW % repo, "card-%s" % repo.replace("/", "_"),
                    args.max_age, args.refresh)
         keep(repo, text)
         # an entry is written even with no card at all: the hub metadata below
         # answers "what is this and who publishes it" for the image and speech
         # models, which have no benchmark table anywhere
-        out[repo] = card_entry(before.get(repo), text,
-                               hub_meta(repo, args.max_age, args.refresh),
-                               repo, [(m.get("name") or {}).get("short")],
-                               hub_evals(repo, args.max_age, args.refresh))
-        claimed, unmatched = out[repo]["claimed"], out[repo]["unmatched"]
+        entry = card_entry(before.get(repo), text,
+                           hub_meta(repo, args.max_age, args.refresh),
+                           repo, [(m.get("name") or {}).get("short")],
+                           hub_evals(repo, args.max_age, args.refresh))
+        claimed, unmatched = entry["claimed"], entry["unmatched"]
         # the quant repo is what actually gets run, and it does not always say
         # the same thing as the base repo. EVERY quant repo's body is kept, not
         # just the first one's: a registry note hangs off a rung and quotes the
         # card of the repo that rung came out of, and ISTA-DASLab's benchmark
         # table is on the third entry of a ladder
         for i, qrepo in enumerate(rungs.repo_names(m)):
-            if qrepo in kept:
+            with keep_lock:
+                already = qrepo in kept
+            if already and i:
                 continue
             qtext = get(RAW % qrepo, "qcard-%s" % qrepo.replace("/", "_"),
                         args.max_age, args.refresh)
-            keep(qrepo, qtext)
+            if not already:
+                keep(qrepo, qtext)
             if i or not qtext:
                 # a first quant card that did not arrive keeps what it said last
                 continue
             qsets = sampler_sets(qtext)
             if qsets:
-                out[repo]["quant_repo"] = qrepo
-                out[repo]["quant_samplers"] = qsets
+                entry["quant_repo"] = qrepo
+                entry["quant_samplers"] = qsets
             else:
-                out[repo].pop("quant_repo", None)
-                out[repo].pop("quant_samplers", None)
+                entry.pop("quant_repo", None)
+                entry.pop("quant_samplers", None)
         print("  %-40s %d claimed, %d unmatched, %s summary, %d highlights"
               % (repo, len(claimed), len(unmatched),
-                 "no" if not out[repo]["summary"] else "a",
-                 len(out[repo]["highlights"])), file=sys.stderr)
+                 "no" if not entry["summary"] else "a",
+                 len(entry["highlights"])), file=sys.stderr)
+        return repo, entry
+
+    if len(items) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=capture.DEFAULT_FETCH_JOBS) as pool:
+            fetched = list(pool.map(fetch_model, items))
+    else:
+        fetched = [fetch_model(it) for it in items]
+    out = {repo: entry for repo, entry in fetched}
 
     # a model the registry stopped carrying keeps its card: what it claimed is
     # still what it claimed

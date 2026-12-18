@@ -4818,7 +4818,7 @@ music and sound-effect generation models (audio.cpp --family)
 | 7 | moss-soundeffect v2 | Q8_0 audio-cpp | 3.7 | audio.cpp | 0% | **-** |
 | 8 | mulacover | Q8_0 audio-cpp | 7.7 | audio.cpp | 0% | **-** |
 | 9 | stable audio 3 | Q8_0 audio-cpp | 3.3 | audio.cpp | 0% | **-** |
-| 10 | yue2 | Q8_0 audio-cpp | 4.0 | audio.cpp | 0% | **-** |
+| 10 | yue2 | Q8_0 audio-cpp | 14.4 | audio.cpp | 0% | **-** |
 
 ### audio to audio
 

@@ -36,19 +36,27 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
-CACHE = os.environ.get("AIMBOT_CACHE_DIR") or os.path.join(
+DEFAULT_CACHE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), ".cache"
 )
-# client-error statuses cached in .meta so --max-age skips repeated misses
+# client-error statuses cached in .meta so --max-age / --immutable skips repeated misses
 NEGATIVE_CODES = frozenset(("401", "403", "404", "410"))
+# how long an --immutable URL remembers a 404/401 before checking again
+IMMUTABLE_NEG_AGE = 48 * 3600
+
+
+def cache_dir():
+    return os.environ.get("AIMBOT_CACHE_DIR") or DEFAULT_CACHE
 
 
 def paths(url, key):
     name = key or hashlib.sha256(url.encode()).hexdigest()[:20]
     safe = "".join(c if c.isalnum() or c in "-._" else "_" for c in name)
-    return os.path.join(CACHE, safe + ".body"), os.path.join(CACHE, safe + ".meta")
+    base = cache_dir()
+    return os.path.join(base, safe + ".body"), os.path.join(base, safe + ".meta")
 
 
 def load_meta(p):
@@ -59,21 +67,127 @@ def load_meta(p):
         return {}
 
 
-def cleanup(body_p, meta_p):
+def cleanup(*files):
     """Drop curl's scratch files. Only the 200 path used to, so a cache that
     revalidated a lot accumulated one header dump per url and never swept."""
-    for p in (body_p + ".new", meta_p + ".hdr"):
+    for p in files:
         try:
             os.remove(p)
         except FileNotFoundError:
             pass
 
 
-def emit(body_p, as_path):
+def read_cached(body_p, as_path):
     if as_path:
-        print(body_p)
-    else:
-        sys.stdout.write(open(body_p, encoding="utf-8", errors="replace").read())
+        return body_p
+    with open(body_p, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def _write_meta(meta_p, data):
+    tmp = "%s.%d.%d.tmp" % (meta_p, os.getpid(), threading.get_ident())
+    try:
+        with open(tmp, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, meta_p)
+    finally:
+        cleanup(tmp)
+
+
+def fetch(url, key=None, refresh=False, max_age=0, immutable=False,
+          timeout="90", headers=(), as_path=False, log=sys.stderr):
+    """Fetch a URL through the local cache; return body text (or path), or None on failure."""
+    def note(msg):
+        if log is not None:
+            print(msg, file=log)
+
+    os.makedirs(cache_dir(), exist_ok=True)
+    body_p, meta_p = paths(url, key)
+    meta = load_meta(meta_p)
+    have = os.path.exists(body_p)
+
+    if have and not refresh and immutable:
+        note("cache immutable %s" % url[:70])
+        return read_cached(body_p, as_path)
+
+    if have and not refresh and max_age:
+        age = time.time() - os.path.getmtime(body_p)
+        if age < max_age:
+            note("cache fresh (%ds old) %s" % (age, url[:70]))
+            return read_cached(body_p, as_path)
+
+    neg_window = max_age or (IMMUTABLE_NEG_AGE if immutable else 0)
+    if not have and not refresh and neg_window and meta.get("status"):
+        age = time.time() - meta.get("fetched", 0)
+        if age < neg_window:
+            note("cache negative (%s, %ds old) %s" % (meta["status"], age, url[:70]))
+            return None
+
+    tag = "%d.%d" % (os.getpid(), threading.get_ident())
+    new_p = "%s.%s.new" % (body_p, tag)
+    hdr_p = "%s.%s.hdr" % (meta_p, tag)
+    cmd = ["curl", "-sL", "--max-time", str(timeout), "-o", new_p,
+           "-w", "%{http_code}", "-D", hdr_p]
+    for h in headers:
+        cmd += ["-H", h]
+    if have and not refresh:
+        if meta.get("etag"):
+            cmd += ["-H", "If-None-Match: " + meta["etag"]]
+        if meta.get("last_modified"):
+            cmd += ["-H", "If-Modified-Since: " + meta["last_modified"]]
+    cmd.append(url)
+
+    # 429 means we are asking too fast; back off rather than losing the record
+    code = ""
+    try:
+        for attempt in range(4):
+            code = subprocess.run(cmd, capture_output=True, text=True).stdout.strip()
+            if code != "429":
+                break
+            wait = 5 * (2 ** attempt)
+            note("429 rate limited, sleeping %ds (attempt %d/4) %s"
+                 % (wait, attempt + 1, url[:50]))
+            time.sleep(wait)
+
+        if code == "304" and have:
+            note("304 not modified %s" % url[:70])
+            # a 304 IS a confirmation the body is current, so restamp it. without
+            # this `--max-age` never short-circuits anything that has revalidated
+            # once, and the huggingface collectors pay 289 conditional requests a
+            # run to be told nothing changed
+            os.utime(body_p, None)
+            meta["fetched"] = int(time.time())
+            _write_meta(meta_p, meta)
+            return read_cached(body_p, as_path)
+
+        ok = code.startswith("2") and os.path.exists(new_p) and os.path.getsize(new_p) > 0
+        if not ok:
+            if have:
+                note("fetch failed (%s), serving stale cache: %s" % (code, url[:60]))
+                return read_cached(body_p, as_path)
+            if code in NEGATIVE_CODES:
+                _write_meta(meta_p, {"url": url, "status": int(code),
+                                     "fetched": int(time.time())})
+            note("fetch failed (%s) and no cache: %s" % (code, url))
+            return None
+
+        os.replace(new_p, body_p)
+        hdrs = {}
+        try:
+            with open(hdr_p, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if ":" in line:
+                        k, v = line.split(":", 1)
+                        hdrs[k.strip().lower()] = v.strip()
+        except Exception:
+            pass
+        _write_meta(meta_p, {"url": url, "etag": hdrs.get("etag"),
+                             "last_modified": hdrs.get("last-modified"),
+                             "fetched": int(time.time())})
+        note("%s fetched %d bytes %s" % (code, os.path.getsize(body_p), url[:60]))
+        return read_cached(body_p, as_path)
+    finally:
+        cleanup(new_p, hdr_p)
 
 
 def main():
@@ -92,93 +206,15 @@ def main():
                     help="print the cached file's path instead of its body (binary payloads)")
     args = ap.parse_args()
 
-    os.makedirs(CACHE, exist_ok=True)
-    body_p, meta_p = paths(args.url, args.key)
-    meta = load_meta(meta_p)
-    have = os.path.exists(body_p)
-
-    if have and not args.refresh and args.immutable:
-        print("cache immutable %s" % args.url[:70], file=sys.stderr)
-        emit(body_p, args.path)
-        return
-
-    if have and not args.refresh and args.max_age:
-        age = time.time() - os.path.getmtime(body_p)
-        if age < args.max_age:
-            print("cache fresh (%ds old) %s" % (age, args.url[:70]), file=sys.stderr)
-            emit(body_p, args.path)
-            return
-
-    if not have and not args.refresh and args.max_age and meta.get("status"):
-        age = time.time() - meta.get("fetched", 0)
-        if age < args.max_age:
-            sys.exit("cache negative (%s, %ds old) %s" % (meta["status"], age, args.url[:70]))
-
-    cmd = ["curl", "-sL", "--max-time", args.timeout, "-o", body_p + ".new",
-           "-w", "%{http_code}", "-D", meta_p + ".hdr"]
-    for h in args.header:
-        cmd += ["-H", h]
-    if have and not args.refresh:
-        if meta.get("etag"):
-            cmd += ["-H", "If-None-Match: " + meta["etag"]]
-        if meta.get("last_modified"):
-            cmd += ["-H", "If-Modified-Since: " + meta["last_modified"]]
-    cmd.append(args.url)
-
-    # 429 means we are asking too fast; back off rather than losing the record
-    for attempt in range(4):
-        code = subprocess.run(cmd, capture_output=True, text=True).stdout.strip()
-        if code != "429":
-            break
-        wait = 5 * (2 ** attempt)
-        print("429 rate limited, sleeping %ds (attempt %d/4) %s"
-              % (wait, attempt + 1, args.url[:50]), file=sys.stderr)
-        time.sleep(wait)
-
-    if code == "304" and have:
-        print("304 not modified %s" % args.url[:70], file=sys.stderr)
-        cleanup(body_p, meta_p)
-        # a 304 IS a confirmation the body is current, so restamp it. without
-        # this `--max-age` never short-circuits anything that has revalidated
-        # once, and the huggingface collectors pay 289 conditional requests a
-        # run to be told nothing changed
-        os.utime(body_p, None)
-        meta["fetched"] = int(time.time())
-        with open(meta_p, "w") as f:
-            json.dump(meta, f)
-        emit(body_p, args.path)
-        return
-
-    ok = code.startswith("2") and os.path.exists(body_p + ".new") \
-        and os.path.getsize(body_p + ".new") > 0
-    if not ok:
-        cleanup(body_p, meta_p)
-        if have:
-            print("fetch failed (%s), serving stale cache: %s" % (code, args.url[:60]),
-                  file=sys.stderr)
-            emit(body_p, args.path)
-            return
-        if code in NEGATIVE_CODES:
-            with open(meta_p, "w") as f:
-                json.dump({"url": args.url, "status": int(code), "fetched": int(time.time())}, f)
-        sys.exit("fetch failed (%s) and no cache: %s" % (code, args.url))
-
-    os.replace(body_p + ".new", body_p)
-    hdrs = {}
-    try:
-        for line in open(meta_p + ".hdr", encoding="utf-8", errors="replace"):
-            if ":" in line:
-                k, v = line.split(":", 1)
-                hdrs[k.strip().lower()] = v.strip()
-    except Exception:
-        pass
-    with open(meta_p, "w") as f:
-        json.dump({"url": args.url, "etag": hdrs.get("etag"),
-                   "last_modified": hdrs.get("last-modified"), "fetched": int(time.time())}, f)
-    cleanup(body_p, meta_p)
-    print("%s fetched %d bytes %s" % (code, os.path.getsize(body_p), args.url[:60]),
-          file=sys.stderr)
-    emit(body_p, args.path)
+    res = fetch(args.url, key=args.key, refresh=args.refresh, max_age=args.max_age,
+                immutable=args.immutable, timeout=args.timeout,
+                headers=args.header, as_path=args.path, log=sys.stderr)
+    if res is None:
+        sys.exit(1)
+    if args.path:
+        print(res)
+    else:
+        sys.stdout.write(res)
 
 
 if __name__ == "__main__":

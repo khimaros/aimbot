@@ -45,6 +45,7 @@ import re
 import struct
 import subprocess
 import sys
+import urllib.parse
 
 import capture
 import rungs
@@ -155,10 +156,7 @@ def arch_support(repo, arch, ref, table):
 
 
 def get(url, key, max_age, refresh):
-    cmd = [os.path.join(HERE, "httpcache"), url, "--key", key, "--max-age", str(max_age)]
-    if refresh:
-        cmd.append("--refresh")
-    out = subprocess.run(cmd, stdout=subprocess.PIPE, text=True).stdout
+    out = capture.http_fetch(url, key=key, max_age=max_age, refresh=refresh)
     try:
         return json.loads(out) if out else None
     except ValueError:
@@ -233,12 +231,11 @@ def gguf_arch(blob):
 def file_arch(repo, name, max_age, refresh):
     """The architecture one gguf FILE declares, read from its own header."""
     key = "arch-%s-%s" % (repo.replace("/", "_"), name.replace("/", "_"))
-    cmd = [os.path.join(HERE, "httpcache"), GGUF_FILE % (repo, name),
-           "--key", key, "--max-age", str(max_age), "--path",
-           "--header", "Range: bytes=0-%d" % (GGUF_HEAD_BYTES - 1)]
-    if refresh:
-        cmd.append("--refresh")
-    path = subprocess.run(cmd, stdout=subprocess.PIPE, text=True).stdout.strip()
+    url = GGUF_FILE % (repo, urllib.parse.quote(name, safe="/"))
+    path = capture.http_fetch(
+        url, key=key, max_age=max_age, refresh=refresh, as_path=True,
+        headers=("Range: bytes=0-%d" % (GGUF_HEAD_BYTES - 1),),
+    )
     if not path or not os.path.exists(path):
         return None
     with open(path, "rb") as f:
@@ -247,7 +244,7 @@ def file_arch(repo, name, max_age, refresh):
 
 def repo_files(repo, max_age, refresh):
     """Every .gguf in a repo, from the tree API fetch-gguf-sizes also reads."""
-    rows = get(TREE % repo, "tree-%s" % repo.replace("/", "_"), max_age, refresh)
+    rows = get(TREE % repo, "hf-%s" % repo.replace("/", "_"), max_age, refresh)
     if not isinstance(rows, list):
         return []
     return [r["path"] for r in rows

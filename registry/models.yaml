@@ -7613,9 +7613,12 @@ models:
       in b13445 (PR 35028), with built-in mtp drafting in b13448 (PR 35052). prefer
       ggml-org (`MXFP4` with bf16 core, or imatrix `IQ2_M`) or lmstudio-community
       (`MXFP4_MOE` with q8_0 core), which bundle the full 102-line chat template, bf16
-      `mmproj`, and mtp head; atomicchat omits `mmproj`, mtp, and the full template,
-      mrfakename's `mistral5` ladder runs on fakerybakery's `nemochonk` fork, and
-      danil-van's mc quants target ds4 PR 1421.
+      `mmproj`, and built-in mtp head; unsloth ships native mxfp4 experts (`UD-Q8_K_XL`
+      bf16 core, `UD-Q4_K_XL` q8_0 core) with bf16/f16 `mmproj` and an upgraded 187-line
+      chat template, but splits mtp into separate `mtp-*.gguf` sidecars (loading `-md`
+      duplicates embedding and output weights). atomicchat omits `mmproj`, mtp, and the
+      full template, mrfakename's `mistral5` ladder runs on fakerybakery's `nemochonk`
+      fork, and danil-van's mc quants target ds4 PR 1421.
     repos:
     - repo: ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF
       files:
@@ -7629,6 +7632,13 @@ models:
           note: '{gib}; native mxfp4 routed experts with q8_0 core, built-in mtp head, bf16 mmproj, and full 102-line chat template'
         BF16:
           note: '{gib}; native mxfp4 routed experts with bf16 core, built-in mtp head, and bf16 mmproj'
+    - repo: unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF
+      speculative: false
+      files:
+        UD-Q8_K_XL:
+          note: '{gib}; native mxfp4 routed experts with bf16 core, bf16/f16 mmproj, and upgraded 187-line chat template (llama-server media markers and response_format); omits built-in mtp (separate `mtp-*-BF16.gguf` sidecar needs `-md`)'
+        UD-Q4_K_XL:
+          note: '{gib}; native mxfp4 routed experts with q8_0 core, bf16/f16 mmproj, and upgraded 187-line chat template; omits built-in mtp (separate `mtp-*-Q8_0.gguf` sidecar needs `-md`)'
     - repo: AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF
       speculative: false
       chat_template: mistralai-NemoChonk.jinja

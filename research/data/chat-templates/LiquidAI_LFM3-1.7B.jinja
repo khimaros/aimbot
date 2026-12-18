@@ -195,14 +195,8 @@
     {%- else -%}
     {{- "<|im_start|>" + message.role + "\n" -}}
     {%- if message.role == "assistant" -%}
-        {%- generation -%}
         {%- set thinking = message.thinking if message.thinking is defined else message.reasoning if message.reasoning is defined else message.reasoning_content -%}
         {%- set keep_thinking = preserve_thinking or loop.index0 > ns.last_user_index -%}
-        {%- if thinking is defined and keep_thinking -%}
-            {{- "<think>" + (thinking or "") + "</think>" -}}
-        {%- elif keep_thinking and "</think>" not in (message.get("content") if message.get("content") is string else "") -%}
-            {{- "<think></think>" -}}
-        {%- endif -%}
         {%- set _cfm_tag = "CONTINUE_FINAL_MESSAGE_TAG " -%}
         {%- set _has_cfm = false -%}
         {%- set content = "" -%}
@@ -215,6 +209,17 @@
             {%- endif -%}
             {%- set content = "<think></think>" + content -%}
         {%- endif -%}
+        {%- if thinking is defined and keep_thinking -%}
+            {%- set content = "<think>" + (thinking or "") + "</think>" + content -%}
+        {%- elif keep_thinking and "</think>" not in (message.get("content") if message.get("content") is string else "") -%}
+            {%- set content = "<think></think>" + content -%}
+        {%- endif -%}
+        {%- set prefill = "<think></think>" if not enable_thinking and content.startswith("<think></think>") else "<think>" -%}
+        {%- if content.startswith(prefill) -%}
+            {{- prefill -}}
+            {%- set content = content[prefill | length:] -%}
+        {%- endif -%}
+        {%- generation -%}
         {%- if content.endswith(_cfm_tag) -%}
             {%- set _has_cfm = true -%}
             {%- set _trunc_len = (content | length) - (_cfm_tag | length) -%}
