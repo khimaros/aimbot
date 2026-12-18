@@ -2414,11 +2414,13 @@ test('a lookup table is not counted as weights the curve was fitted on', () => {
   const had = measured[next.repo];
   measured[next.repo] = [{points: [[2, 0.5], [9, 1]], metric: 'planted',
                           quant_repo: nq.repo, discounts: true}];
+  CORE.rosterSetMeasured(next.repo, measured[next.repo]);
   try {
     eq(curveFor(next, nq).kind, 'measured', 'the planted sweep speaks for it');
     eq(retentionBpw(next, nq), rungBpw(nq), 'and it reads the whole file');
   } finally {
     if (had) measured[next.repo] = had; else delete measured[next.repo];
+    CORE.rosterSetMeasured(next.repo, had || null);
   }
 
   // and the discount every row is scored at uses the same number
@@ -3106,6 +3108,7 @@ test('a short measured curve defers to the fitted one below its range', () => {
   const sweep = {points: [[5, 0.99], [8, 0.997], [16, 1]], kind: 'score', metric: 'synthetic',
                  quant_repo: quantChoices(m)[0].repo, discounts: true};
   D.retention.measured[m.repo] = [sweep];
+  CORE.rosterSetMeasured(m.repo, [sweep]);
   clearScores();
   try {
     const own = curveFor(m);
@@ -3127,6 +3130,7 @@ test('a short measured curve defers to the fitted one below its range', () => {
       + own.points[0][1] + ' against the fit\'s ' + interpAt(fit, below).toFixed(3));
   } finally {
     delete D.retention.measured[m.repo];
+    CORE.rosterSetMeasured(m.repo, null);
     clearScores();
   }
 });
@@ -3552,6 +3556,8 @@ test('the video roster is measured on the video arenas', () => {
   try {
     h3.facets['aa-t2v.elo'].cohort_from = 'board';
     h3.facets['lmarena-t2v.rating'].cohort_from = 'board';
+    CORE.rosterLoad(D);
+    wasmSyncedKey = null;
     clearScores();
     const ps = scored(h3);
     ok(ps.provisional, 'board-ranked facet marks score provisional: ' + JSON.stringify(ps));
@@ -3562,6 +3568,8 @@ test('the video roster is measured on the video arenas', () => {
     else h3.facets['aa-t2v.elo'].cohort_from = origAa;
     if (origLm === undefined) delete h3.facets['lmarena-t2v.rating'].cohort_from;
     else h3.facets['lmarena-t2v.rating'].cohort_from = origLm;
+    CORE.rosterLoad(D);
+    wasmSyncedKey = null;
     clearScores();
   }
   filters.mods = new Set(DEFAULT_MODALITIES);
@@ -4077,22 +4085,22 @@ test('a model mainline cannot load says where to go instead', () => {
   eq(pickedRuntime(nano).k, 'llama.cpp',
      'operate picks mainline llama.cpp for mistral 5 nano');
   const nanoPick = pickedQuant(nano);
-  ok(nanoPick && nanoPick.repo.startsWith('lmstudio-community/'),
-     'operate picks compact native-lossless lmstudio-community MXFP4_MOE rung by default');
+  ok(nanoPick && nanoPick.repo.startsWith('ggml-org/') && nanoPick.quant === 'MXFP4',
+     'operate picks official ggml-org MXFP4 (BF16 core) rung by default');
   ok(opApplicableOffloads(nano, pickedRuntime(nano), nanoPick).some(o => o.k === 'experts'),
      'llama.cpp exposes MoE experts offload controls in operate for mistral 5 nano');
   const nanoOp = tabOperate(nano);
   eq(nanoOp.includes('non-mainline llama.cpp build required'), false,
      'operate tab does not mark mainline b13445 rung as non-mainline');
-  ok(nanoOp.includes('llama-server') && nanoOp.includes('--hf-repo lmstudio-community/'),
-     'operate tab emits llama-server command for lmstudio-community MXFP4_MOE');
+  ok(nanoOp.includes('llama-server') && nanoOp.includes('--hf-repo ggml-org/'),
+     'operate tab emits llama-server command for ggml-org MXFP4');
   ok(nanoOp.includes('--spec-type draft-mtp'),
-     'operate tab emits built-in draft-mtp for lmstudio-community rung');
+     'operate tab emits built-in draft-mtp for ggml-org rung');
   eq(nanoOp.includes('--chat-template-file'), false,
-     'operate tab omits --chat-template-file when lmstudio-community bundles the full template');
+     'operate tab omits --chat-template-file when ggml-org bundles the full template');
   const nanoPi = JSON.parse(piProvider(nano, nanoPick, pickedProfile(nano), true));
   eq(nanoPi.providers.local.models[0].input.join(','), 'text,image',
-     'pi snippet includes image when lmstudio-community GGUF repo ships mmproj');
+     'pi snippet includes image when ggml-org GGUF repo ships mmproj');
   // "what loads it" on operate reflects the picked mainline rung, not mrfakename's fork
   const loadsAt = nanoOp.indexOf('<h3>what loads it</h3>');
   const loadsSec = loadsAt !== -1 ? nanoOp.slice(loadsAt) : '';
@@ -4903,6 +4911,25 @@ test('the page loads aimbot-core wasm and builds operate commands through it', (
      'wasm rankedRows matches js sorted(expand(visible()))');
   ok(Array.isArray(CORE.rosterFilterCounts(rosterState())),
      'wasm rosterFilterCounts answers');
+  // verify per-model roster helpers delegate directly to aimbot.wasm
+  const hits = {};
+  const watched = ['rosterPlacement', 'rosterPerf', 'rosterCurve', 'rosterScore', 'rosterSortRungs'];
+  const orig = {};
+  watched.forEach(k => {
+    orig[k] = CORE[k];
+    hits[k] = 0;
+    CORE[k] = (...a) => { hits[k]++; return orig[k](...a); };
+  });
+  try {
+    placement(m, pick);
+    perfEstimate(m, pick);
+    curveFor(m, pick);
+    score(m);
+    byQuality(quantChoices(m), m);
+  } finally {
+    watched.forEach(k => { CORE[k] = orig[k]; });
+  }
+  watched.forEach(k => ok(hits[k] > 0, k + ' invoked through aimbot.wasm'));
   RESET();
 });
 
@@ -5302,16 +5329,16 @@ test('quality discounting prefers measured -> kld -> native lossless before gene
   const mimoMxfp4 = quantChoices(mimo).find(c => c.quant === 'MXFP4');
   ok(mimoMxfp4 && mimoMxfp4.nativeLossless, 'mimo v2.6 flash MXFP4 is marked nativeLossless');
 
-  // Mistral 5 Nano is native MXFP4: pick native MXFP4_MOE (~51 GiB, 100%) over bloated upcast Q8_0 (~94 GiB),
-  // and prefer mainline lmstudio-community (with mmproj + MTP) over AtomicChat (no mmproj/MTP) and mrfakename (fork)
+  // Mistral 5 Nano is native MXFP4: pick official ggml-org MXFP4 (~55.8 GiB, bit-exact BF16 core, 100%)
+  // over upcast Q8_0 (~94 GiB), Q8_0-core lmstudio-community, AtomicChat (no mmproj/MTP), and mrfakename (fork)
   setHardware({...DEFAULT_HARDWARE, budget: 0, reserve: 0, sram: 0, minCtx: 0});
   filters.engines = new Set();
   const m5n = model('mistral 5 nano');
   const m5q = activeQuant(m5n);
-  ok(m5q && m5q.quant === 'MXFP4_MOE' && m5q.nativeLossless,
-     'mistral 5 nano picks native MXFP4_MOE over upcast Q8_0: ' + JSON.stringify(m5q && {q: m5q.quant, nl: m5q.nativeLossless, gib: m5q.gib}));
-  eq(m5q && m5q.repo, 'lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF',
-     'mistral 5 nano prefers mainline lmstudio-community (mmproj + MTP) over AtomicChat and mrfakename fork');
+  ok(m5q && m5q.quant === 'MXFP4' && m5q.nativeLossless,
+     'mistral 5 nano picks native MXFP4 over upcast Q8_0: ' + JSON.stringify(m5q && {q: m5q.quant, nl: m5q.nativeLossless, gib: m5q.gib}));
+  eq(m5q && m5q.repo, 'ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'mistral 5 nano prefers official ggml-org (BF16 core + mmproj + MTP) over lmstudio-community, AtomicChat, and mrfakename fork');
   const m5q8 = quantChoices(m5n).find(c => c.quant === 'Q8_0');
   eq(m5q8 && m5q8.nativeLossless, false, 'upcast Q8_0 on mistral 5 nano is not nativeLossless');
 
@@ -5429,8 +5456,22 @@ test('multi-signal quant selection prefers runtime tier, compact lossless, capab
   // 1. Runtime compatibility tier: mainline > upstream llama.cpp PR (maintainer > community) > prebuilt fork > ad-hoc fork / fork_type
   const m5n = model('mistral 5 nano');
   const m5q = activeQuant(m5n);
-  eq(m5q && m5q.repo, 'lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF',
-     'mistral 5 nano prefers mainline lmstudio-community (mmproj + MTP) over AtomicChat and mrfakename fork');
+  eq(m5q && m5q.repo, 'ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'mistral 5 nano prefers official ggml-org (BF16 core + mmproj + MTP) under best quant');
+  eq(m5q && m5q.quant, 'MXFP4', 'mistral 5 nano picks ggml-org native MXFP4');
+  // when 55.8 GiB does not fit (64 GiB box with 10 GiB reserve), fall back cleanly to 51.4 GiB lmstudio-community MXFP4_MOE
+  setHardware({...DEFAULT_HARDWARE, budget: 64, reserve: 10, sram: 0, minCtx: 0, cap: 'none', floor: 'none'});
+  const m5tight = activeQuant(m5n);
+  eq(m5tight && m5tight.repo, 'lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'mistral 5 nano falls back to lmstudio-community MXFP4_MOE when ggml-org MXFP4 exceeds budget');
+  // under best perf with a 4b floor on unlimited RAM, faster Q8_0-core lmstudio-community MXFP4_MOE beats BF16-core ggml-org MXFP4
+  setHardware({...DEFAULT_HARDWARE, budget: 0, reserve: 0, sram: 0, minCtx: 0, cap: 'none', floor: 'q4'});
+  bestPerf = true;
+  const m5perf = activeQuant(m5n);
+  eq(m5perf && m5perf.repo, 'lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'mistral 5 nano picks faster lmstudio-community MXFP4_MOE under best perf with 4b floor');
+  bestPerf = false;
+  setHardware({...DEFAULT_HARDWARE, budget: 0, reserve: 0, sram: 0, minCtx: 0, cap: 'none', floor: 'none'});
 
   const inkMini = model('inkling 2 mini');
   const inkMiniQ = activeQuant(inkMini);

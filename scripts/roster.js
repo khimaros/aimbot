@@ -20,6 +20,42 @@
 // that a reader of the registry would want to argue with.
 
 let D = null;                       // the payload
+let NODE_CORE = null;               // bare-node wasm core, initialized in module tail
+let wasmSyncedKey = null;
+const wasmCore = () => (typeof CORE !== 'undefined' && CORE) || NODE_CORE;
+const rungRef = c => c ? {
+  repo: c.repo, quant: c.quant, file: c.file || '',
+  gib: c.gib ?? null, bpw: c.bpw ?? null,
+} : null;
+const expRef = m => m && m._q !== undefined ? rungRef(m._q) : null;
+const findRung = (m, ref) => {
+  if (!m || !ref) return null;
+  const cs = quantChoices(m);
+  return (ref.file && cs.find(c => c.repo === ref.repo && c.quant === ref.quant && c.file === ref.file))
+    || cs.find(c => c.repo === ref.repo && c.quant === ref.quant) || null;
+};
+const serializeOpts = o => o ? {
+  engine: o.engine || null,
+  offload: o.offload ? [...o.offload] : null,
+  lazy: o.lazy,
+  fitMode: o.fitMode,
+  sram: o.sram,
+  ctx: o.ctx,
+} : null;
+const wasmStateKey = () => JSON.stringify([
+  budget, reserve, sram, fitMode, [...offload], minCtx, cap, floor,
+  effective, lazy, allQuants, bestPerf, bandwidth, sramBw, nvmeBw, flops,
+  sort.k, sort.dir, W,
+  filters.q, [...filters.pubs], [...filters.mods], [...filters.flags],
+  [...filters.engines], [...filters.licenses], filters.minParams, filters.maxParams,
+]);
+function syncWasm() {
+  const k = wasmStateKey();
+  if (k !== wasmSyncedKey) {
+    wasmCore().rosterSync(rosterState());
+    wasmSyncedKey = k;
+  }
+}
 let W = {};                         // facet key -> weight
 // where the table starts: the best score first, which is the question the page
 // is built to answer. the page overwrites this from localStorage once it
@@ -152,33 +188,18 @@ const runtimeOffloads = eng => {
   const rt = (RUNTIMES || []).find(r => r.k === eng);
   return (rt && rt.offload) || [];
 };
-function rungSelectedEngines(m, q) {
-  if (!m || !q) return [];
-  const all = [...rungEngines(m, q, crispasrNamed(m))];
-  if (filters.engines.size) {
-    const picked = all.filter(e => filters.engines.has(e));
-    if (picked.length) return picked;
+const runtimeSupportsOffload = (m, q, kind) => {
+  if (!m || !q) {
+    return (RUNTIMES || []).some(r => (!filters.engines.size || filters.engines.has(r.k))
+                                      && (r.offload || []).includes(kind));
   }
-  return all.length ? all : (m.engines || []);
-}
-const runtimeSupportsOffload = (m, q, kind) =>
-  !m || !q ? (RUNTIMES || []).some(r => (!filters.engines.size || filters.engines.has(r.k))
-                                        && (r.offload || []).includes(kind))
-           : rungSelectedEngines(m, q).some(e => runtimeOffloads(e).includes(kind));
+  syncWasm();
+  return wasmCore().rosterCanOffload(m.repo, rungRef(q), kind, true);
+};
 function canOffload(m, q, kind) {
-  if (!offload.has(kind)) return false;
-  if (kind === 'lookup' && (!lazy || !(q && q.lookupGib > 0))) return false;
-  if (!runtimeSupportsOffload(m, q, kind)) return false;
-  if (kind === 'experts' || kind === 'experts-nvme') {
-    return !!(m && (m.facts.experts || 0) > 1 && routedFrac(m) > 0);
-  }
-  if (kind === 'layers') {
-    return !!(m && (m.kind === 'text' || m.kind === 'decision' || (m.facts.layers || 0) > 0));
-  }
-  if (kind === 'components') {
-    return !!(m && (m.kind === 'image' || m.kind === 'video') && (m.components || []).length > 0);
-  }
-  return true;
+  if (!m || !q) return false;
+  syncWasm();
+  return wasmCore().rosterCanOffload(m.repo, rungRef(q), kind, false);
 }
 function routedFrac(m) {
   if (!m || !((m.facts.experts || 0) > 1)) return 0;
@@ -193,146 +214,17 @@ const lazyGib = (q, m) => q && q.lookupGib
   ? q.lookupGib : 0;
 const residentGib = (q, m) => q && q.gib ? Math.max(0, q.gib - lazyGib(q, m)) : q && q.gib;
 let budget = null;                  // gib of vram, or null
-// weights are not the whole resident set: the kv cache grows with context and
-// the compute buffers are not free either. what is left after that reserve is
-// what a quant has to fit in, which is why build-tables budgets 105 of a 128gb
-// box rather than 128.
 let reserve = 0;
 const usable = () => budget === null ? null : Math.max(0, budget - reserve);
 
-// memory placement of one rung across vram, system ram, and nvme, grounded in
-// the user's offload choices and what the selected runtimes actually support.
-// optional `opts` overrides engine, offload set, lazy, fitMode, sram, or ctx
-// (used by the operate tab when inspecting or adjusting one runtime's command).
+// memory placement of one rung across vram, system ram, and nvme (computed in rust/wasm).
 function placement(m, q, vramRoomOverride, opts) {
-  const out = {fits: false, tier: 'none', vramGib: 0, ramGib: 0, nvmeGib: 0,
-               expsRamFrac: 0, expsNvmeGib: 0, expsNvmeFrac: 0, layersRamFrac: 0,
-               nCpuMoe: 0, cpuMoe: false, ngl: null, cpuOffloadGb: 0, offloadToCpu: false};
-  if (!q || !q.gib) return out;
-  const o = opts || {};
-  const eng = o.engine || null;
-  const offSet = o.offload || offload;
-  const lazyOn = o.lazy !== undefined ? o.lazy : lazy;
-  const fm = o.fitMode !== undefined ? o.fitMode : fitMode;
-  const sr = o.sram !== undefined ? o.sram : sram;
-  const supports = kind => eng
-    ? runtimeOffloads(eng).includes(kind)
-    : runtimeSupportsOffload(m, q, kind);
-  const allow = kind => {
-    if (!offSet.has(kind)) return false;
-    if (kind === 'lookup' && (!lazyOn || !(q && q.lookupGib > 0))) return false;
-    if (!supports(kind)) return false;
-    if (kind === 'experts' || kind === 'experts-nvme') {
-      return !!(m && (m.facts.experts || 0) > 1 && routedFrac(m) > 0);
-    }
-    if (kind === 'layers') {
-      return !!(m && (m.kind === 'text' || m.kind === 'decision' || (m.facts.layers || 0) > 0));
-    }
-    if (kind === 'components') {
-      return !!(m && (m.kind === 'image' || m.kind === 'video') && (m.components || []).length > 0);
-    }
-    return true;
-  };
-  const nvmeGib = q.lookupGib && allow('lookup') ? q.lookupGib : 0;
-  const wGib = Math.max(0, q.gib - nvmeGib);
-  out.nvmeGib = nvmeGib;
-  if (!budget) {
-    out.fits = true;
-    out.vramGib = wGib;
-    out.tier = nvmeGib > 0 ? 'vram+nvme' : 'vram';
-    return out;
-  }
-  const useCtx = o.ctx !== undefined ? o.ctx : wantCtx(m);
-  const vramRoom = vramRoomOverride !== undefined
-    ? vramRoomOverride : usable() - kvGib(m, useCtx) - draftGib(m, q);
-  if (wGib <= vramRoom) {
-    out.fits = true;
-    out.vramGib = wGib;
-    out.tier = nvmeGib > 0 ? 'vram+nvme' : 'vram';
-    return out;
-  }
-  const sramRoom = sr > 0 ? sr : 0;
-  const allowHybrid = fm !== 'vram';
-  if (sramRoom > 0 && allowHybrid && vramRoom > 0) {
-    const spill = wGib - vramRoom;
-    // 1. sparse MoE routed experts -> system ram (--n-cpu-moe / --cpu-moe)
-    if (allow('experts')) {
-      const rf = routedFrac(m);
-      const expsGib = wGib * rf;
-      const coreGib = wGib - expsGib;
-      if (rf > 0 && coreGib <= vramRoom && spill <= expsGib && spill <= sramRoom) {
-        const frac = spill / expsGib;
-        const nMoe = m.facts.moe_layers || m.facts.layers || 0;
-        out.fits = true;
-        out.tier = 'hybrid';
-        out.vramGib = vramRoom;
-        out.ramGib = spill;
-        out.expsRamFrac = frac;
-        out.cpuMoe = frac >= 0.98 || nMoe === 0;
-        out.nCpuMoe = nMoe > 0 ? Math.min(nMoe, Math.max(1, Math.ceil(frac * nMoe))) : 0;
-        return out;
-      }
-    }
-    // 2. diffusion text encoder / vae -> system ram (--offload-to-cpu)
-    const compMinVram = Math.min(wGib, Math.max(COMP_MIN_VRAM_GIB, wGib * COMP_MIN_VRAM_FRAC));
-    if (allow('components') && spill <= sramRoom && vramRoom >= compMinVram) {
-      out.fits = true;
-      out.tier = 'hybrid';
-      out.vramGib = vramRoom;
-      out.ramGib = spill;
-      out.offloadToCpu = true;
-      return out;
-    }
-    // 3. general layer split -> system ram (-ngl / --cpu-offload-gb)
-    if ((fm === 'any-ram' || fm === 'all') && allow('layers')
-        && spill <= sramRoom && vramRoom >= 1.0) {
-      const frac = spill / wGib;
-      const layers = m.facts.layers || 0;
-      out.fits = true;
-      out.tier = 'split';
-      out.vramGib = vramRoom;
-      out.ramGib = spill;
-      out.layersRamFrac = frac;
-      out.ngl = layers > 0 ? Math.max(0, Math.floor((1 - frac) * layers)) : 0;
-      out.cpuOffloadGb = Math.ceil(spill);
-      return out;
-    }
-  }
-  // 4. sparse MoE routed experts -> nvme via mmap / lru cache (--load-mode mmap)
-  if (allow('experts-nvme') && vramRoom > 0) {
-    const rf = routedFrac(m);
-    const expsGib = wGib * rf;
-    const coreGib = wGib - expsGib;
-    const sramCache = (allowHybrid && sramRoom > 0 && allow('experts')) ? sramRoom : 0;
-    const memRoom = vramRoom + sramCache;
-    const minCacheGib = Math.min(
-      expsGib,
-      Math.max(MOE_NVME_MIN_CACHE_GIB, expsGib * MOE_NVME_MIN_CACHE_FRAC),
-    );
-    if (rf > 0 && coreGib <= vramRoom && (memRoom - coreGib) >= minCacheGib) {
-      const cacheGib = Math.min(expsGib, memRoom - coreGib);
-      const expsNvmeGib = Math.max(0, expsGib - cacheGib);
-      const resGib = coreGib + cacheGib;
-      const vramUsed = Math.min(vramRoom, resGib);
-      const ramUsed = Math.max(0, resGib - vramUsed);
-      out.fits = true;
-      out.tier = 'nvme-lru';
-      out.vramGib = vramUsed;
-      out.ramGib = ramUsed;
-      out.expsNvmeGib = expsNvmeGib;
-      out.expsNvmeFrac = expsGib > 0 ? expsNvmeGib / expsGib : 0;
-      out.expsRamFrac = expsGib > 0 ? ramUsed / expsGib : 0;
-      if (ramUsed > 0) {
-        const nonVramFrac = Math.min(1, (ramUsed + expsNvmeGib) / expsGib);
-        const nMoe = m.facts.moe_layers || m.facts.layers || 0;
-        out.cpuMoe = nonVramFrac >= 0.98 || nMoe === 0;
-        out.nCpuMoe = nMoe > 0 ? Math.min(nMoe, Math.max(1, Math.ceil(nonVramFrac * nMoe))) : 0;
-      }
-      return out;
-    }
-  }
-  out.vramGib = wGib;
-  return out;
+  syncWasm();
+  return wasmCore().rosterPlacement(
+    m ? m.repo : '', rungRef(q),
+    vramRoomOverride === undefined ? null : vramRoomOverride,
+    serializeOpts(opts),
+  );
 }
 
 // the quant ladder's ceiling and floor, and every other default, come from
@@ -380,236 +272,42 @@ const laddered = m => m.kind === 'text';
 // text models keep the bpw comparison, because there the tag is the thing that
 // lies: unsloth's UD-Q8_K_XL is genuinely ~11.8 bpw and the ceiling excludes it
 // correctly, which a tag reading `Q8` would undo.
-const TAG_BITS = /^(?:UD-|AD-)?(?:(?:BF|F)(\d+)|I?Q(\d+))/i;
-const tagBits = tag => {
-  const m = TAG_BITS.exec(tag || '');
-  return m ? +(m[1] || m[2]) : null;
-};
-const capBits = () => {
-  if (cap == null || cap === '' || cap === 'none') return Infinity;
-  if (typeof cap === 'string' && /^[qf]/i.test(cap)) {
-    const n = +cap.slice(1);
-    if (Number.isFinite(n) && n > 0) return n;
-  }
-  const b = capBpw();
-  return Number.isFinite(b) ? b : Infinity;
-};
-
 function affordable(m, all, room) {
-  const fits = all.filter(c => c.gib && (room === Infinity
-    ? true : placement(m, c, room).fits));
-  if (!laddered(m)) {
-    // a PREFERENCE, so it yields rather than emptying the list: pyannote
-    // publishes one f32 file and nothing else, and a ceiling that hid it would
-    // report the model as not fitting a box with room for it fifty times over
-    const bits = capBits();
-    const under = fits.filter(c => (tagBits(c.quant) ?? 0) <= bits);
-    return under.length ? under : fits;
-  }
-  const ceiling = capBpw(), bottom = m.native_low_bpw ? 0 : floorBpw();
-  return fits.filter(c => !c.bpw
-    || (rungBpw(c) <= ceiling && rungBpw(c) >= bottom));
+  if (!all || !all.length) return [];
+  syncWasm();
+  const r = room === Infinity || room === undefined ? null : room;
+  return wasmCore().rosterSortRungs(m.repo, 'affordable', all.map(rungRef), r).map(i => all[i]);
 }
 
-// how far `bpw` may sit from the tensor table before it stops being evidence.
-// the two agree within noise on 1671 of 1687 text rungs, so this is about the
-// handful where the denominator is wrong rather than about rounding.
 const BPW_DISAGREE = 0.25;
-
-// WHAT A RUNG IS WORTH, in one number, because three questions ask it and were
-// being answered twice: which rung a row reads as, whether a rung clears the
-// ceiling and the floor, and how much of the model's quality survives the
-// quantization. they read the same bits per weight now, so the page cannot rank
-// a rung as its best offering and discount it as a worse one in the next column
-// -- and it cannot rank by file size at all, which is the other reason this had
-// to be one number: the pool spans publishers, and a bigger FILE stopped
-// meaning more bits the moment a second repo's packing entered the list.
-//
-// `bpw` is file size over `params_total_b`, and that denominator describes the
-// CHECKPOINT rather than the file: minicpm-v 4.6 counts its vision encoder,
-// ships it as a separate mmproj and the language half alone in the gguf, so
-// every rung reads 1.7x too cheap and its F16 sat under a q8 ceiling at a
-// computed 9.32 against a true 16. lfm2.5 2.6b is the same fault inverted -- a
-// drafter folded into the file inflates it, its Q4_0 reads 9.45 against a true
-// 4.70, and a q6 ceiling hid a rung that clears it while the quality curve
-// credited the target with the head's bits.
-//
-// where the tensor table disagrees it wins, because it counted what is in the
-// file. where they agree the nominal figure stands: the ceilings are calibrated
-// against that scale, and swapping wholesale would throw qwen3.5-0.8b's Q4_K_S
-// out of `max q4` on a 10% difference. reading the TAG instead is no fix
-// either -- gpt-oss ships mxfp4 under an F16 name at a true 4.48 bpw, which
-// belongs under a q8 ceiling and which a tag test would have excluded.
-//
-// bytes that are not the target's weights are excluded from this number by the
-// tensor table rather than by a discount of their own: speculative decoding is
-// output-preserving, so a drafter costs room and buys speed -- which is what
-// `draftGib` and `draftYield` are for -- and taking quality for it as well
-// would charge the same file twice.
 const rungBpw = c => c.realBpw && c.bpw
   && Math.abs(c.realBpw - c.bpw) / c.bpw > BPW_DISAGREE ? c.realBpw : c.bpw;
 
-// best first, on what the discount says each rung KEEPS, and then on bits. the
-// two agree while every rung is read on one curve; once a publisher's own sweep
-// answers for its rungs and the fit for everybody else's they part, and ranking
-// on bits picked agentionai's AP-Q5_K_M of qwen3.8 flash next over unsloth rungs
-// its own ladder scored higher. two rungs worth the same are separated by
-// whether the build can draft -- equal quality and half the tokens per second
-// is not a tie -- then by the smaller download, then by repo so that the order
-// does not depend on which publisher's listing the size table happened to read
-// first. a rung with no bits figure at all -- a repo with no tensor table and no
-// parameter count -- ranks last rather than inventing a position. a natively
-// low-bpw model pays no discount, so bits alone rank it
-//
-// quality is a property of the TYPE, and which publisher's file of that type to
-// read is the registry's call: repos are listed most preferred first. leejet's
-// Q8_0 of qwen image 2.1 measured 8.643 bpw against unsloth's 8.591, so the fit
-// read leejet however the registry ordered them. each rung is ranked at the best
-// its type reaches in the list, then by registry order, then on its own figures
-// runtime compatibility tier for a rung (higher is better):
-//   4: mainline llama.cpp (or non-llama.cpp model with no fork/patch override)
-//   3: upstream ggml-org/llama.cpp PR, merged or active maintainer-authored
-//   2: upstream ggml-org/llama.cpp PR, active community or unprobed offline
-//   1: tracked prebuilt fork (unslothai/llama.cpp)
-//   0: ad-hoc fork, custom patch, closed-unmerged PR, non-llama.cpp PR, or fork_type
-function runtimeTier(rungRt, modelRt, hasForkType) {
-  if (hasForkType) return 0;
-  const rt = (rungRt && typeof rungRt === 'object') ? rungRt
-    : ((modelRt && typeof modelRt === 'object') ? modelRt : null);
-  if (!rt || rt.mainline !== false) return 4;
-  const fork = rt.fork || '';
-  const patch = rt.patch || '';
-  const tracking = rt.tracking || '';
-  if (!fork && !patch && tracking.includes('github.com/ggml-org/llama.cpp/pull/')) {
-    const st = rt.pr_state || '';
-    if (st === 'closed') return 0;
-    if (st === 'merged' || (rt.pr_maintainer && !rt.pr_draft)) return 3;
-    return 2;
-  }
-  if (fork === 'https://github.com/unslothai/llama.cpp') return 1;
-  return 0;
-}
-
 const byQuality = (list, m) => {
-  const bits = c => (rungBpw(c) ? retentionBpw(m, c) : null) ?? -1;
-  const kept = c => m.native_low_bpw || !rungBpw(c) ? 0 : retention(retentionBpw(m, c), m, c);
-  const order = (m.repos || []).map(r => r.repo);
-  const rank = c => order.includes(c.repo) ? order.indexOf(c.repo) : order.length;
-  const baseOrg = String(m.repo || '').split('/')[0].toLowerCase();
-  const pubTier = c => {
-    const org = String(c.repo || '').split('/')[0].toLowerCase();
-    return (org === baseOrg || TRUSTED_PUBLISHERS.has(org)) ? 2 : 1;
-  };
-  const modIn = (m.modalities && m.modalities.input) || [];
-  const multimodal = modIn.some(x => x === 'image' || x === 'video' || x === 'audio');
-  const needMmproj = multimodal && list.some(c => c.hasMmproj);
-  const mm = c => (needMmproj && c.hasMmproj) ? 1 : 0;
-  const nr = c => (m.kind === 'decision' && c.nativeReadout) ? 1 : 0;
-  const bkey = c => c.nativeLossless ? (c.rtTier + ':1:') : (c.rtTier + ':0:' + c.quant);
-  const best = {};
-  list.forEach(c => {
-    const t = best[bkey(c)] ||= {kept: -Infinity, nl: 0, bits: -Infinity};
-    t.kept = Math.max(t.kept, kept(c));
-    if (c.nativeLossless) t.nl = 1;
-    t.bits = Math.max(t.bits, bits(c));
-  });
-  return [...list].sort((a, b) => (b.rtTier - a.rtTier)
-  || (best[bkey(b)].kept - best[bkey(a)].kept)
-  || (best[bkey(b)].nl - best[bkey(a)].nl)
-  || (a.nativeLossless ? 0 : (best[bkey(b)].bits - best[bkey(a)].bits))
-  || (nr(b) - nr(a))
-  || (mm(b) - mm(a))
-  || ((a.speculative === false ? 1 : 0) - (b.speculative === false ? 1 : 0))
-  || (pubTier(b) - pubTier(a))
-  || (a.nativeLossless ? (kept(b) - kept(a)) : 0)
-  || (a.nativeLossless ? ((a.gib ?? Infinity) - (b.gib ?? Infinity)) : 0)
-  || (rank(a) - rank(b))
-  || (kept(b) - kept(a))
-  || ((b.nativeLossless ? 1 : 0) - (a.nativeLossless ? 1 : 0))
-  || (a.nativeLossless ? 0 : (bits(b) - bits(a)))
-  || ((a.gib ?? Infinity) - (b.gib ?? Infinity))
-  || String(a.repo).localeCompare(String(b.repo))
-  || String(a.quant).localeCompare(String(b.quant)));
+  if (!list || list.length < 2) return [...(list || [])];
+  syncWasm();
+  return wasmCore().rosterSortRungs(m.repo, 'quality', list.map(rungRef)).map(i => list[i]);
 };
 
-// context to serve, and what its kv cache costs. the geometry comes from each
-// model's own config: full-attention layers hold a cache that grows with the
-// context, windowed layers hold at most their window, and a linear-attention
-// layer holds a fixed state that does not scale at all. counting every layer
-// as global would overstate gemma 4 31b several times over.
 let KV_BYTES = 2;                   // f16 keys and values, llama.cpp's default
 let minCtx = 0;
 
-// what one token costs in cache, per layer that holds one. latent attention
-// keeps a single compressed vector instead of a key and a value per head, and
-// costing it the naive way overstates kimi k3 by 24.7x, ling 3.0 flash by
-// 14.2x and deepseek v4 flash by 1.8x -- always as "this will not fit".
 const kvPerToken = a => a.latent
   ? a.latent * KV_BYTES : 2 * a.kv_heads * a.head_dim * KV_BYTES;
 
 function kvGib(m, ctx) {
-  const a = m.facts.attn;
-  if (!a || !ctx) return 0;
-  const perTok = kvPerToken(a);
-  const windowed = a.window ? a.other_layers * Math.min(ctx, a.window) : 0;
-  return perTok * (a.full_layers * ctx + windowed) / (1024 ** 3);
+  if (!m || !ctx) return 0;
+  syncWasm();
+  return wasmCore().rosterKvGib(m.repo, ctx);
 }
 
-// what it was trained on, as opposed to what yarn extends it to. gpt-oss is
-// the case that makes the difference worth a column: 4096 trained, 131072
-// reported, a factor of 32 of extrapolation between them.
 const trainCtx = m => m.facts.context_trained || m.facts.context_native;
-
-// a window shorter than the context asked for is NOT a reason a model does not
-// fit. `fits vram` is a control about MEMORY, and it took three rounds to stop
-// answering it with a context mismatch.
-//
-// first: a model publishing NO window has not failed to reach one, and `|| 0`
-// said it had, so the whole non-text roster read as `does not fit` on a box
-// with 128gib free. second: breeze-tts-2 is 3.2gib at Q8_0 and declares 2048 --
-// the text its encoder takes -- and failed a 131072 demand along with most of
-// the speech roster, so the demand was kept for `kind: text` alone. third, and
-// the owner's ruling: embeddinggemma is a text model of 0.3gib with a 2048
-// window, and it was hidden on that same box. the context asked for is what a
-// reader would like held, not a bar a model has to clear.
-//
-// so the one thing that hides a model is the box: the cache at the context
-// asked for, beside the weights, not fitting. and the cache charged against a
-// model is the one it can hold -- asking for 131072 tokens against a
-// 2048-token window bills for a cache that cannot exist. this reads the
-// EXTENDED window, since that is what llama.cpp serves out of the gguf without
-// a flag; whether the extrapolated part is worth having is the reader's call,
-// and the two columns put both numbers in front of them.
 const wantCtx = m => m.facts.context_native
   ? Math.min(minCtx, m.facts.context_native) : minCtx;
 
-// the longest context whose cache fits beside the weights. windowed layers cap
-// at their window, so past that only the full-attention layers keep growing.
 function fitContext(m) {
-  const q = activeQuant(m), a = m.facts.attn, native = m.facts.context_native;
-  if (!budget || !q || !q.gib || !a || !native) return null;
-  const p = placement(m, q);
-  let vramUsed;
-  if (p.expsNvmeGib > 0) {
-    const wGib = residentGib(q, m);
-    const expsGib = wGib * routedFrac(m);
-    const coreGib = wGib - expsGib;
-    const minCacheGib = Math.min(
-      expsGib,
-      Math.max(MOE_NVME_MIN_CACHE_GIB, expsGib * MOE_NVME_MIN_CACHE_FRAC),
-    );
-    vramUsed = Math.min(p.vramGib, coreGib + Math.max(0, minCacheGib - p.ramGib));
-  } else {
-    vramUsed = p.ramGib > 0 ? p.vramGib : residentGib(q, m);
-  }
-  const room = (usable() - vramUsed - draftGib(m, q)) * (1024 ** 3);
-  if (room <= 0) return 0;
-  const perTok = kvPerToken(a);
-  const windowed = a.window ? a.other_layers * a.window * perTok : 0;
-  const ctx = (room - windowed) / (perTok * a.full_layers);
-  // never above the trained window: going past it needs rope scaling, which is
-  // the consumer's decision rather than a number this page can report
-  return Math.max(0, Math.min(native, Math.floor(ctx)));
+  syncWasm();
+  return wasmCore().rosterFitContext(m.repo, expRef(m));
 }
 
 // every (repo, quant) this model can be read as: each of its repos, every rung
@@ -637,7 +335,6 @@ function quantChoices(m) {
                    nativeLossless: !!a.native_lossless,
                    hasMmproj: !!r.mmproj,
                    nativeReadout: !!(r.readout && r.readout.kind === 'native'),
-                   rtTier: runtimeTier(a.runtime, m.runtime, !!a.fork_type),
                    role: r.role, speculative: r.speculative, crispasr: r.crispasr,
                    // a package audio.cpp installs, which only it loads, and a
                    // pinned file it does not read
@@ -683,43 +380,17 @@ const rungDrafts = c => c.speculative !== false;
 // fastest first, for `best perf`: highest effective turn throughput, then decode
 // speed, then vram-resident before ram-spilled, then smaller resident size, then
 // quality tiebreak so identical-speed rungs keep the better quant/publisher.
-const PERF_TIE_EPS = 1e-9;
 const byPerf = (list, m) => {
-  const qual = byQuality(list, m);
-  const qIdx = new Map(qual.map((c, i) => [c, i]));
-  const sc = new Map(list.map(c => {
-    const pe = perfEstimate(m, c);
-    const tg = tgAt(m, c, 0);
-    const p = placement(m, c);
-    return [c, {
-      perf: pe ? pe.tps : -1,
-      tg: tg ?? -1,
-      ram: p.ramGib > 0 ? 1 : 0,
-      res: residentGib(c, m) ?? Infinity,
-      qi: qIdx.get(c) ?? 0,
-    }];
-  }));
-  const cmpDesc = (a, b) => Math.abs(b - a) > PERF_TIE_EPS ? b - a : 0;
-  const cmpAsc = (a, b) => Math.abs(a - b) > PERF_TIE_EPS ? a - b : 0;
-  return [...list].sort((a, b) => {
-    const sa = sc.get(a), sb = sc.get(b);
-    return cmpDesc(sa.perf, sb.perf)
-      || cmpDesc(sa.tg, sb.tg)
-      || (sa.ram - sb.ram)
-      || cmpAsc(sa.res, sb.res)
-      || (sa.qi - sb.qi);
-  });
+  if (!list || list.length < 2) return [...(list || [])];
+  syncWasm();
+  return wasmCore().rosterSortRungs(m.repo, 'perf', list.map(rungRef)).map(i => list[i]);
 };
 
-const pickBest = (list, m) => (bestPerf ? byPerf(list, m) : byQuality(list, m))[0] || null;
-
 function bestOf(m, all) {
-  if (!all.length) return null;
-  if (!all.some(c => c.gib)) return byQuality(all, m)[0];
-  if (!budget) return pickBest(affordable(m, all, Infinity), m) || byQuality(all, m)[0];
-  const room = usable() - kvGib(m, wantCtx(m)) - draftGib(m);
-  const fits = affordable(m, all, room);
-  return fits.length ? pickBest(fits, m) : null;
+  if (!all || !all.length) return null;
+  syncWasm();
+  const idx = wasmCore().rosterSortRungs(m.repo, 'best_of', all.map(rungRef));
+  return idx.length ? all[idx[0]] : null;
 }
 
 let bestRungState = null;
@@ -737,7 +408,8 @@ function bestRung(m) {
     bestRungCache = new WeakMap();
   }
   if (bestRungCache.has(m)) return bestRungCache.get(m);
-  const q = bestOf(m, rungPool(m));
+  syncWasm();
+  const q = findRung(m, wasmCore().rosterBestRung(m.repo));
   bestRungCache.set(m, q);
   return q;
 }
@@ -830,93 +502,29 @@ function rungEngines(m, c, named) {
 // file crispasr serves and off the speaker list that file carries.
 const FALLBACK_ENGINE = 'audio.cpp';
 function rungPool(m) {
-  const all = quantChoices(m);
-  if (!filters.engines.size) return all;
-  const named = crispasrNamed(m);
-  const loads = c => [...rungEngines(m, c, named)].filter(e => filters.engines.has(e));
-  const pool = all.filter(c => loads(c).length);
-  const others = pool.filter(c => loads(c).some(e => e !== FALLBACK_ENGINE));
-  return others.length ? others : pool;
+  syncWasm();
+  return wasmCore().rosterRungPool(m.repo).map(r => findRung(m, r)).filter(Boolean);
 }
 
-// which rung a ROW is being read as. an expanded row carries its own; a model
-// row asks for the best that fits.
 const activeQuant = m => m._q !== undefined ? m._q : bestRung(m);
-
-// the rung a row NAMES when the fit has no answer. where no rung clears the
-// budget the smallest rung anyone publishes is what the quant, gib and bpw
-// columns read, because a cell saying `does not fit` answers `fits vram` from a
-// column about which file the row is about -- and said it loudest when that
-// filter was switched off, to somebody who had just said they were not asking.
-// the miss is marked rather than hidden: `fits vram` is where no fits lives, and
-// `gib` here is how far over the box the closest rung still is.
-//
-// DISPLAY ONLY. the retention behind a quality score stays on `activeQuant`, and
-// the reason is measurable: scoring the models that fit nothing at their
-// smallest rung moves their facets, and percentiles are a rank over the whole
-// roster, so 80.3 became 85.6 for a model that fits fine -- models filtered out
-// of the view re-ranking the ones in it. a rung nobody can load may be named;
-// it does not get to move a ranking.
 const readQuant = m => activeQuant(m) || smallestRung(m);
 
 function smallestRung(m) {
-  const all = rungPool(m);
-  const sized = all.filter(c => c.gib);
-  // a repo that publishes no sizes has not failed to be small, and the lowest
-  // rung by type is the answer that does not invent a measurement
-  if (!sized.length) return byQuality(all, m).slice(-1)[0] || null;
-  return sized.reduce((a, b) => (residentGib(b, m) < residentGib(a, m) ? b : a));
+  syncWasm();
+  return findRung(m, wasmCore().rosterSmallestRung(m.repo));
 }
-// an entry with no quants at all -- onnx-only weights the roster carries to say
-// what it is MISSING -- has no size to weigh, and answering "does it fit" with
-// `no` states something the data does not. it passes here, and the runtime
-// filter, which is the one that means unservable, is what hides it. `fits vram`
-// is on by default, so getting this wrong makes those entries unreachable.
-// and the same answer is owed to an entry no selected runtime loads at all:
-// three of the speech roster name no engine anybody has written down, so their
-// pool is empty the moment a runtime is picked, and "does not fit" would be a
-// claim about memory backed by a fact about runtimes.
-const fitsBudget = m => !budget || !quantChoices(m).length || !rungPool(m).length
-  || !!activeQuant(m);
 
-// what goes after the colon in `repo:TAG`, which llama.cpp resolves against a
-// type name or a filename. the type where the rung has one, the filename where
-// it does not -- a vae or a voice embedding ships at one precision and names no
-// rung, so its `quant:` is absent rather than holding the filename it used to.
+const fitsBudget = m => {
+  syncWasm();
+  return wasmCore().rosterFitsBudget(m.repo);
+};
+
 const hfTag = q => (q.quant || q.file);
-
-// who built the gguf, which is the repo's owner and usually NOT the model's
-// publisher: most rungs here are unsloth's or bartowski's work over somebody
-// else's weights, and whose build you are about to download is part of the
-// answer to which quant fits.
 const quantAuthor = q => (q.repo || '').split('/')[0];
 
-// every rung the reader is being offered, best first.
-// with `fits vram` on that is what clears the budget, the ceiling and the floor:
-// the same test the fit uses, without the last step that picks one, so `every
-// quant that fits` and `the one that fits` can never disagree about what fits.
-// with it OFF the page is not being asked what fits, and a ladder that still
-// stopped at the budget would be answering a question somebody turned off -- it
-// read as a fact about the model the size of the box they stopped caring about.
-// the row keeps READING one rung, because one row names one quant.
 function fittingQuants(m) {
-  const all = rungPool(m);
-  if (!all.length) return [];
-  if (!budget || !all.some(c => c.gib)) {
-    const q = readQuant(m);
-    return q ? [q] : [];
-  }
-  if (!filters.flags.has('fits')) {
-    // a rung nobody weighed is not a rung that failed the weighing, so it stays
-    // on the ladder rather than dropping out with the fit
-    return byQuality(all, m);
-  }
-  // the SAME room the fit charges, drafter included: a ladder that bills only
-  // the weights offers rungs the row could never read, and deepseek v4 flash
-  // was handing out UD-IQ3_S at 108.1 of a 116 gib box that the draft file
-  // takes past the end
-  const room = usable() - kvGib(m, wantCtx(m)) - draftGib(m);
-  return byQuality(affordable(m, all, room), m);
+  syncWasm();
+  return wasmCore().rosterFittingQuants(m.repo).map(r => findRung(m, r)).filter(Boolean);
 }
 
 // one row per model, or one per (model, quant). the expanded row inherits the
@@ -955,7 +563,6 @@ let SRAM_BANDWIDTHS = [];
 let NVME_BANDWIDTHS = [];
 let FLOPSES = [];
 let HARDWARE_PRESETS = [];
-let TRUSTED_PUBLISHERS = new Set();
 let bandwidth = 0;
 let sramBw = 90;
 let nvmeBw = 7;
@@ -963,434 +570,103 @@ let flops = 0;
 let allQuants = false;             // one row per model, or one per rung offered
 let bestPerf = false;              // pick fastest fitting rung instead of highest quality
 
-// standard interactive turn shape for the aggregate `perf` metric: 4k prompt +
-// 512 generated tokens at 16k working context (capped to each model's window).
-const PERF_PROMPT = 4096;
 const PERF_GEN = 512;
-const PERF_WORK_CTX = 16384;
-// effective nvme lookup transfer+latency equivalent per decode token (~0.57 ms
-// at gen4 7 gb/s * 0.50 efficiency) when lazy tables are paged off disk.
-const NVME_LOOKUP_GB = 0.002;
-const PREFILL_RAM_BATCH = 64;
-const MOE_NVME_MIN_CACHE_GIB = 4.0;
-const MOE_NVME_MIN_CACHE_FRAC = 0.15;
-const MOE_LRU_ZIPF = 1.5;
-const COMP_MIN_VRAM_GIB = 2.0;
-const COMP_MIN_VRAM_FRAC = 0.40;
-// calibrated mapping from per-token kl divergence against reference to coding
-// retention (rmse 0.021 over qwen3.8 27b coding + terminal-bench sweeps).
-const KLD_RETENTION_C = 3.0;
-const KLD_RETENTION_P = 1.15;
-const KLD_REF_BPW_FLOOR = 8.0;
-const KLD_MAX_REF_FLOOR = 0.01;
-const ARCH_NEFF_RATIO = 2.0;
 const NATIVE_LOSSLESS_SRC = {source: 'native checkpoint precision (lossless MXFP4/BF16 weights)',
                              file: 'scripts/build-viewer'};
 
-// share of per-token active parameters belonging to routed MoE experts.
-function activeRoutedShare(m, q) {
-  const a = activeB(m);
-  const rf = routedFrac(m);
-  if (!a || !rf) return 1;
-  const rawTot = m.facts.params_total_b ?? m.params.advertised_total_b ?? a;
-  const coreTot = rawTot * (1 - (q.lookup || 0));
-  const activeExps = (coreTot > a && (m.facts.experts || 0) > 1 && m.facts.experts_active)
-    ? Math.min(a, coreTot * rf * (m.facts.experts_active / m.facts.experts))
-    : a * rf;
-  return Math.min(1, Math.max(0, activeExps / a));
-}
-
-// share of per-token active weight bytes resident in system ram under the
-// current placement (routed expert offload or general layer split).
-function activeRamShare(m, q, p) {
-  if (!p || !(p.ramGib > 0)) return 0;
-  if (p.expsRamFrac > 0) return Math.min(1, Math.max(0, activeRoutedShare(m, q) * p.expsRamFrac));
-  if (p.layersRamFrac > 0) return Math.min(1, Math.max(0, p.layersRamFrac));
-  return 0;
-}
-
-// share of per-token active weight bytes missing the resident lru cache and
-// streamed off nvme under skewed (zipfian) MoE routing.
-function activeNvmeExpShare(m, q, p) {
-  if (!p || !(p.expsNvmeFrac > 0)) return 0;
-  const missFrac = Math.pow(p.expsNvmeFrac, MOE_LRU_ZIPF);
-  return Math.min(1, Math.max(0, activeRoutedShare(m, q) * missFrac));
-}
-
-// decode tokens/sec at a given context length across vram, system ram, and nvme
-// tiers. reduces identically to `y * eff / (weights + kv)` when vram-resident.
+// decode, prefill, and aggregate interactive turn performance (computed in rust/wasm).
 function tgAt(m, q, ctx, opts) {
-  const a = activeB(m);
-  const bpw = q && (rungBpw(q) || q.realBpw);
-  if (!bandwidth || !q || !bpw || a === undefined) return null;
-  const p = placement(m, q, undefined, opts);
-  const vramEff = bandwidth * 1e9 * BW_EFFICIENCY;
-  const totalBytes = a * 1e9 * bpw / 8;
-  const ramShare = activeRamShare(m, q, p);
-  const nvmeExpShare = activeNvmeExpShare(m, q, p);
-  const vramShare = Math.max(0, 1 - ramShare - nvmeExpShare);
-  const vramBytes = totalBytes * vramShare;
-  const ramBytes = totalBytes * ramShare;
-  const nvmeExpBytes = totalBytes * nvmeExpShare;
-  const kvBytes = ctx > 0 ? kvGib(m, ctx) * (1024 ** 3) : 0;
-  let t = (vramBytes + kvBytes) / vramEff;
-  if (ramBytes > 0) {
-    const sramEff = (sramBw || 90) * 1e9 * SRAM_EFFICIENCY;
-    t += ramBytes / sramEff;
-  }
-  if (nvmeExpBytes > 0) {
-    const nvmeEff = (nvmeBw || 7) * 1e9 * NVME_EFFICIENCY;
-    if (nvmeEff > 0) t += nvmeExpBytes / nvmeEff;
-  }
-  if (p.nvmeGib > 0) {
-    const nvmeEff = (nvmeBw || 7) * 1e9 * NVME_EFFICIENCY;
-    if (nvmeEff > 0) t += (NVME_LOOKUP_GB * 1e9) / nvmeEff;
-  }
-  const y = draftYield(m, q);
-  return t > 0 ? y / t : null;
+  if (!m || !q || activeB(m) === undefined) return null;
+  syncWasm();
+  return wasmCore().rosterPerf({
+    repo: m.repo, kind: 'tg_at', rung: rungRef(q), ctx: ctx || 0, opts: serializeOpts(opts),
+  });
 }
 
-// two bounds rather than one number. decode reads the active weights every
-// step, and the whole cache with them -- which starts empty and ends up the
-// bigger half for a model that skimped on gqa. `empty` is the figure everyone
-// quotes; `full` is what it decays to with the context you asked for resident.
 function tgTps(m) {
-  const q = activeQuant(m);
-  if (!q) return null;
-  const empty = tgAt(m, q, 0);
-  if (empty === null) return null;
-  const full = tgAt(m, q, wantCtx(m)) ?? empty;
-  return {empty, full, draft: draftYield(m, q), tier: placement(m, q).tier};
+  if (!m || activeB(m) === undefined) return null;
+  syncWasm();
+  return wasmCore().rosterPerf({repo: m.repo, kind: 'tg', exp: expRef(m)});
 }
 
-// prefill tokens/sec at a given prompt length (0 = linear-only bound; >0 adds
-// quadratic attention flops over full/windowed layers and cpu ram weight stream).
 function ppAt(m, q, promptCtx, opts) {
-  const a = activeB(m);
-  if (!flops || a === undefined) return null;
-  const computeEff = flops * 1e12 * FLOPS_EFFICIENCY;
-  let attnFlops = 0;
-  if (promptCtx > 0 && m.facts.attn && m.facts.hidden) {
-    const g = m.facts.attn;
-    const fullAttn = (g.full_layers || 0) * promptCtx;
-    const winAttn = g.window ? (g.other_layers || 0) * Math.min(promptCtx, g.window) : 0;
-    attnFlops = 2 * m.facts.hidden * (fullAttn + winAttn);
-  }
-  let t = (2 * a * 1e9 + attnFlops) / computeEff;
-  const p = q ? placement(m, q, undefined, opts) : null;
-  const ramShare = q ? activeRamShare(m, q, p) : 0;
-  const nvmeExpShare = q ? activeNvmeExpShare(m, q, p) : 0;
-  if (ramShare > 0 || nvmeExpShare > 0) {
-    const bpw = rungBpw(q) || q.realBpw || 4;
-    const activeBytes = a * 1e9 * bpw / 8;
-    if (ramShare > 0) {
-      const sramEff = (sramBw || 90) * 1e9 * SRAM_EFFICIENCY;
-      t += ((activeBytes * ramShare) / sramEff) / PREFILL_RAM_BATCH;
-    }
-    if (nvmeExpShare > 0) {
-      const nvmeEff = (nvmeBw || 7) * 1e9 * NVME_EFFICIENCY;
-      if (nvmeEff > 0) t += ((activeBytes * nvmeExpShare) / nvmeEff) / PREFILL_RAM_BATCH;
-    }
-  }
-  return t > 0 ? 1 / t : null;
+  if (!m || activeB(m) === undefined) return null;
+  syncWasm();
+  return wasmCore().rosterPerf({
+    repo: m.repo, kind: 'pp_at', rung: rungRef(q), ctx: promptCtx || 0, opts: serializeOpts(opts),
+  });
 }
 
 function ppTps(m) {
-  return ppAt(m, activeQuant(m), 0);
+  if (!m || activeB(m) === undefined) return null;
+  syncWasm();
+  return wasmCore().rosterPerf({repo: m.repo, kind: 'pp', exp: expRef(m)});
 }
 
-// aggregate computational performance: effective wall-clock output tokens/sec
-// for a standard interactive turn (4k prompt prefill + 512 reply at 16k working
-// context, capped to the model's window), accounting for attention geometry,
-// kv cache bandwidth, speculative draft yield, and vram/ram/nvme offloading.
-function perfEstimate(m, q = activeQuant(m), opts) {
-  const a = activeB(m);
-  if (a === undefined || (!bandwidth && !flops)) return null;
-  const capCtx = m.facts.context_native || minCtx || PERF_WORK_CTX;
-  const promptTok = Math.min(PERF_PROMPT, capCtx);
-  const want = opts && opts.ctx !== undefined ? opts.ctx : wantCtx(m);
-  const workCtx = Math.min(PERF_WORK_CTX, want || capCtx);
-  const tgWork = q && bandwidth ? tgAt(m, q, workCtx, opts) : null;
-  const ppPrompt = flops ? ppAt(m, q, promptTok, opts) : null;
-  if (tgWork === null && ppPrompt === null) return null;
-  let tpsVal, ttft = 0, gen = 0;
-  if (tgWork !== null && ppPrompt !== null) {
-    ttft = promptTok / ppPrompt;
-    gen = PERF_GEN / tgWork;
-    tpsVal = PERF_GEN / (ttft + gen);
-  } else if (tgWork !== null) {
-    gen = PERF_GEN / tgWork;
-    tpsVal = tgWork;
-  } else {
-    ttft = promptTok / ppPrompt;
-    tpsVal = ppPrompt / 16;
-  }
-  return {tps: tpsVal, ttft, gen, tgWork, ppPrompt,
-          promptTok, workCtx, tier: q ? placement(m, q, undefined, opts).tier : 'vram'};
-}
-
-// the curve for ONE RUNG -- the one scored, unless a caller names another: the
-// sweep of that rung's own repo where the curves file marks one `discounts`, the
-// median of the measured curves once enough models have one, and build-tables'
-// fitted curve otherwise. which one answered is never hidden.
-//
-// a sweep measures FILES, not a model. ISTA's card scores its own GSQ-RCO rungs
-// of qwen3.8 27b and unsloth's UD rungs over the same three benchmarks and they
-// differ by more than eight points of task average at 2.5 bpw, so lending one
-// family's curve to another's rung would report a number nobody measured. a
-// rung out of another repo stays on the fit, so a model can be read on two
-// curves at once, and two rungs on different curves can rank fewer bits higher;
-// the page names the curve of every rung so that reads as two measurements.
-//
-// `discounts` is an allowlist because most sweeps here are not the publisher
-// measuring the files on offer: ISTA's three-benchmark table and byteshape's
-// suite are shown on the quantization tab and multiply nothing. and a sweep
-// stops answering for a rung its publisher has since replaced, which the
-// curve's `ref.superseded` lists.
-const answers = (c, q) => !!(c.discounts && q && c.quant_repo === q.repo
-  && !((c.ref || {}).superseded || []).includes(q.quant));
-
-const kldToRetention = kl => Math.exp(-KLD_RETENTION_C * Math.pow(Math.max(0, kl), KLD_RETENTION_P));
-const cleanKldCurve = c => {
-  if (!c || (c.metric || '').toLowerCase() !== 'kl divergence') return false;
-  const pts = c.points || [];
-  if (pts.length < 2) return false;
-  const last = pts[pts.length - 1];
-  return !(last[0] >= KLD_REF_BPW_FLOOR && last[1] > KLD_MAX_REF_FLOOR);
-};
-const kldPointsOf = new WeakMap();
-function kldRetentionPoints(c) {
-  if (!kldPointsOf.has(c)) {
-    kldPointsOf.set(c, monotone((c.points || []).map(([x, kl]) => [x, kldToRetention(kl)])));
-  }
-  return kldPointsOf.get(c);
-}
-const kldAnswers = (c, q) => !!(cleanKldCurve(c) && q && c.quant_repo === q.repo
-  && !((c.ref || {}).superseded || []).includes(q.quant)
-  && !(q.nativeLossless && (rungBpw(q) || 0) > c.points[c.points.length - 1][0]));
-
-// same-architecture sibling donor curve (same model arch, effective size within
-// 2x, and same quantizer author), preferring measured score curves over KLD.
-let archDonorsD = null;
-let archDonorsCache = null;
-function archDonors() {
-  if (archDonorsD === D && archDonorsCache) return archDonorsCache;
-  archDonorsD = D;
-  const byKey = new Map();
-  const add = (arch, author, item) => {
-    const k = arch + '|' + author;
-    if (!byKey.has(k)) byKey.set(k, []);
-    byKey.get(k).push(item);
-  };
-  const r = D.retention || {};
-  (D.models || []).forEach(other => {
-    const arch = other.facts && other.facts.arch;
-    if (!arch) return;
-    const ne = nEffOf(other);
-    ((r.measured || {})[other.repo] || []).forEach(c => {
-      if (!c.discounts || !c.quant_repo) return;
-      add(arch, c.quant_repo.split('/')[0], {
-        priority: 0, donorKind: 'measured', donorRepo: other.repo,
-        nEff: ne, src: c, points: monotone(c.points),
-      });
-    });
-    ((r.proxies || {})[other.repo] || []).forEach(c => {
-      if (!cleanKldCurve(c) || !c.quant_repo) return;
-      add(arch, c.quant_repo.split('/')[0], {
-        priority: 1, donorKind: 'kld', donorRepo: other.repo,
-        nEff: ne, src: c, points: kldRetentionPoints(c),
-      });
-    });
+function perfEstimate(m, q, opts) {
+  if (!m || activeB(m) === undefined) return null;
+  syncWasm();
+  const hasRung = arguments.length >= 2 && q !== undefined;
+  return wasmCore().rosterPerf({
+    repo: m.repo, kind: 'estimate', has_rung: hasRung,
+    rung: hasRung ? rungRef(q) : null, exp: expRef(m), opts: serializeOpts(opts),
   });
-  archDonorsCache = byKey;
-  return byKey;
-}
-function archCurveFor(m, q) {
-  const arch = m && m.facts && m.facts.arch;
-  if (!arch || !q || !q.repo) return null;
-  const list = archDonors().get(arch + '|' + q.repo.split('/')[0]);
-  if (!list || !list.length) return null;
-  const ne = nEffOf(m);
-  let best = null;
-  let bestDist = Infinity;
-  for (let i = 0; i < list.length; i++) {
-    const d = list[i];
-    if (d.donorRepo === m.repo) continue;
-    const ratio = ne / d.nEff;
-    if (ratio < 1 / ARCH_NEFF_RATIO || ratio > ARCH_NEFF_RATIO) continue;
-    const dist = Math.abs(Math.log(ratio));
-    if (!best
-        || d.priority < best.priority
-        || (d.priority === best.priority && dist < bestDist - 1e-12)
-        || (d.priority === best.priority && Math.abs(dist - bestDist) <= 1e-12
-            && d.donorRepo > best.donorRepo)) {
-      best = d;
-      bestDist = dist;
-    }
-  }
-  return best;
 }
 
-// the fitted curve for this model's effective size, which build-viewer computes
-// with the same function as MODELS.md; a model of no published size reads the 32b curve
 const fitOf = m => m.fit_curve || D.retention.fitted.points;
 const nEffOf = m => (m.fit_curve && m.n_eff) ? m.n_eff : 32;
 
 function retentionParam(bpw, nEff) {
-  const pr = (D.retention || {}).params;
-  if (!pr) return 0;
-  if (bpw >= 16) return 1;
-  if (bpw <= pr.b0) return 0;
-  const n = Math.max(nEff || 32, 1);
-  return 1 / (1 + pr.c * Math.pow(n, -pr.alpha) * Math.pow(bpw - pr.b0, -pr.p));
+  return wasmCore().rosterRetentionParam(bpw, nEff ?? 32);
 }
 
-function curveFor(m, q = activeQuant(m)) {
+function curveFor(m, q) {
+  syncWasm();
+  const hasRung = arguments.length >= 2 || m._q !== undefined;
+  const rq = arguments.length >= 2 ? q : m._q;
+  const c = wasmCore().rosterCurve(m.repo, rungRef(rq), hasRung);
   const r = D.retention;
-  const nEff = nEffOf(m);
-  const mine = ((r.measured || {})[m.repo] || []).find(c => answers(c, q));
-  if (mine) return {points: monotone(mine.points), kind: 'measured', src: mine, fit: fitOf(m), nEff};
-  const kld = ((r.proxies || {})[m.repo] || []).find(c => kldAnswers(c, q));
-  if (kld) return {points: kldRetentionPoints(kld), kind: 'kld', src: kld, fit: fitOf(m), nEff};
-  if (q && q.nativeLossless) {
-    return {points: [[1, 1], [16, 1]], kind: 'native', src: NATIVE_LOSSLESS_SRC, fit: fitOf(m), nEff};
-  }
-  const sib = archCurveFor(m, q);
-  if (sib) {
-    return {points: sib.points, kind: 'arch', donorKind: sib.donorKind,
-            donorRepo: sib.donorRepo, src: sib.src, fit: fitOf(m), nEff};
-  }
-  return {points: fitOf(m), kind: 'fitted', src: r.fitted, nEff};
+  const src = c.srcKind === 'measured' ? ((r.measured || {})[c.srcRepo] || [])[c.srcIdx]
+    : c.srcKind === 'proxy' ? ((r.proxies || {})[c.srcRepo] || [])[c.srcIdx]
+    : c.srcKind === 'native' ? NATIVE_LOSSLESS_SRC
+    : r.fitted;
+  const out = {points: c.points, kind: c.kind, src, fit: fitOf(m), nEff: c.nEff,
+               _m: m, _q: rq, _hasRung: hasRung};
+  if (c.donorKind) { out.donorKind = c.donorKind; out.donorRepo = c.donorRepo; }
+  return out;
 }
 
-// a sweep's dips between neighbouring rungs sit inside its own error bars --
-// unsloth's 27b panel reads UD-Q4_K_M under UD-Q3_K_XL -- and a discount that
-// followed them would tell a reader to download fewer bits. so a measured curve
-// is read through its least-squares monotone fit, pooling adjacent violators,
-// and the published points are left as published
-const monotoneOf = new WeakMap();
-function monotone(pts) {
-  if (!monotoneOf.has(pts)) {
-    const blocks = [];
-    pts.forEach(([x, y]) => {
-      blocks.push({xs: [x], sum: y, n: 1});
-      while (blocks.length > 1
-             && blocks.at(-2).sum / blocks.at(-2).n > blocks.at(-1).sum / blocks.at(-1).n) {
-        const b = blocks.pop(), a = blocks.at(-1);
-        a.xs.push(...b.xs);
-        a.sum += b.sum;
-        a.n += b.n;
-      }
-    });
-    monotoneOf.set(pts, blocks.flatMap(b => b.xs.map(x => [x, b.sum / b.n])));
-  }
-  return monotoneOf.get(pts);
-}
-
-// the sweeps a model carries that did NOT answer for this rung, which the reader
-// of the quantization tab is going to ask about -- they are on the page below the
-// line that says which curve answered
 const unusedSweeps = (m, c) => ((D.retention.measured || {})[m.repo] || [])
   .filter(s => s !== c.src);
 
-function interpolate(c, bpw) {
-  if (bpw <= c[0][0]) return c[0][1];
-  for (let i = 0; i < c.length - 1; i++) {
-    const [x0, y0] = c[i], [x1, y1] = c[i + 1];
-    if (bpw >= x0 && bpw <= x1) return y0 + (y1 - y0) * (bpw - x0) / (x1 - x0);
-  }
-  return 1;
+const readCurve = (c, bpw) => c._hasRung
+  ? retention(bpw, c._m, c._q) : retention(bpw, c._m);
+
+function retention(bpw, m, q) {
+  syncWasm();
+  const hasRung = arguments.length >= 3 || m._q !== undefined;
+  const rq = arguments.length >= 3 ? q : m._q;
+  const useDefaultFit = Object.prototype.hasOwnProperty.call(m, 'fit_curve') && !m.fit_curve;
+  return wasmCore().rosterRetention(m.repo, bpw, rungRef(rq), hasRung, useDefaultFit);
 }
 
-// a MEASURED curve can be shorter than the fitted one and stop well above the
-// rungs a reader can select. quesma ran qwen3.8 27b at three arms on
-// terminal-bench and the lowest is 3.11 bpw; clamping there would answer 0.904
-// for a two-bit quant where the fit says 0.82 -- a measurement of one model
-// making its thin quants look BETTER than the general case, purely because
-// nobody ran that arm. below its own range a measured curve therefore defers to
-// the fitted one, which is the wider evidence rather than the narrower silence --
-// capped at what the sweep's lowest arm kept, since the fit for a model's size
-// can read higher than its own measurement (0.72 at 2.08 bpw for qwen3.8 27b,
-// whose sweep kept 0.655 at 2.2) and fewer bits never keep more
-const readFit = (pts, nEff, bpw) => bpw < pts[0][0]
-  ? Math.min(retentionParam(bpw, nEff), pts[0][1]) : interpolate(pts, bpw);
-// when a measured curve jumps from its highest quantized arm directly to the
-// bf16 anchor (e.g. 5.09 -> 16.0 bpw), linear interpolation drags Q6_K/Q8_0
-// below the fitted curve; shape that upper tail with the parametric decay ratio
-// so it passes through both endpoints and matches empirical Q6/Q8 recovery.
-function readMeasured(pts, nEff, bpw) {
-  if (pts.length >= 2) {
-    const [x0, y0] = pts[pts.length - 2];
-    const [x1, y1] = pts[pts.length - 1];
-    if (bpw > x0 && bpw < x1 && x1 >= 15 && y1 >= 0.9999 && x0 < 12) {
-      const f0 = retentionParam(x0, nEff), f = retentionParam(bpw, nEff);
-      if (f0 < 1 && f >= f0) {
-        return Math.min(1, Math.max(y0, 1 - (1 - y0) * (1 - f) / (1 - f0)));
-      }
-    }
-  }
-  return interpolate(pts, bpw);
+function retentionBpw(m, q) {
+  if (!m || !q) return null;
+  syncWasm();
+  return wasmCore().rosterRetentionBpw(m.repo, rungRef(q));
 }
-function readKld(pts, nEff, bpw) {
-  if (!pts.length) return 1;
-  const [xLast, yLast] = pts[pts.length - 1];
-  if (bpw > xLast) {
-    if (bpw >= 16 || yLast >= 0.9999) return 1;
-    if (xLast < 15) {
-      const f0 = retentionParam(xLast, nEff), f = retentionParam(bpw, nEff);
-      if (f0 < 1 && f >= f0) {
-        return Math.min(1, Math.max(yLast, 1 - (1 - yLast) * (1 - f) / (1 - f0)));
-      }
-    }
-    return 1;
-  }
-  return interpolate(pts, bpw);
-}
-const readCurve = (c, bpw) => c.kind === 'native' ? 1
-  : (c.kind === 'measured' || c.kind === 'kld' || c.kind === 'arch') && bpw < c.points[0][0]
-    ? Math.min(readFit(c.fit, c.nEff, bpw), c.points[0][1])
-  : (c.kind === 'measured' || (c.kind === 'arch' && c.donorKind === 'measured'))
-    ? readMeasured(c.points, c.nEff, bpw)
-  : (c.kind === 'kld' || (c.kind === 'arch' && c.donorKind === 'kld'))
-    ? readKld(c.points, c.nEff, bpw)
-  : c.kind === 'fitted' ? readFit(c.points, c.nEff, bpw) : interpolate(c.points, bpw);
-const retention = (bpw, m, q = activeQuant(m)) => readCurve(curveFor(m, q), bpw);
 
-// the bits a curve is read at. the fitted curve was drawn over models whose
-// weights are all multiplied, so a rung carrying lookup rows -- v4.1 flash's
-// engram, gemma 4's per-layer embeddings -- is read at the bits of the rest. a
-// sweep measured on THIS model (benchmark or kld) was drawn against whole
-// files, so it keeps reading whole files: the axis has to match the points
-const retentionBpw = (m, q) =>
-  q.coreBpw && curveFor(m, q).kind === 'fitted' ? q.coreBpw : rungBpw(q);
-
-// a model whose weights are natively low-bpw is not paying a quantization
-// penalty for being small, so it is exempt -- the registry says which
-//
-// the same bits the ladder ranked the rung on: the curve is a curve of bits per
-// weight, and feeding it a figure the ceiling refused to trust is how a rung
-// folded around a drafter came to be credited with the head's precision.
-// `rungKeeps` is that figure whether or not `quant adjusted` is applying it,
-// null where there is nothing to read
 function rungKeeps(m) {
-  const q = activeQuant(m);
-  return m.native_low_bpw || !q || !rungBpw(q) ? null : retention(retentionBpw(m, q), m, q);
+  syncWasm();
+  return wasmCore().rosterRungKeeps(m.repo, expRef(m));
 }
 const modelRetention = m => effective ? rungKeeps(m) ?? 1 : 1;
 
-// whether the rung being served sits below the curve's lowest empirically
-// measured anchor, where `readFit` extrapolates smoothly down the parametric
-// tail (`retentionParam`) rather than interpolating measured points. the fitted
-// curve stops at quesma's qwen3.8 27b arm at 1.80 bpw (1.60 for large models).
 function belowCurve(m, q = m && activeQuant(m)) {
   if (!m || m.native_low_bpw) return false;
   return !!(q && rungBpw(q) && retentionBpw(m, q) < curveFor(m, q).points[0][0]);
 }
 
-// an ALLOWLIST: a facet is discounted only where its scale and task family are
-// classified in QUANT_EVIDENCE. `codeFacet` is the narrower coding-family set
-// that codingFill imputes across, kept separate from `scaledFacet` so recall or
-// reasoning facets never leak into coding imputation.
 let scaledSet = null;
 let codeSet = null;
 const scaledFacet = key =>
@@ -1398,7 +674,6 @@ const scaledFacet = key =>
 const codeFacet = key =>
   (codeSet || (codeSet = new Set(D.retention.code || D.retention.scaled))).has(key);
 
-// whether `quant adjusted` moves any score this model has at all
 const discounted = m => Object.keys(m.facets).some(scaledFacet);
 
 let evidenceOf = null;
@@ -1411,59 +686,25 @@ function whyNotScaled(key) {
 }
 
 function facetRetention(m, key) {
-  const r = modelRetention(m);
-  if (r >= 1 || !scaledFacet(key)) return 1;
-  const sens = ((D.retention.sensitivity || {})[key]) ?? 1;
-  return Math.pow(Math.max(r, 0), sens);
+  syncWasm();
+  return wasmCore().rosterFacet(m.repo, key, 'retention', expRef(m));
 }
 
 function facetValue(m, key) {
-  const v = m.facets[key].value;
-  if (!effective || !scaledFacet(key)) return v;
-  const r = facetRetention(m, key);
-  if (r >= 1) return v;
-  const sc = (D.retention.scale || {})[key] || 'ratio';
-  if (sc === 'signed_100') return (v + 100) * r - 100;
-  if (sc === 'mcq4') return v > 0.25 ? 0.25 + (v - 0.25) * r : v;
-  return v > 0 ? v * r : v;
+  syncWasm();
+  return wasmCore().rosterFacet(m.repo, key, 'value', expRef(m));
 }
 
-// percentiles ship precomputed over raw values, so effective mode has to rank
-// the cohort again -- against the scaled numbers, or a discount every model
-// paid would move nobody
 let pctCache = null;
 
 function facetPctRaw(m, key) {
-  const f = m.facets[key];
-  if (!effective || !scaledFacet(key)) return f.pct;
-  if (!pctCache) pctCache = {};
-  let pop = pctCache[key];
-  if (!pop) {
-    pop = [];
-    for (let i = 0; i < D.models.length; i++) {
-      const x = D.models[i];
-      if (x.facets[key]) pop.push(facetValue(x, key));
-    }
-    pctCache[key] = pop;
-  }
-  if (pop.length < 2) return null;
-  const v = facetValue(m, key);
-  // the same plotting position analyze-usecase computes for the raw values --
-  // half the ties counted -- or effective mode would rank a cohort by one rule
-  // and raw mode by another, and only one of them would give the bottom of a
-  // three-model cohort a number that is not zero
-  let below = 0, ties = 0;
-  for (let i = 0; i < pop.length; i++) {
-    if (pop[i] < v) below++;
-    else if (pop[i] === v) ties++;
-  }
-  return Math.round(100 * (below + 0.5 * ties) / pop.length);
+  syncWasm();
+  return wasmCore().rosterFacet(m.repo, key, 'pct_raw', expRef(m));
 }
 
 function facetPct(m, key) {
-  const keys = facetKeys(m, key).map(k => facetPctRaw(m, k)).filter(p => p !== null);
-  if (!keys.length) return null;
-  return keys.reduce((a, p) => a + p, 0) / keys.length;
+  syncWasm();
+  return wasmCore().rosterFacet(m.repo, key, 'pct', expRef(m));
 }
 
 // whether a weighted factor is a question anybody asks of this model. one
@@ -1575,133 +816,23 @@ function codingFill(m) {
   return {value: (own + SHRINK_PRIOR) / 2, from};
 }
 
-// a board's versions, oldest first: `successors` pairs each retired version
-// with the one that replaced it. a percentile is a rank inside the cohort a
-// version ran, and a retired version's cohort is older and weaker -- on the
-// models both terminal-bench versions ran, 2.1 read 15.6 points above 4.0 -- so
-// every version reads on the newest one's scale, mapped through the models both
-// ran. fewer bridges than this and the two are left as they are
-const MIN_BRIDGES = 8;
-const nextVersion = key => ((D.config || {}).successors || []).find(p => p[0] === key)?.[1];
-const chainOf = key => {
-  const pairs = (D.config || {}).successors || [];
-  let head = key;
-  for (let prev; (prev = pairs.find(p => p[1] === head)); ) head = prev[0];
-  const out = [head];
-  for (let next; (next = nextVersion(out[out.length - 1])); ) out.push(next);
-  return out;
-};
-
-// spread flat tie plateaus (like terminal-bench 4.0's zero-score band at p23)
-// linearly across their rank interval while keeping the exact band mean and
-// strict monotonicity across the sorted bridge array.
-function spreadTies(xs) {
-  const out = xs.slice();
-  for (let i = 0; i < xs.length; ) {
-    let j = i;
-    while (j + 1 < xs.length && xs[j + 1] === xs[i]) j++;
-    if (j > i) {
-      const v = xs[i];
-      const prev = i > 0 ? xs[i - 1] : 0;
-      const nextUp = j + 1 < xs.length ? xs[j + 1] : 100;
-      const half = Math.min(v - prev, nextUp - v);
-      for (let k = i; k <= j; k++) {
-        out[k] = (v - half) + 2 * half * (k - i) / (j - i);
-      }
-    }
-    i = j + 1;
-  }
-  return out;
-}
-
-let bridgeCache = {};
-function bridges(old, now) {
-  const k = old + '>' + now;
-  if (!bridgeCache[k]) {
-    const both = D.models.map(m => [facetPct(m, old), facetPct(m, now)])
-      .filter(([a, b]) => a !== null && b !== null);
-    if (both.length < MIN_BRIDGES) {
-      bridgeCache[k] = null;
-    } else {
-      const nowSorted = both.map(p => p[1]).sort((a, b) => a - b);
-      bridgeCache[k] = {
-        old: both.map(p => p[0]).sort((a, b) => a - b),
-        now: spreadTies(nowSorted),
-      };
-    }
-  }
-  return bridgeCache[k];
-}
-
-function applyBridge(p, b) {
-  const q = (b.old.filter(x => x < p).length + 0.5 * b.old.filter(x => x === p).length) / b.old.length;
-  const at = q * (b.now.length - 1), lo = Math.floor(at);
-  return b.now[lo] + (at - lo) * ((b.now[lo + 1] ?? b.now[lo]) - b.now[lo]);
-}
-
-// the model's percentile on `key`, re-read on the newest version's scale by
-// quantile mapping: where it sits among the bridges on the old board is where
-// it is put among them on the new one. maps directly to the chain's newest
-// version when enough models bridge both, avoiding multi-hop composition drift
 function chainPct(m, key) {
-  let p = facetPct(m, key);
-  if (p === null) return null;
-  const chain = chainOf(key);
-  const tail = chain[chain.length - 1];
-  if (tail && tail !== key) {
-    const direct = bridges(key, tail);
-    if (direct) return applyBridge(p, direct);
-  }
-  for (let k = key, next; (next = nextVersion(k)); k = next) {
-    const b = bridges(k, next);
-    if (!b) continue;
-    p = applyBridge(p, b);
-  }
-  return p;
+  syncWasm();
+  return wasmCore().rosterFacet(m.repo, key, 'chain_pct', expRef(m));
 }
 
-// what a version the model was never run on is worth: the mean of the versions
-// it WAS run on, on the same scale. a retired board cannot run a model released
-// after it, and scoring that slot as the median charged every new model for its
-// release date. null where the model carries the key or no other version
 function chainFill(m, key) {
-  if (facetPct(m, key) !== null) return null;
-  const ps = chainOf(key).filter(k => k !== key).map(k => chainPct(m, k)).filter(p => p !== null);
-  return ps.length ? ps.reduce((a, p) => a + p, 0) / ps.length : null;
+  syncWasm();
+  return wasmCore().rosterFacet(m.repo, key, 'chain_fill', expRef(m));
 }
 
 function score(m) {
-  let num = 0, den = 0, denMax = 0, filled = 0, have = 0, want = 0, board = [];
-  const fill = codingFill(m);
-  // two different questions, and both have to pass: `relevant` is whether the
-  // VIEW is asking this, `asked` is whether this model could answer it. a
-  // transcription board over the language-model roster fails the first; a
-  // coding score for whisper fails the second
-  for (const [key, w] of askedFactors(m)) {
-    want++; denMax += w;
-    const p = chainPct(m, key), version = chainFill(m, key);
-    if (p !== null) {
-      have++; num += w * p; den += w;
-      if ((m.facets[key] || {}).cohort_from === 'board') board.push(key);
-    } else if (version !== null) { num += w * version; filled += w; }
-    else if (fill.value !== null && codeFacet(key)) { num += w * fill.value; filled += w; }
-  }
-  // evidence is what was MEASURED: a prediction fills the composite and never
-  // the coverage it is judged by
-  const cover = denMax ? den / denMax : 0;
-  if (!den || cover < COVER_FLOOR) return {value: null, have, want, cover};
-  const k = SHRINK_LAMBDA * (denMax - den - filled);
-  // `board` names the factors ranked against their board's open-weights rows
-  // because too few roster models are on it: a rank, but not against the roster
-  return {value: (num + k * SHRINK_PRIOR) / (den + filled + k), have, want, cover,
-          provisional: board.length > 0, board};
+  syncWasm();
+  return wasmCore().rosterScore(m.repo, expRef(m));
 }
 
 const scored = m => (m._s || (m._s = score(m)));
-// the memo is only valid for the weights, the quant discount and the SHAPE the
-// score was computed under, so every setter that moves one of those drops it.
-// it was four hand-written copies of this loop before the shape joined them.
-const clearScores = () => { bridgeCache = {}; D.models.forEach(m => { m._s = null; }); };
+const clearScores = () => { D.models.forEach(m => { m._s = null; }); };
 
 function quantRuntimeTag(m, q) {
   if (!q) return '';
@@ -2380,23 +1511,25 @@ const rosterState = () => ({
 // so it renumbers when the weights move -- which is the point of it. split out
 // of drawTable so that something with no dom can ask for the same list.
 function rankedRows() {
-  if (typeof CORE !== 'undefined' && CORE && CORE.rosterRank) {
-    const byRepo = new Map(D.models.map(m => [m.repo, m]));
-    const res = CORE.rosterRank(rosterState());
-    return res.rows.map(r => {
-      const m = byRepo.get(r.repo);
-      if (r.q) {
-        const q = quantChoices(m).find(c => c.repo === r.q.repo && c.quant === r.q.quant);
-        return Object.assign(Object.create(m), {_q: q, _s: r.score, _rank: r.rank});
-      }
-      m._s = r.score;
-      m._rank = r.rank;
-      return m;
-    });
+  const byRepo = new Map(D.models.map(m => [m.repo, m]));
+  syncWasm();
+  const res = wasmCore().rosterRank();
+  const sk = rungStateKey();
+  if (sk !== bestRungState) {
+    bestRungState = sk;
+    bestRungCache = new WeakMap();
   }
-  const rows = sorted(expand(visible()));
-  rows.forEach((m, i) => { m._rank = i + 1; });
-  return rows;
+  return res.rows.map(r => {
+    const m = byRepo.get(r.repo);
+    if (r.q) {
+      const q = findRung(m, r.q);
+      return Object.assign(Object.create(m), {_q: q, _s: r.score, _rank: r.rank});
+    }
+    if (r.best !== undefined) bestRungCache.set(m, findRung(m, r.best));
+    m._s = r.score;
+    m._rank = r.rank;
+    return m;
+  });
 }
 
 // --- configuration -----------------------------------------------------------
@@ -2422,7 +1555,6 @@ function applyConfig(cfg) {
   NVME_BANDWIDTHS = (cfg.speed.nvme_bandwidths || []).map(b => [b.value, b.label]);
   FLOPSES = cfg.speed.flopses.map(f => [f.value, f.label]);
   HARDWARE_PRESETS = cfg.hardware_presets || [];
-  TRUSTED_PUBLISHERS = new Set((cfg.trusted_publishers || []).map(p => String(p).toLowerCase()));
   DEFAULT_OFFLOAD = [...(cfg.hardware.offload || ['lookup', 'experts', 'components'])].sort();
   DEFAULT_ORDER = cfg.columns.order;
   DEFAULT_HIDDEN = cfg.columns.hidden;
@@ -2494,9 +1626,8 @@ function loadRoster(payload) {
   bestRungState = null;
   bestRungCache = new WeakMap();
   clearScores();
-  if (typeof CORE !== 'undefined' && CORE && CORE.rosterLoad) {
-    CORE.rosterLoad(payload);
-  }
+  wasmSyncedKey = null;
+  wasmCore().rosterLoad(payload);
   return D;
 }
 
@@ -2604,53 +1735,8 @@ const vocabulary = () => ({
 // so they do not sum to the difference, and a caller printing them should say
 // so rather than imply an accounting.
 const filterCounts = () => {
-  if (typeof CORE !== 'undefined' && CORE && CORE.rosterFilterCounts) {
-    return CORE.rosterFilterCounts(rosterState());
-  }
-  const total = D.models.length, out = [];
-  // the search text and the publisher list are filters too, and this list used
-  // to leave both out -- the search being the worse omission, since a query
-  // nothing matches is the one case where the account is the whole answer
-  if (filters.q.trim()) {
-    const q = filters.q.trim().toLowerCase();
-    out.push({k: 'search', t: filters.q.trim(),
-              dropped: total - D.models.filter(m => haystack(m).includes(q)).length});
-  }
-  if (filters.mods.size) {
-    out.push({k: 'modality', t: [...filters.mods].join(','),
-              dropped: total - D.models.filter(inModality).length});
-  }
-  if (filters.engines.size) {
-    out.push({k: 'engine', t: [...filters.engines].join(','),
-              dropped: total - D.models.filter(
-                m => (m.engines || []).some(e => filters.engines.has(e))).length});
-  }
-  // the band empties a table by itself -- a floor above the biggest model here
-  // is a table with no rows -- and it was the one the account still left out
-  if (filters.minParams != null || filters.maxParams != null) {
-    out.push({k: 'params', t: paramsBand(),
-              dropped: total - D.models.filter(fitsParams).length});
-  }
-  if (filters.pubs.size) {
-    out.push({k: 'publisher', t: [...filters.pubs].join(','),
-              dropped: total - D.models.filter(
-                m => filters.pubs.has(m.publisher)).length});
-  }
-  if (filters.licenses.size) {
-    out.push({k: 'license', t: [...filters.licenses].join(','),
-              dropped: total - D.models.filter(
-                m => filters.licenses.has(licenseOf(m).tier)).length});
-  }
-  filters.flags.forEach(k => {
-    const flag = FLAGS.find(x => x.k === k);
-    if (flag) {
-      out.push({k: k, t: flag.t,
-                dropped: total - D.models.filter(flag.test).length});
-    }
-  });
-  // widest first. the reader asking is the one with an empty table, and what
-  // they want is the biggest lever, not the order the controls happen to sit in
-  return out.sort((a, b) => b.dropped - a.dropped);
+  syncWasm();
+  return wasmCore().rosterFilterCounts();
 };
 
 // the current hardware, for a caller that wants to print what it answered under
@@ -2661,6 +1747,56 @@ const hardware = () => ({budget, reserve, sram, fitMode, offload: [...offload].s
 // under node this is a module; inlined into the page it is not, and the page
 // reads every one of these as a plain global from the same scope.
 if (typeof module !== 'undefined' && module.exports) {
+  const fs = require('fs'), path = require('path');
+  const buf = fs.readFileSync(path.join(__dirname, '..', 'docs', 'aimbot.wasm'));
+  const ex = new WebAssembly.Instance(new WebAssembly.Module(buf), {}).exports;
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const rpc = req => {
+    const bytes = enc.encode(JSON.stringify(req));
+    const ptr = ex.alloc(bytes.length);
+    new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+    const packed = ex.call(ptr, bytes.length);
+    ex.dealloc(ptr, bytes.length);
+    const outPtr = Number(packed >> 32n), outLen = Number(packed & 0xffffffffn);
+    const text = dec.decode(new Uint8Array(ex.memory.buffer, outPtr, outLen));
+    ex.dealloc(outPtr, outLen);
+    const res = JSON.parse(text);
+    if (res.err) throw new Error(res.err);
+    return res.ok;
+  };
+  NODE_CORE = {
+    wasm: true,
+    rosterLoad: payload => rpc({op: 'roster_load', payload}),
+    rosterSync: state => rpc({op: 'roster_sync', state}),
+    rosterSetMeasured: (repo, curves) => rpc({op: 'roster_set_measured', repo, curves: curves ?? null}),
+    rosterRank: state => rpc({op: 'roster_rank', state: state || null}),
+    rosterFilterCounts: state => rpc({op: 'roster_filter_counts', state: state || null}),
+    rosterBestRung: repo => rpc({op: 'roster_best_rung', repo}),
+    rosterSmallestRung: repo => rpc({op: 'roster_smallest_rung', repo}),
+    rosterRungPool: repo => rpc({op: 'roster_rung_pool', repo}),
+    rosterFittingQuants: repo => rpc({op: 'roster_fitting_quants', repo}),
+    rosterFitsBudget: repo => rpc({op: 'roster_fits_budget', repo}),
+    rosterSortRungs: (repo, mode, rungs, room) =>
+      rpc({op: 'roster_sort_rungs', repo, mode, rungs, room: room ?? null}),
+    rosterCanOffload: (repo, rung, kind, runtimeOnly) =>
+      rpc({op: 'roster_can_offload', repo, rung: rung || null, kind, runtime_only: !!runtimeOnly}),
+    rosterPlacement: (repo, rung, room, opts) =>
+      rpc({op: 'roster_placement', repo, rung: rung || null, room: room ?? null, opts: opts || null}),
+    rosterKvGib: (repo, ctx) => rpc({op: 'roster_kv_gib', repo, ctx}),
+    rosterFitContext: (repo, exp) => rpc({op: 'roster_fit_context', repo, exp: exp || null}),
+    rosterPerf: req => rpc(Object.assign({op: 'roster_perf'}, req)),
+    rosterCurve: (repo, rung, hasRung) =>
+      rpc({op: 'roster_curve', repo, rung: rung || null, has_rung: !!hasRung}),
+    rosterRetention: (repo, bpw, rung, hasRung, useDefaultFit) =>
+      rpc({op: 'roster_retention', repo, bpw, rung: rung || null,
+           has_rung: !!hasRung, use_default_fit: !!useDefaultFit}),
+    rosterRetentionBpw: (repo, rung) => rpc({op: 'roster_retention_bpw', repo, rung: rung || null}),
+    rosterRetentionParam: (bpw, nEff) => rpc({op: 'roster_retention_param', bpw, n_eff: nEff}),
+    rosterRungKeeps: (repo, exp) => rpc({op: 'roster_rung_keeps', repo, exp: exp || null}),
+    rosterFacet: (repo, key, kind, exp) =>
+      rpc({op: 'roster_facet', repo, key, kind, exp: exp || null}),
+    rosterScore: (repo, exp) => rpc({op: 'roster_score', repo, exp: exp || null}),
+  };
   module.exports = {loadRoster, applySettings, rankedRows, vocabulary, hardware,
                     filterCounts, licenseOf, lazyGib, residentGib, placement,
                     runtimeSupportsOffload, canOffload, routedFrac,

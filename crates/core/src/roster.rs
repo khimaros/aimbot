@@ -472,6 +472,7 @@ pub struct Model {
 
 #[derive(Clone, Debug)]
 struct MeasuredCurve {
+    src_idx: usize,
     quant_repo: String,
     discounts: bool,
     superseded: HashSet<String>,
@@ -483,6 +484,7 @@ struct ArchDonor {
     priority: u8,
     donor_kind: &'static str,
     donor_repo: String,
+    src_idx: usize,
     n_eff: f64,
     points: Vec<(f64, f64)>,
 }
@@ -552,11 +554,46 @@ pub struct Placement {
     pub offload_to_cpu: bool,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct PlacementOpts {
+    pub engine: Option<String>,
+    pub offload: Option<Vec<String>>,
+    pub lazy: Option<bool>,
+    pub fit_mode: Option<String>,
+    pub sram: Option<f64>,
+    pub ctx: Option<f64>,
+}
+
+impl PlacementOpts {
+    pub fn from_value(v: &Value) -> Option<Self> {
+        let obj = v.as_object()?;
+        Some(Self {
+            engine: obj
+                .get("engine")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(String::from),
+            offload: obj
+                .get("offload")
+                .filter(|x| !x.is_null())
+                .map(|x| str_list(Some(x))),
+            lazy: obj.get("lazy").and_then(Value::as_bool),
+            fit_mode: obj.get("fitMode").and_then(Value::as_str).map(String::from),
+            sram: obj.get("sram").and_then(Value::as_f64),
+            ctx: obj.get("ctx").and_then(Value::as_f64),
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PerfEstimate {
     pub tps: f64,
     pub ttft: f64,
     pub gen_sec: f64,
+    pub tg_work: Option<f64>,
+    pub pp_prompt: Option<f64>,
+    pub prompt_tok: f64,
+    pub work_ctx: f64,
     pub tier: &'static str,
 }
 
@@ -565,6 +602,7 @@ pub struct TgEstimate {
     pub empty: f64,
     pub full: f64,
     pub draft: f64,
+    pub tier: &'static str,
 }
 
 #[derive(Clone, Debug)]
@@ -631,6 +669,7 @@ pub struct QuerySettings {
 #[derive(Clone, Debug)]
 pub struct Roster {
     pub models: Vec<Model>,
+    repo_idx: HashMap<String, usize>,
     base_weights: BTreeMap<String, f64>,
     pub weights: BTreeMap<String, f64>,
     caps: Vec<(String, f64)>,
@@ -1538,7 +1577,9 @@ impl Roster {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|c| MeasuredCurve {
+                .enumerate()
+                .map(|(src_idx, c)| MeasuredCurve {
+                    src_idx,
                     quant_repo: c
                         .get("quant_repo")
                         .and_then(Value::as_str)
@@ -1565,7 +1606,8 @@ impl Roster {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter_map(|c| {
+                .enumerate()
+                .filter_map(|(src_idx, c)| {
                     let metric = c.get("metric").and_then(Value::as_str).unwrap_or("");
                     if !metric.eq_ignore_ascii_case("kl divergence") {
                         return None;
@@ -1588,6 +1630,7 @@ impl Roster {
                         })
                         .collect();
                     Some(MeasuredCurve {
+                        src_idx,
                         quant_repo: c
                             .get("quant_repo")
                             .and_then(Value::as_str)
@@ -1606,56 +1649,7 @@ impl Roster {
             }
         }
 
-        let mut arch_donors: HashMap<(String, String), Vec<ArchDonor>> = HashMap::new();
-        for other in &models {
-            let Some(arch) = other.arch.as_ref() else {
-                continue;
-            };
-            let ne = if other.fit_curve.is_some()
-                && let Some(n) = other.n_eff
-                && n != 0.0
-            {
-                n
-            } else {
-                32.0
-            };
-            if let Some(cs) = measured.get(&other.repo) {
-                for c in cs {
-                    if !c.discounts || c.quant_repo.is_empty() {
-                        continue;
-                    }
-                    let author = c.quant_repo.split('/').next().unwrap_or("").to_string();
-                    arch_donors
-                        .entry((arch.clone(), author))
-                        .or_default()
-                        .push(ArchDonor {
-                            priority: 0,
-                            donor_kind: "measured",
-                            donor_repo: other.repo.clone(),
-                            n_eff: ne,
-                            points: c.points.clone(),
-                        });
-                }
-            }
-            if let Some(cs) = kld_curves.get(&other.repo) {
-                for c in cs {
-                    if c.quant_repo.is_empty() {
-                        continue;
-                    }
-                    let author = c.quant_repo.split('/').next().unwrap_or("").to_string();
-                    arch_donors
-                        .entry((arch.clone(), author))
-                        .or_default()
-                        .push(ArchDonor {
-                            priority: 1,
-                            donor_kind: "kld",
-                            donor_repo: other.repo.clone(),
-                            n_eff: ne,
-                            points: c.points.clone(),
-                        });
-                }
-            }
-        }
+        let arch_donors = Self::build_arch_donors(&models, &measured, &kld_curves);
 
         let mut kind_facets: HashMap<String, HashSet<String>> = HashMap::new();
         for m in &models {
@@ -1705,9 +1699,15 @@ impl Roster {
         }
         let hidden: HashSet<String> = str_list(cols_cfg.get("hidden")).into_iter().collect();
         let n_models = models.len();
+        let repo_idx: HashMap<String, usize> = models
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (m.repo.clone(), i))
+            .collect();
 
         Ok(Self {
             models,
+            repo_idx,
             weights: base_weights.clone(),
             base_weights,
             caps,
@@ -1799,6 +1799,66 @@ impl Roster {
             bridge_cache: HashMap::new(),
             score_cache: vec![None; n_models],
         })
+    }
+
+    fn build_arch_donors(
+        models: &[Model],
+        measured: &HashMap<String, Vec<MeasuredCurve>>,
+        kld_curves: &HashMap<String, Vec<MeasuredCurve>>,
+    ) -> HashMap<(String, String), Vec<ArchDonor>> {
+        let mut arch_donors: HashMap<(String, String), Vec<ArchDonor>> = HashMap::new();
+        for other in models {
+            let Some(arch) = other.arch.as_ref() else {
+                continue;
+            };
+            let ne = if other.fit_curve.is_some()
+                && let Some(n) = other.n_eff
+                && n != 0.0
+            {
+                n
+            } else {
+                32.0
+            };
+            if let Some(cs) = measured.get(&other.repo) {
+                for c in cs {
+                    if !c.discounts || c.quant_repo.is_empty() {
+                        continue;
+                    }
+                    let author = c.quant_repo.split('/').next().unwrap_or("").to_string();
+                    arch_donors
+                        .entry((arch.clone(), author))
+                        .or_default()
+                        .push(ArchDonor {
+                            priority: 0,
+                            donor_kind: "measured",
+                            donor_repo: other.repo.clone(),
+                            src_idx: c.src_idx,
+                            n_eff: ne,
+                            points: c.points.clone(),
+                        });
+                }
+            }
+            if let Some(cs) = kld_curves.get(&other.repo) {
+                for c in cs {
+                    if c.quant_repo.is_empty() {
+                        continue;
+                    }
+                    let author = c.quant_repo.split('/').next().unwrap_or("").to_string();
+                    arch_donors
+                        .entry((arch.clone(), author))
+                        .or_default()
+                        .push(ArchDonor {
+                            priority: 1,
+                            donor_kind: "kld",
+                            donor_repo: other.repo.clone(),
+                            src_idx: c.src_idx,
+                            n_eff: ne,
+                            points: c.points.clone(),
+                        });
+                }
+            }
+        }
+        arch_donors
     }
 
     pub fn clear_caches(&mut self) {
@@ -2415,6 +2475,50 @@ impl Roster {
     }
 
     pub fn placement(&self, m: &Model, q: &Rung, vram_room_override: Option<f64>) -> Placement {
+        self.placement_with(m, q, vram_room_override, None)
+    }
+
+    fn allow_offload_with(
+        &self,
+        m: &Model,
+        q: &Rung,
+        kind: &str,
+        opts: Option<&PlacementOpts>,
+    ) -> bool {
+        let off = opts
+            .and_then(|o| o.offload.as_deref())
+            .unwrap_or(&self.offload);
+        if !off.iter().any(|k| k == kind) {
+            return false;
+        }
+        let lazy_on = opts.and_then(|o| o.lazy).unwrap_or(self.lazy);
+        if kind == "lookup" && (!lazy_on || !q.lookup_gib.is_some_and(|g| g > 0.0)) {
+            return false;
+        }
+        let supported = match opts.and_then(|o| o.engine.as_deref()) {
+            Some(eng) => self.runtime_offloads(eng).iter().any(|o| o == kind),
+            None => self.runtime_supports_offload(m, q, kind),
+        };
+        if !supported {
+            return false;
+        }
+        match kind {
+            "experts" | "experts-nvme" => {
+                m.experts.is_some_and(|e| e > 1) && self.routed_frac(m) > 0.0
+            }
+            "layers" => m.kind == "text" || m.kind == "decision" || m.layers.is_some_and(|l| l > 0),
+            "components" => (m.kind == "image" || m.kind == "video") && m.has_components,
+            _ => true,
+        }
+    }
+
+    pub fn placement_with(
+        &self,
+        m: &Model,
+        q: &Rung,
+        vram_room_override: Option<f64>,
+        opts: Option<&PlacementOpts>,
+    ) -> Placement {
         let mut out = Placement {
             fits: false,
             tier: "none",
@@ -2434,7 +2538,11 @@ impl Roster {
         let Some(qgib) = q.gib.filter(|g| *g != 0.0) else {
             return out;
         };
-        let nvme_gib = self.lazy_gib_for(m, q);
+        let nvme_gib = if self.allow_offload_with(m, q, "lookup", opts) {
+            q.lookup_gib.unwrap_or(0.0)
+        } else {
+            0.0
+        };
         let w_gib = (qgib - nvme_gib).max(0.0);
         out.nvme_gib = nvme_gib;
         if self.budget.is_none_or(|b| b == 0.0) {
@@ -2443,10 +2551,9 @@ impl Roster {
             out.tier = if nvme_gib > 0.0 { "vram+nvme" } else { "vram" };
             return out;
         }
+        let use_ctx = opts.and_then(|o| o.ctx).unwrap_or_else(|| self.want_ctx(m));
         let vram_room = vram_room_override.unwrap_or_else(|| {
-            self.usable().unwrap_or(0.0)
-                - self.kv_gib(m, self.want_ctx(m))
-                - self.draft_gib(m, Some(q))
+            self.usable().unwrap_or(0.0) - self.kv_gib(m, use_ctx) - self.draft_gib(m, Some(q))
         });
         if w_gib <= vram_room {
             out.fits = true;
@@ -2454,11 +2561,14 @@ impl Roster {
             out.tier = if nvme_gib > 0.0 { "vram+nvme" } else { "vram" };
             return out;
         }
-        let sram_room = self.sram.max(0.0);
-        let allow_hybrid = self.fit_mode != "vram";
+        let sram_room = opts.and_then(|o| o.sram).unwrap_or(self.sram).max(0.0);
+        let fm = opts
+            .and_then(|o| o.fit_mode.as_deref())
+            .unwrap_or(&self.fit_mode);
+        let allow_hybrid = fm != "vram";
         if sram_room > 0.0 && allow_hybrid && vram_room > 0.0 {
             let spill = w_gib - vram_room;
-            if self.can_offload(m, q, "experts") {
+            if self.allow_offload_with(m, q, "experts", opts) {
                 let rf = self.routed_frac(m);
                 let exps_gib = w_gib * rf;
                 let core_gib = w_gib - exps_gib;
@@ -2480,7 +2590,7 @@ impl Roster {
                 }
             }
             let comp_min_vram = w_gib.min((w_gib * COMP_MIN_VRAM_FRAC).max(COMP_MIN_VRAM_GIB));
-            if self.can_offload(m, q, "components")
+            if self.allow_offload_with(m, q, "components", opts)
                 && spill <= sram_room
                 && vram_room >= comp_min_vram
             {
@@ -2491,8 +2601,8 @@ impl Roster {
                 out.offload_to_cpu = true;
                 return out;
             }
-            if (self.fit_mode == "any-ram" || self.fit_mode == "all")
-                && self.can_offload(m, q, "layers")
+            if (fm == "any-ram" || fm == "all")
+                && self.allow_offload_with(m, q, "layers", opts)
                 && spill <= sram_room
                 && vram_room >= 1.0
             {
@@ -2512,11 +2622,13 @@ impl Roster {
                 return out;
             }
         }
-        if self.can_offload(m, q, "experts-nvme") && vram_room > 0.0 {
+        if self.allow_offload_with(m, q, "experts-nvme", opts) && vram_room > 0.0 {
             let rf = self.routed_frac(m);
             let exps_gib = w_gib * rf;
             let core_gib = w_gib - exps_gib;
-            let sram_cache = if allow_hybrid && sram_room > 0.0 && self.can_offload(m, q, "experts")
+            let sram_cache = if allow_hybrid
+                && sram_room > 0.0
+                && self.allow_offload_with(m, q, "experts", opts)
             {
                 sram_room
             } else {
@@ -2875,6 +2987,7 @@ impl Roster {
                         std::cmp::Ordering::Equal
                     }
                 })
+                .then_with(|| rank(a).cmp(&rank(b)))
                 .then_with(|| {
                     if a.native_lossless {
                         a.gib
@@ -2884,7 +2997,6 @@ impl Roster {
                         std::cmp::Ordering::Equal
                     }
                 })
-                .then_with(|| rank(a).cmp(&rank(b)))
                 .then_with(|| kept(b).total_cmp(&kept(a)))
                 .then_with(|| (b.native_lossless as u8).cmp(&(a.native_lossless as u8)))
                 .then_with(|| {
@@ -3130,12 +3242,22 @@ impl Roster {
     }
 
     fn tg_at(&self, m: &Model, q: &Rung, ctx: f64) -> Option<f64> {
+        self.tg_at_with(m, q, ctx, None)
+    }
+
+    fn tg_at_with(
+        &self,
+        m: &Model,
+        q: &Rung,
+        ctx: f64,
+        opts: Option<&PlacementOpts>,
+    ) -> Option<f64> {
         if self.bandwidth == 0.0 {
             return None;
         }
         let bpw = rung_bpw(q).or(q.real_bpw).filter(|b| *b != 0.0)?;
         let a = self.active_b(m)?;
-        let p = self.placement(m, q, None);
+        let p = self.placement_with(m, q, None, opts);
         let vram_eff = self.bandwidth * 1e9 * self.bw_efficiency;
         let total_bytes = a * 1e9 * bpw / 8.0;
         let ram_share = self.active_ram_share(m, q, &p);
@@ -3193,10 +3315,21 @@ impl Roster {
             empty,
             full,
             draft: self.draft_yield(m, Some(q)),
+            tier: self.placement(m, q, None).tier,
         })
     }
 
     fn pp_at(&self, m: &Model, q: Option<&Rung>, prompt_ctx: f64) -> Option<f64> {
+        self.pp_at_with(m, q, prompt_ctx, None)
+    }
+
+    fn pp_at_with(
+        &self,
+        m: &Model,
+        q: Option<&Rung>,
+        prompt_ctx: f64,
+        opts: Option<&PlacementOpts>,
+    ) -> Option<f64> {
         if self.flops == 0.0 {
             return None;
         }
@@ -3217,7 +3350,7 @@ impl Roster {
         }
         let mut t = (2.0 * a * 1e9 + attn_flops) / compute_eff;
         if let Some(q) = q {
-            let p = self.placement(m, q, None);
+            let p = self.placement_with(m, q, None, opts);
             let ram_share = self.active_ram_share(m, q, &p);
             let nvme_exp_share = self.active_nvme_exp_share(m, q, &p);
             if ram_share > 0.0 || nvme_exp_share > 0.0 {
@@ -3253,21 +3386,30 @@ impl Roster {
     }
 
     pub fn perf_estimate(&self, m: &Model, exp: Option<&Rung>) -> Option<PerfEstimate> {
+        let q = self.active_quant(m, exp);
+        self.perf_estimate_for(m, q, None)
+    }
+
+    pub fn perf_estimate_for(
+        &self,
+        m: &Model,
+        q: Option<&Rung>,
+        opts: Option<&PlacementOpts>,
+    ) -> Option<PerfEstimate> {
         if self.bandwidth == 0.0 && self.flops == 0.0 {
             return None;
         }
         let _a = self.active_b(m)?;
-        let q = self.active_quant(m, exp);
         let cap_ctx = m
             .context_native
             .filter(|c| *c > 0.0)
             .or_else(|| (self.min_ctx > 0.0).then_some(self.min_ctx))
             .unwrap_or(PERF_WORK_CTX);
         let prompt_tok = PERF_PROMPT.min(cap_ctx);
-        let want = self.want_ctx(m);
+        let want = opts.and_then(|o| o.ctx).unwrap_or_else(|| self.want_ctx(m));
         let work_ctx = PERF_WORK_CTX.min(if want > 0.0 { want } else { cap_ctx });
-        let tg_work = q.and_then(|rq| self.tg_at(m, rq, work_ctx));
-        let pp_prompt = self.pp_at(m, q, prompt_tok);
+        let tg_work = q.and_then(|rq| self.tg_at_with(m, rq, work_ctx, opts));
+        let pp_prompt = self.pp_at_with(m, q, prompt_tok, opts);
         let (tps, ttft, gen_sec) = match (tg_work, pp_prompt) {
             (Some(tg), Some(pp)) => {
                 let tt = prompt_tok / pp;
@@ -3279,12 +3421,16 @@ impl Roster {
             (None, None) => return None,
         };
         let tier = q
-            .map(|rq| self.placement(m, rq, None).tier)
+            .map(|rq| self.placement_with(m, rq, None, opts).tier)
             .unwrap_or("vram");
         Some(PerfEstimate {
             tps,
             ttft,
             gen_sec,
+            tg_work,
+            pp_prompt,
+            prompt_tok,
+            work_ctx,
             tier,
         })
     }
@@ -4557,6 +4703,520 @@ impl Roster {
         })
     }
 
+    fn model_by_repo(&self, repo: &str) -> Option<&Model> {
+        self.repo_idx.get(repo).map(|&i| &self.models[i])
+    }
+
+    fn resolve_rung<'a>(&self, m: &'a Model, v: Option<&Value>) -> Option<&'a Rung> {
+        let obj = v?.as_object()?;
+        let repo = obj.get("repo").and_then(Value::as_str)?;
+        let quant = obj.get("quant").and_then(Value::as_str)?;
+        let file = obj.get("file").and_then(Value::as_str).unwrap_or("");
+        if !file.is_empty()
+            && let Some(r) = m
+                .choices
+                .iter()
+                .find(|r| r.repo == repo && r.quant == quant && r.file == file)
+        {
+            return Some(r);
+        }
+        m.choices
+            .iter()
+            .find(|r| r.repo == repo && r.quant == quant)
+    }
+
+    fn resolve_rung_or_synth<'a>(
+        &self,
+        m: &'a Model,
+        v: Option<&Value>,
+    ) -> Option<std::borrow::Cow<'a, Rung>> {
+        if let Some(r) = self.resolve_rung(m, v) {
+            return Some(std::borrow::Cow::Borrowed(r));
+        }
+        let obj = v?.as_object()?;
+        let gib = obj
+            .get("gib")
+            .and_then(Value::as_f64)
+            .filter(|g| *g > 0.0)?;
+        Some(std::borrow::Cow::Owned(Rung {
+            repo: obj
+                .get("repo")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            quant: obj
+                .get("quant")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            file: obj
+                .get("file")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            gib: Some(gib),
+            lookup_gib: None,
+            bpw: obj.get("bpw").and_then(Value::as_f64),
+            real_bpw: None,
+            core_bpw: None,
+            lookup: None,
+            native_lossless: false,
+            has_mmproj: false,
+            native_readout: false,
+            rt_tier: 4,
+            speculative: None,
+            crispasr_backend: None,
+            engines_only: None,
+            engines_not: Vec::new(),
+            rt_tag: None,
+        }))
+    }
+
+    fn rung_ref(r: &Rung) -> Value {
+        json!({"repo": r.repo, "quant": r.quant, "file": r.file})
+    }
+
+    fn placement_json(p: &Placement) -> Value {
+        json!({
+            "fits": p.fits,
+            "tier": p.tier,
+            "vramGib": p.vram_gib,
+            "ramGib": p.ram_gib,
+            "nvmeGib": p.nvme_gib,
+            "expsRamFrac": p.exps_ram_frac,
+            "expsNvmeGib": p.exps_nvme_gib,
+            "expsNvmeFrac": p.exps_nvme_frac,
+            "layersRamFrac": p.layers_ram_frac,
+            "nCpuMoe": p.n_cpu_moe,
+            "cpuMoe": p.cpu_moe,
+            "ngl": p.ngl,
+            "cpuOffloadGb": p.cpu_offload_gb,
+            "offloadToCpu": p.offload_to_cpu,
+        })
+    }
+
+    fn score_json(s: &ScoreResult) -> Value {
+        json!({
+            "value": s.value,
+            "have": s.have,
+            "want": s.want,
+            "cover": s.cover,
+            "provisional": s.provisional,
+            "board": s.board,
+        })
+    }
+
+    /// replace or remove measured sweeps for one model (used by synthetic tests).
+    pub fn wasm_set_measured(&mut self, repo: &str, curves: Option<&Value>) {
+        match curves.and_then(Value::as_array) {
+            Some(list) => {
+                let parsed: Vec<MeasuredCurve> = list
+                    .iter()
+                    .enumerate()
+                    .map(|(src_idx, c)| MeasuredCurve {
+                        src_idx,
+                        quant_repo: c
+                            .get("quant_repo")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string(),
+                        discounts: c.get("discounts").and_then(Value::as_bool).unwrap_or(false),
+                        superseded: str_list(c.get("ref").and_then(|r| r.get("superseded")))
+                            .into_iter()
+                            .collect(),
+                        points: monotone(&points_list(c.get("points"))),
+                    })
+                    .collect();
+                self.measured.insert(repo.to_string(), parsed);
+            }
+            None => {
+                self.measured.remove(repo);
+            }
+        }
+        self.arch_donors = Self::build_arch_donors(&self.models, &self.measured, &self.kld_curves);
+        self.clear_caches();
+    }
+
+    pub fn wasm_best_rung(&self, repo: &str) -> Value {
+        self.model_by_repo(repo)
+            .and_then(|m| self.best_rung(m))
+            .map(Self::rung_ref)
+            .unwrap_or(Value::Null)
+    }
+
+    pub fn wasm_smallest_rung(&self, repo: &str) -> Value {
+        self.model_by_repo(repo)
+            .and_then(|m| self.smallest_rung(m))
+            .map(Self::rung_ref)
+            .unwrap_or(Value::Null)
+    }
+
+    pub fn wasm_rung_pool(&self, repo: &str) -> Value {
+        let Some(m) = self.model_by_repo(repo) else {
+            return json!([]);
+        };
+        json!(
+            self.rung_pool(m)
+                .into_iter()
+                .map(Self::rung_ref)
+                .collect::<Vec<_>>()
+        )
+    }
+
+    pub fn wasm_fitting_quants(&self, repo: &str) -> Value {
+        let Some(m) = self.model_by_repo(repo) else {
+            return json!([]);
+        };
+        json!(
+            self.fitting_quants(m)
+                .into_iter()
+                .map(Self::rung_ref)
+                .collect::<Vec<_>>()
+        )
+    }
+
+    pub fn wasm_fits_budget(&self, repo: &str) -> Value {
+        json!(
+            self.model_by_repo(repo)
+                .is_some_and(|m| self.fits_budget(m))
+        )
+    }
+
+    /// sort or filter a caller-supplied subset of rungs, returning indices into `rungs`.
+    pub fn wasm_sort_rungs(
+        &self,
+        repo: &str,
+        mode: &str,
+        rungs: &Value,
+        room: Option<f64>,
+    ) -> Result<Value, String> {
+        let Some(m) = self.model_by_repo(repo) else {
+            return Ok(json!([]));
+        };
+        let arr = rungs.as_array().ok_or("missing rungs array")?;
+        let mut resolved: Vec<(usize, &Rung)> = Vec::with_capacity(arr.len());
+        for (i, item) in arr.iter().enumerate() {
+            if let Some(r) = self.resolve_rung(m, Some(item)) {
+                resolved.push((i, r));
+            }
+        }
+        let refs: Vec<&Rung> = resolved.iter().map(|&(_, r)| r).collect();
+        let chosen: Vec<&Rung> = match mode {
+            "quality" => self.by_quality(&refs, m),
+            "perf" => self.by_perf(&refs, m),
+            "best_of" => self.best_of(m, &refs).into_iter().collect(),
+            "affordable" => self.affordable(m, &refs, room.unwrap_or(f64::INFINITY)),
+            other => return Err(format!("unknown sort mode {}", other)),
+        };
+        let mut used = vec![false; resolved.len()];
+        let mut out: Vec<usize> = Vec::with_capacity(chosen.len());
+        for r in chosen {
+            if let Some(pos) = resolved
+                .iter()
+                .enumerate()
+                .position(|(j, &(_, cand))| !used[j] && std::ptr::eq(cand, r))
+            {
+                used[pos] = true;
+                out.push(resolved[pos].0);
+            }
+        }
+        Ok(json!(out))
+    }
+
+    pub fn wasm_can_offload(
+        &self,
+        repo: &str,
+        rung: Option<&Value>,
+        kind: &str,
+        runtime_only: bool,
+    ) -> Value {
+        let Some(m) = self.model_by_repo(repo) else {
+            return json!(false);
+        };
+        let Some(q) = self.resolve_rung(m, rung) else {
+            return json!(false);
+        };
+        let ok = if runtime_only {
+            self.runtime_supports_offload(m, q, kind)
+        } else {
+            self.can_offload(m, q, kind)
+        };
+        json!(ok)
+    }
+
+    pub fn wasm_placement(
+        &self,
+        repo: &str,
+        rung: Option<&Value>,
+        room: Option<f64>,
+        opts: Option<&Value>,
+    ) -> Value {
+        let Some(m) = self.model_by_repo(repo) else {
+            return Self::placement_json(&Placement {
+                fits: false,
+                tier: "none",
+                vram_gib: 0.0,
+                ram_gib: 0.0,
+                nvme_gib: 0.0,
+                exps_ram_frac: 0.0,
+                exps_nvme_gib: 0.0,
+                exps_nvme_frac: 0.0,
+                layers_ram_frac: 0.0,
+                n_cpu_moe: 0,
+                cpu_moe: false,
+                ngl: None,
+                cpu_offload_gb: 0,
+                offload_to_cpu: false,
+            });
+        };
+        let Some(q) = self.resolve_rung_or_synth(m, rung) else {
+            return Self::placement_json(&Placement {
+                fits: false,
+                tier: "none",
+                vram_gib: 0.0,
+                ram_gib: 0.0,
+                nvme_gib: 0.0,
+                exps_ram_frac: 0.0,
+                exps_nvme_gib: 0.0,
+                exps_nvme_frac: 0.0,
+                layers_ram_frac: 0.0,
+                n_cpu_moe: 0,
+                cpu_moe: false,
+                ngl: None,
+                cpu_offload_gb: 0,
+                offload_to_cpu: false,
+            });
+        };
+        let po = opts.and_then(PlacementOpts::from_value);
+        Self::placement_json(&self.placement_with(m, &q, room, po.as_ref()))
+    }
+
+    pub fn wasm_kv_gib(&self, repo: &str, ctx: f64) -> Value {
+        let v = self
+            .model_by_repo(repo)
+            .map(|m| self.kv_gib(m, ctx))
+            .unwrap_or(0.0);
+        json!(v)
+    }
+
+    pub fn wasm_fit_context(&self, repo: &str, exp: Option<&Value>) -> Value {
+        let Some(m) = self.model_by_repo(repo) else {
+            return Value::Null;
+        };
+        let rq = self.resolve_rung(m, exp);
+        json!(self.fit_context(m, rq))
+    }
+
+    pub fn wasm_perf(&self, req: &Value) -> Value {
+        let Some(repo) = req.get("repo").and_then(Value::as_str) else {
+            return Value::Null;
+        };
+        let Some(m) = self.model_by_repo(repo) else {
+            return Value::Null;
+        };
+        let kind = req
+            .get("kind")
+            .and_then(Value::as_str)
+            .unwrap_or("estimate");
+        let po = req.get("opts").and_then(PlacementOpts::from_value);
+        let has_rung = req
+            .get("has_rung")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let rung_val = req.get("rung").filter(|v| !v.is_null());
+        let exp_val = req.get("exp").filter(|v| !v.is_null());
+        match kind {
+            "estimate" => {
+                let q = if has_rung {
+                    self.resolve_rung_or_synth(m, rung_val)
+                } else {
+                    self.active_quant(m, self.resolve_rung(m, exp_val))
+                        .map(std::borrow::Cow::Borrowed)
+                };
+                self.perf_estimate_for(m, q.as_deref(), po.as_ref())
+                    .map(|p| {
+                        json!({
+                            "tps": p.tps,
+                            "ttft": p.ttft,
+                            "gen": p.gen_sec,
+                            "tgWork": p.tg_work,
+                            "ppPrompt": p.pp_prompt,
+                            "promptTok": p.prompt_tok,
+                            "workCtx": p.work_ctx,
+                            "tier": p.tier,
+                        })
+                    })
+                    .unwrap_or(Value::Null)
+            }
+            "tg" => self
+                .tg_tps(m, self.resolve_rung(m, exp_val))
+                .map(|t| {
+                    json!({
+                        "empty": t.empty,
+                        "full": t.full,
+                        "draft": t.draft,
+                        "tier": t.tier,
+                    })
+                })
+                .unwrap_or(Value::Null),
+            "tg_at" => {
+                let Some(q) = self.resolve_rung_or_synth(m, rung_val) else {
+                    return Value::Null;
+                };
+                let ctx = req.get("ctx").and_then(Value::as_f64).unwrap_or(0.0);
+                json!(self.tg_at_with(m, &q, ctx, po.as_ref()))
+            }
+            "pp" => json!(self.pp_tps(m, self.resolve_rung(m, exp_val))),
+            "pp_at" => {
+                let q = self.resolve_rung_or_synth(m, rung_val);
+                let ctx = req.get("ctx").and_then(Value::as_f64).unwrap_or(0.0);
+                json!(self.pp_at_with(m, q.as_deref(), ctx, po.as_ref()))
+            }
+            _ => Value::Null,
+        }
+    }
+
+    pub fn wasm_curve(&self, repo: &str, rung: Option<&Value>, has_rung: bool) -> Value {
+        let Some(m) = self.model_by_repo(repo) else {
+            return Value::Null;
+        };
+        let q = if has_rung {
+            self.resolve_rung(m, rung)
+        } else {
+            self.active_quant(m, None)
+        };
+        let n_eff = self.n_eff_of(m);
+        if let Some(mine) = self.measured_for(m, q) {
+            return json!({
+                "kind": "measured",
+                "points": mine.points,
+                "nEff": n_eff,
+                "srcKind": "measured",
+                "srcRepo": m.repo,
+                "srcIdx": mine.src_idx,
+            });
+        }
+        if let Some(kld) = self.kld_for(m, q) {
+            return json!({
+                "kind": "kld",
+                "points": kld.points,
+                "nEff": n_eff,
+                "srcKind": "proxy",
+                "srcRepo": m.repo,
+                "srcIdx": kld.src_idx,
+            });
+        }
+        if q.is_some_and(|r| r.native_lossless) {
+            return json!({
+                "kind": "native",
+                "points": [[1.0, 1.0], [16.0, 1.0]],
+                "nEff": n_eff,
+                "srcKind": "native",
+            });
+        }
+        if let Some(sib) = self.arch_donor_for(m, q) {
+            return json!({
+                "kind": "arch",
+                "donorKind": sib.donor_kind,
+                "donorRepo": sib.donor_repo,
+                "points": sib.points,
+                "nEff": n_eff,
+                "srcKind": if sib.donor_kind == "measured" { "measured" } else { "proxy" },
+                "srcRepo": sib.donor_repo,
+                "srcIdx": sib.src_idx,
+            });
+        }
+        json!({
+            "kind": "fitted",
+            "points": self.fit_of(m),
+            "nEff": n_eff,
+            "srcKind": "fitted",
+        })
+    }
+
+    pub fn wasm_retention(
+        &self,
+        repo: &str,
+        bpw: f64,
+        rung: Option<&Value>,
+        has_rung: bool,
+        use_default_fit: bool,
+    ) -> Value {
+        if use_default_fit {
+            return json!(self.read_fit(&self.fitted_points, 32.0, bpw));
+        }
+        let Some(m) = self.model_by_repo(repo) else {
+            return json!(1.0);
+        };
+        let q = if has_rung {
+            self.resolve_rung(m, rung)
+        } else {
+            self.active_quant(m, None)
+        };
+        json!(self.retention(bpw, m, q))
+    }
+
+    pub fn wasm_retention_bpw(&self, repo: &str, rung: Option<&Value>) -> Value {
+        let Some(m) = self.model_by_repo(repo) else {
+            return Value::Null;
+        };
+        let Some(q) = self.resolve_rung(m, rung) else {
+            return Value::Null;
+        };
+        json!(self.retention_bpw(m, q))
+    }
+
+    pub fn wasm_rung_keeps(&self, repo: &str, exp: Option<&Value>) -> Value {
+        let Some(m) = self.model_by_repo(repo) else {
+            return Value::Null;
+        };
+        let rq = self.resolve_rung(m, exp);
+        json!(self.rung_keeps(m, rq))
+    }
+
+    pub fn wasm_facet(&mut self, repo: &str, key: &str, kind: &str, exp: Option<&Value>) -> Value {
+        let Some(&m_idx) = self.repo_idx.get(repo) else {
+            return Value::Null;
+        };
+        let exp_owned = self.resolve_rung(&self.models[m_idx], exp).cloned();
+        let exp_ref = exp_owned.as_ref();
+        match kind {
+            "retention" => {
+                let m = &self.models[m_idx];
+                if !self.effective || !self.scaled_set.contains(key) {
+                    return json!(1.0);
+                }
+                let r = self.model_retention(m, exp_ref);
+                if r >= 1.0 {
+                    return json!(1.0);
+                }
+                let sens = self.sensitivity.get(key).copied().unwrap_or(1.0);
+                json!(r.max(0.0).powf(sens))
+            }
+            "value" => {
+                let m = &self.models[m_idx];
+                if !m.facets.contains_key(key) {
+                    return Value::Null;
+                }
+                json!(self.facet_value(m, exp_ref, key))
+            }
+            "pct_raw" => json!(self.facet_pct_raw(m_idx, exp_ref, key)),
+            "pct" => json!(self.facet_pct(m_idx, exp_ref, key)),
+            "chain_pct" => json!(self.chain_pct(m_idx, exp_ref, key)),
+            "chain_fill" => json!(self.chain_fill(m_idx, exp_ref, key)),
+            _ => Value::Null,
+        }
+    }
+
+    pub fn wasm_score(&mut self, repo: &str, exp: Option<&Value>) -> Value {
+        let Some(&m_idx) = self.repo_idx.get(repo) else {
+            return json!({"value": null, "have": 0, "want": 0, "cover": 0.0});
+        };
+        let exp_owned = self.resolve_rung(&self.models[m_idx], exp).cloned();
+        let s = self.score(m_idx, exp_owned.as_ref());
+        Self::score_json(&s)
+    }
+
     /// compact ranked output for wasm dashboard (`rankedRows` + `filterCounts`).
     pub fn wasm_rank(&mut self) -> Value {
         let ranked = self.ranked_rows();
@@ -4564,25 +5224,18 @@ impl Roster {
             .iter()
             .map(|r| {
                 let m = &self.models[r.model_idx];
-                let q = r.expanded_quant.as_ref().map(|q| {
-                    json!({
-                        "repo": q.repo,
-                        "quant": q.quant,
-                    })
-                });
-                let score = json!({
-                    "value": r.score.value,
-                    "have": r.score.have,
-                    "want": r.score.want,
-                    "cover": r.score.cover,
-                    "provisional": r.score.provisional,
-                    "board": r.score.board,
-                });
+                let q = r.expanded_quant.as_ref().map(Self::rung_ref);
+                let best = if r.expanded_quant.is_none() {
+                    self.best_rung(m).map(Self::rung_ref)
+                } else {
+                    None
+                };
                 json!({
                     "repo": m.repo,
                     "rank": r.rank,
                     "q": q,
-                    "score": score,
+                    "best": best,
+                    "score": Self::score_json(&r.score),
                 })
             })
             .collect();

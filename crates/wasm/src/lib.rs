@@ -33,6 +33,28 @@ pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
     }
 }
 
+fn with_roster<F>(f: F) -> Result<Value, String>
+where
+    F: FnOnce(&aimbot_core::roster::Roster) -> Result<Value, String>,
+{
+    ROSTER.with(|cell| {
+        let guard = cell.borrow();
+        let r = guard.as_ref().ok_or("roster not loaded")?;
+        f(r)
+    })
+}
+
+fn with_roster_mut<F>(f: F) -> Result<Value, String>
+where
+    F: FnOnce(&mut aimbot_core::roster::Roster) -> Result<Value, String>,
+{
+    ROSTER.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let r = guard.as_mut().ok_or("roster not loaded")?;
+        f(r)
+    })
+}
+
 fn dispatch(req: &Value) -> Result<Value, String> {
     let op = req
         .get("op")
@@ -67,28 +89,211 @@ fn dispatch(req: &Value) -> Result<Value, String> {
             ROSTER.with(|cell| *cell.borrow_mut() = Some(roster));
             Ok(json!({"models": n}))
         }
-        "roster_rank" => {
+        "roster_sync" => {
             let state = req.get("state").ok_or("missing state")?;
-            ROSTER.with(|cell| {
-                let mut guard = cell.borrow_mut();
-                let r = guard.as_mut().ok_or("roster not loaded")?;
+            with_roster_mut(|r| {
                 r.sync_state(state);
-                Ok(r.wasm_rank())
+                Ok(json!(true))
             })
         }
-        "roster_filter_counts" => {
-            let state = req.get("state").ok_or("missing state")?;
-            ROSTER.with(|cell| {
-                let mut guard = cell.borrow_mut();
-                let r = guard.as_mut().ok_or("roster not loaded")?;
-                r.sync_state(state);
-                let out: Vec<Value> = r
-                    .filter_counts()
-                    .into_iter()
-                    .map(|f| json!({"k": f.k, "t": f.t, "dropped": f.dropped}))
-                    .collect();
-                Ok(json!(out))
+        "roster_set_measured" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let curves = req.get("curves").filter(|v| !v.is_null());
+            with_roster_mut(|r| {
+                r.wasm_set_measured(repo, curves);
+                Ok(json!(true))
             })
+        }
+        "roster_rank" => with_roster_mut(|r| {
+            if let Some(state) = req.get("state").filter(|v| !v.is_null()) {
+                r.sync_state(state);
+            }
+            Ok(r.wasm_rank())
+        }),
+        "roster_filter_counts" => with_roster_mut(|r| {
+            if let Some(state) = req.get("state").filter(|v| !v.is_null()) {
+                r.sync_state(state);
+            }
+            let out: Vec<Value> = r
+                .filter_counts()
+                .into_iter()
+                .map(|f| json!({"k": f.k, "t": f.t, "dropped": f.dropped}))
+                .collect();
+            Ok(json!(out))
+        }),
+        "roster_best_rung" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            with_roster(|r| Ok(r.wasm_best_rung(repo)))
+        }
+        "roster_smallest_rung" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            with_roster(|r| Ok(r.wasm_smallest_rung(repo)))
+        }
+        "roster_rung_pool" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            with_roster(|r| Ok(r.wasm_rung_pool(repo)))
+        }
+        "roster_fitting_quants" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            with_roster(|r| Ok(r.wasm_fitting_quants(repo)))
+        }
+        "roster_fits_budget" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            with_roster(|r| Ok(r.wasm_fits_budget(repo)))
+        }
+        "roster_sort_rungs" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let mode = req
+                .get("mode")
+                .and_then(Value::as_str)
+                .ok_or("missing mode")?;
+            let rungs = req.get("rungs").ok_or("missing rungs")?;
+            let room = req.get("room").and_then(Value::as_f64);
+            with_roster(|r| r.wasm_sort_rungs(repo, mode, rungs, room))
+        }
+        "roster_can_offload" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let rung = req.get("rung").filter(|v| !v.is_null());
+            let kind = req
+                .get("kind")
+                .and_then(Value::as_str)
+                .ok_or("missing kind")?;
+            let runtime_only = req
+                .get("runtime_only")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            with_roster(|r| Ok(r.wasm_can_offload(repo, rung, kind, runtime_only)))
+        }
+        "roster_placement" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let rung = req.get("rung").filter(|v| !v.is_null());
+            let room = req.get("room").and_then(Value::as_f64);
+            let opts = req.get("opts").filter(|v| !v.is_null());
+            with_roster(|r| Ok(r.wasm_placement(repo, rung, room, opts)))
+        }
+        "roster_kv_gib" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let ctx = req.get("ctx").and_then(Value::as_f64).unwrap_or(0.0);
+            with_roster(|r| Ok(r.wasm_kv_gib(repo, ctx)))
+        }
+        "roster_fit_context" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let exp = req.get("exp").filter(|v| !v.is_null());
+            with_roster(|r| Ok(r.wasm_fit_context(repo, exp)))
+        }
+        "roster_perf" => with_roster(|r| Ok(r.wasm_perf(req))),
+        "roster_curve" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let rung = req.get("rung").filter(|v| !v.is_null());
+            let has_rung = req
+                .get("has_rung")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            with_roster(|r| Ok(r.wasm_curve(repo, rung, has_rung)))
+        }
+        "roster_retention" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let bpw = req
+                .get("bpw")
+                .and_then(Value::as_f64)
+                .ok_or("missing bpw")?;
+            let rung = req.get("rung").filter(|v| !v.is_null());
+            let has_rung = req
+                .get("has_rung")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let use_default_fit = req
+                .get("use_default_fit")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            with_roster(|r| Ok(r.wasm_retention(repo, bpw, rung, has_rung, use_default_fit)))
+        }
+        "roster_retention_bpw" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let rung = req.get("rung").filter(|v| !v.is_null());
+            with_roster(|r| Ok(r.wasm_retention_bpw(repo, rung)))
+        }
+        "roster_retention_param" => {
+            let bpw = req
+                .get("bpw")
+                .and_then(Value::as_f64)
+                .ok_or("missing bpw")?;
+            let n_eff = req.get("n_eff").and_then(Value::as_f64).unwrap_or(32.0);
+            with_roster(|r| Ok(json!(r.retention_param(bpw, n_eff))))
+        }
+        "roster_rung_keeps" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let exp = req.get("exp").filter(|v| !v.is_null());
+            with_roster(|r| Ok(r.wasm_rung_keeps(repo, exp)))
+        }
+        "roster_facet" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let key = req
+                .get("key")
+                .and_then(Value::as_str)
+                .ok_or("missing key")?;
+            let kind = req
+                .get("kind")
+                .and_then(Value::as_str)
+                .ok_or("missing kind")?;
+            let exp = req.get("exp").filter(|v| !v.is_null());
+            with_roster_mut(|r| Ok(r.wasm_facet(repo, key, kind, exp)))
+        }
+        "roster_score" => {
+            let repo = req
+                .get("repo")
+                .and_then(Value::as_str)
+                .ok_or("missing repo")?;
+            let exp = req.get("exp").filter(|v| !v.is_null());
+            with_roster_mut(|r| Ok(r.wasm_score(repo, exp)))
         }
         other => Err(format!("unknown op {}", other)),
     }

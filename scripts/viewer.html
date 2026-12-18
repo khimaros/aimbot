@@ -521,8 +521,35 @@ async function loadCore(url) {
     kvGib: (facts, ctx) => rpc({op: 'kv_gib', facts, ctx}),
     recommend: (model, rung) => rpc({op: 'recommend', model, rung: rung || null}),
     rosterLoad: payload => rpc({op: 'roster_load', payload}),
-    rosterRank: state => rpc({op: 'roster_rank', state}),
-    rosterFilterCounts: state => rpc({op: 'roster_filter_counts', state}),
+    rosterSync: state => rpc({op: 'roster_sync', state}),
+    rosterSetMeasured: (repo, curves) => rpc({op: 'roster_set_measured', repo, curves: curves ?? null}),
+    rosterRank: state => rpc({op: 'roster_rank', state: state || null}),
+    rosterFilterCounts: state => rpc({op: 'roster_filter_counts', state: state || null}),
+    rosterBestRung: repo => rpc({op: 'roster_best_rung', repo}),
+    rosterSmallestRung: repo => rpc({op: 'roster_smallest_rung', repo}),
+    rosterRungPool: repo => rpc({op: 'roster_rung_pool', repo}),
+    rosterFittingQuants: repo => rpc({op: 'roster_fitting_quants', repo}),
+    rosterFitsBudget: repo => rpc({op: 'roster_fits_budget', repo}),
+    rosterSortRungs: (repo, mode, rungs, room) =>
+      rpc({op: 'roster_sort_rungs', repo, mode, rungs, room: room ?? null}),
+    rosterCanOffload: (repo, rung, kind, runtimeOnly) =>
+      rpc({op: 'roster_can_offload', repo, rung: rung || null, kind, runtime_only: !!runtimeOnly}),
+    rosterPlacement: (repo, rung, room, opts) =>
+      rpc({op: 'roster_placement', repo, rung: rung || null, room: room ?? null, opts: opts || null}),
+    rosterKvGib: (repo, ctx) => rpc({op: 'roster_kv_gib', repo, ctx}),
+    rosterFitContext: (repo, exp) => rpc({op: 'roster_fit_context', repo, exp: exp || null}),
+    rosterPerf: req => rpc(Object.assign({op: 'roster_perf'}, req)),
+    rosterCurve: (repo, rung, hasRung) =>
+      rpc({op: 'roster_curve', repo, rung: rung || null, has_rung: !!hasRung}),
+    rosterRetention: (repo, bpw, rung, hasRung, useDefaultFit) =>
+      rpc({op: 'roster_retention', repo, bpw, rung: rung || null,
+           has_rung: !!hasRung, use_default_fit: !!useDefaultFit}),
+    rosterRetentionBpw: (repo, rung) => rpc({op: 'roster_retention_bpw', repo, rung: rung || null}),
+    rosterRetentionParam: (bpw, nEff) => rpc({op: 'roster_retention_param', bpw, n_eff: nEff}),
+    rosterRungKeeps: (repo, exp) => rpc({op: 'roster_rung_keeps', repo, exp: exp || null}),
+    rosterFacet: (repo, key, kind, exp) =>
+      rpc({op: 'roster_facet', repo, key, kind, exp: exp || null}),
+    rosterScore: (repo, exp) => rpc({op: 'roster_score', repo, exp: exp || null}),
   };
 }
 
