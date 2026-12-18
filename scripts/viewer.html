@@ -3034,13 +3034,35 @@ const pickedRuntime = m => {
   const mine = runtimesFor(m);
   const q = activeQuant(m);
   const loads = q ? rungEngines(m, q, crispasrNamed(m)) : new Set();
+  if (q && q.forkType) {
+    loads.delete('llama.cpp');
+    loads.delete('unslothai/llama.cpp');
+  }
   const row = r => loads.has(r.k) && (!filters.engines.size || filters.engines.has(r.k));
-  return mine.find(r => r.k === ops.runtime) || mine.find(row) || mine[0]
-    || {k: '', gguf: true};
+  return mine.find(r => r.k === ops.runtime) || mine.find(row)
+    || mine.find(r => loads.has(r.k)) || mine[0] || {k: '', gguf: true};
 };
-// the rungs the picked runtime can load, which is every rung but under gufo
-const rungsUnder = m => pickedRuntime(m).k === 'gufo'
-  ? quantChoices(m).filter(c => gufoLoads(m, c)) : quantChoices(m);
+// the rungs the picked runtime can actually load: respects per-rung engine
+// exclusions (e.g. fork-only files hidden under mainline llama.cpp, non-llama
+// engines hidden under llama.cpp-fork, forkType quants hidden under mainline,
+// gufo/audio.cpp/crispasr narrowed to their own files).
+function rungsUnder(m) {
+  const rt = pickedRuntime(m);
+  const all = quantChoices(m);
+  if (!rt.k || !rt.gguf) return all;
+  const named = crispasrNamed(m);
+  const loadable = all.filter(c => {
+    if (!rungEngines(m, c, named).has(rt.k)) return false;
+    if ((rt.k === 'llama.cpp' || rt.k === 'unslothai/llama.cpp') && c.forkType) return false;
+    if (rt.k === 'llama.cpp-fork' && !c.forkType) {
+      const rrt = (c.runtime && typeof c.runtime === 'object') ? c.runtime
+        : (m.runtime && typeof m.runtime === 'object') ? m.runtime : null;
+      if (!rrt || rrt.mainline !== false) return false;
+    }
+    return true;
+  });
+  return loadable.length ? loadable : all;
+}
 
 // `quantChoices` -- every (repo, quant) a model can be read as -- is in
 // roster.js, because the fit is built on it.

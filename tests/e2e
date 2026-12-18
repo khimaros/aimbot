@@ -4085,6 +4085,18 @@ test('a model mainline cannot load says where to go instead', () => {
      'operate tab does not mark mainline b13445 rung as non-mainline');
   ok(nanoOp.includes('llama-server') && nanoOp.includes('--hf-repo AtomicChat/'),
      'operate tab emits llama-server command for AtomicChat MXFP4_MOE');
+  // operate under mainline llama.cpp hides fork-only repos/quants (mrfakename, danil-van)
+  // and hides forkType rungs (ik_llama _R4 / IQ4_KS on laguna m.1)
+  eq(repoChoices(nano).join(','), 'AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'under llama.cpp, operate only lists mainline-loadable repos for mistral 5 nano');
+  ops = {...resetOps(), runtime: 'llama.cpp-fork'};
+  eq(repoChoices(nano).join(','), 'mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'under llama.cpp-fork, operate lists fork-requiring repos and excludes ds4');
+  const laguna = model('laguna m.1');
+  ops = {...resetOps(), runtime: 'llama.cpp'};
+  eq(rungsUnder(laguna).some(c => c.forkType), false,
+     'under llama.cpp, operate hides fork-type quants on laguna m.1');
+  ops = resetOps();
   // a freshly-merged PR awaiting a bNNNN release tag renders master guidance, not non-mainline
   const masterBanner = opRequirementBanner(nano, pickedRuntime(nano), {
     repo: 'a/M', quant: 'MXFP4_MOE',
