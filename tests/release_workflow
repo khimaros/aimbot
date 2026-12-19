@@ -130,6 +130,29 @@ class ReleaseWorkflowTest(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(res.stdout.strip(), f"aimbot {want}")
 
+    def test_pages_deploy_reuses_publish_checkout(self):
+        pub_steps = self.doc["jobs"]["publish"]["steps"]
+        upload = [
+            s
+            for s in pub_steps
+            if "actions/upload-pages-artifact@" in str(s.get("uses", ""))
+        ]
+        self.assertEqual(len(upload), 1, "publish must upload docs/ as pages artifact")
+        self.assertEqual(upload[0].get("with", {}).get("path"), "docs")
+
+        pages = self.doc["jobs"].get("pages", {})
+        self.assertEqual(pages.get("needs"), "publish")
+        self.assertEqual(
+            pages.get("permissions"), {"pages": "write", "id-token": "write"}
+        )
+        self.assertEqual(pages.get("environment", {}).get("name"), "github-pages")
+        deploy = [
+            s
+            for s in pages.get("steps", [])
+            if "actions/deploy-pages@" in str(s.get("uses", ""))
+        ]
+        self.assertEqual(len(deploy), 1, "pages job must call actions/deploy-pages")
+
     def test_bump_script_and_makefile_target(self):
         self.assertTrue(BUMP_SCRIPT.is_file(), "scripts/bump missing")
         self.assertIn("\nbump:", MAKEFILE.read_text(encoding="utf-8"))
@@ -171,6 +194,44 @@ class ReleaseWorkflowTest(unittest.TestCase):
             self.assertEqual(r3.returncode, 0, r3.stderr)
             self.assertIn('version = "1.2.0"', (root / "Cargo.toml").read_text("utf-8"))
             self.assertIn("git tag v1.2.0", r3.stdout)
+
+    def test_bump_patches_workspace_lock_with_empty_cargo_home(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td) / "repo"
+            empty_cargo = pathlib.Path(td) / "empty_cargo_home"
+            empty_cargo.mkdir()
+            (root / "crates/app").mkdir(parents=True)
+            (root / "Cargo.toml").write_text(
+                '[workspace]\nmembers = ["crates/app"]\n\n'
+                '[workspace.package]\nversion = "0.2.0"\n',
+                encoding="utf-8",
+            )
+            (root / "crates/app/Cargo.toml").write_text(
+                '[package]\nname = "demo-app"\nversion.workspace = true\n'
+                '[dependencies]\nuncached-dep = "9.9.9"\n',
+                encoding="utf-8",
+            )
+            (root / "Cargo.lock").write_text(
+                'version = 4\n\n'
+                '[[package]]\nname = "demo-app"\nversion = "0.2.0"\n'
+                'dependencies = [\n "uncached-dep",\n]\n\n'
+                '[[package]]\nname = "uncached-dep"\nversion = "9.9.9"\n'
+                'source = "registry+https://github.com/rust-lang/crates.io-index"\n',
+                encoding="utf-8",
+            )
+            env = os.environ.copy()
+            env["CARGO_HOME"] = str(empty_cargo)
+            res = subprocess.run(
+                [str(BUMP_SCRIPT), "--root", str(root)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            lock = (root / "Cargo.lock").read_text(encoding="utf-8")
+            self.assertIn('name = "demo-app"\nversion = "0.3.0"', lock)
+            self.assertIn('name = "uncached-dep"\nversion = "9.9.9"', lock)
 
 
 if __name__ == "__main__":

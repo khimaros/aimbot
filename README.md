@@ -79,7 +79,7 @@ target/release/aimbot data status
 
 `aimbot` is a standalone Rust binary that embeds `docs/data.json`, `docs/runtime.json`, and example host configs (`examples/default.yaml`, `gpu-24.yaml`, `mac-64.yaml`, `strix-halo-128.yaml`). it runs without a git checkout, Node, or Python.
 
-prebuilt binaries (`aimbot-vX.Y.Z-<target>.tar.gz`), `data.json`, `runtime.json`, and `SHA256SUMS` are published automatically to GitHub Releases whenever a `vX.Y.Z` tag is pushed.
+prebuilt binaries (`aimbot-vX.Y.Z-<target>.tar.gz`), `data.json`, `runtime.json`, `SHA256SUMS`, and the GitHub Pages dashboard (`docs/`) are published automatically whenever a `vX.Y.Z` tag is pushed.
 
 ### querying the roster
 

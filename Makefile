@@ -11,8 +11,13 @@ CARGO := mise exec -- cargo
 # what `make setup` fetches again (uv sync --frozen)
 CLEAN_DEPS := .venv
 
+# default target: build the native CLI binary and the wasm module
+build: bin wasm
+.PHONY: build
+
 help:
 	@echo "to install the toolchain this repo runs on, run 'make setup'"
+	@echo "to build the aimbot binary and wasm module, run 'make' (or 'make build')"
 	@echo "to check the registry, run 'make lint'"
 	@echo "to rebuild MODELS.md from research/data, run 'make tables'"
 	@echo "to rebuild the usecase rollup, run 'make usecase'"
@@ -30,7 +35,7 @@ help:
 	@echo "to see what a sweep left for a human, run 'make sweep-report'"
 	@echo "to check everything before committing, run 'make precommit'"
 	@echo "to bump Cargo.toml + Cargo.lock for a release (file-only), run 'make bump [LEVEL=minor|patch|major] [VERSION=X.Y.Z]'"
-	@echo "to drop python caches and .venv, run 'make clean' (or 'make clean-build', 'make clean-deps')"
+	@echo "to drop python caches and .venv, run 'make clean' (or 'make clean-build', 'make clean-intermediates', 'make clean-deps')"
 	@echo "to drop gguf header scratch nothing will ask for again, run 'make clean-data'"
 .PHONY: help
 
@@ -205,17 +210,25 @@ precommit: lint test-suites
 LEVEL ?= minor
 VERSION ?=
 bump:
-	mise exec -- ./scripts/bump --level "$(LEVEL)" $(if $(VERSION),--version "$(VERSION)")
+	./scripts/bump --level "$(LEVEL)" $(if $(VERSION),--version "$(VERSION)")
 .PHONY: bump
 
 clean: clean-build clean-deps
 .PHONY: clean
 
-# python's bytecode caches, rewritten by the next run
+# python's bytecode caches, build outputs, and dist staging
 clean-build:
 	find . -name __pycache__ -not -path './.venv/*' -prune -exec rm -rf {} +
-	rm -rf target
+	rm -rf target dist .ruff_cache .pytest_cache
 .PHONY: clean-build
+
+# drop heavy cargo/python build intermediates while keeping final release binaries
+clean-intermediates:
+	find . -name __pycache__ -not -path './.venv/*' -prune -exec rm -rf {} +
+	rm -rf .ruff_cache .pytest_cache \
+	  target/*/deps target/*/incremental target/*/build target/*/.fingerprint target/*/examples \
+	  target/*/*/deps target/*/*/incremental target/*/*/build target/*/*/.fingerprint target/*/*/examples
+.PHONY: clean-intermediates
 
 clean-deps:
 	rm -rf $(CLEAN_DEPS)

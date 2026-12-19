@@ -1,6 +1,6 @@
-# build aimbot cli release binaries and attach them (plus data.json and
-# runtime.json) to a github release on pushed vX.Y.Z tags. Cargo.toml version
-# must match the pushed tag.
+# build aimbot cli release binaries, attach them (plus data.json and
+# runtime.json) to a github release, and deploy the static dashboard to github
+# pages on pushed vX.Y.Z tags. Cargo.toml version must match the pushed tag.
 name: release
 
 on:
@@ -108,6 +108,11 @@ jobs:
       - name: stage data artifacts
         run: cp docs/data.json docs/runtime.json dist/
 
+      - name: upload pages artifact
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: docs
+
       - name: write checksums
         working-directory: dist
         run: LC_ALL=C sha256sum aimbot-* data.json runtime.json > SHA256SUMS
@@ -125,3 +130,16 @@ jobs:
               --verify-tag \
               --generate-notes
           fi
+
+  pages:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
