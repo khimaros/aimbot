@@ -29,6 +29,7 @@ help:
 	@echo "to run the whole research sweep, run 'make sweep'"
 	@echo "to see what a sweep left for a human, run 'make sweep-report'"
 	@echo "to check everything before committing, run 'make precommit'"
+	@echo "to bump Cargo.toml + Cargo.lock for a release (file-only), run 'make bump [LEVEL=minor|patch|major] [VERSION=X.Y.Z]'"
 	@echo "to drop python caches and .venv, run 'make clean' (or 'make clean-build', 'make clean-deps')"
 	@echo "to drop gguf header scratch nothing will ask for again, run 'make clean-data'"
 .PHONY: help
@@ -199,6 +200,13 @@ sweep-report:
 # precommit runs test-suites directly without rebuilding bin and site a second time
 precommit: lint test-suites
 .PHONY: precommit
+
+# file-only version bump (no git mutations); defaults to minor (patch -> 0)
+LEVEL ?= minor
+VERSION ?=
+bump:
+	mise exec -- ./scripts/bump --level "$(LEVEL)" $(if $(VERSION),--version "$(VERSION)")
+.PHONY: bump
 
 clean: clean-build clean-deps
 .PHONY: clean

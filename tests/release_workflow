@@ -5,17 +5,22 @@ import os
 import pathlib
 import re
 import subprocess
+import tempfile
+import tomllib
 import unittest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github/workflows/release.yml"
 MISE_TOML = ROOT / "mise.toml"
+CARGO_TOML = ROOT / "Cargo.toml"
+BUILD_RS = ROOT / "crates/aimbot/build.rs"
+BUMP_SCRIPT = ROOT / "scripts/bump"
+MAKEFILE = ROOT / "Makefile"
 BINARY = ROOT / "target/release/aimbot"
 SHA_USES = re.compile(r"^\s*-?\s*uses:\s*([^\s#]+)")
 FULL_SHA = re.compile(r"^[^@]+@[0-9a-f]{40}$")
 BAD_TAG_GLOB = re.compile(r"v\[0-9\]\+")
-SEMVER_LINE = re.compile(r"^aimbot [0-9]+\.[0-9]+\.[0-9]+")
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
@@ -98,13 +103,74 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertNotIn("==/build", res.stdout)
 
-    def test_cli_version_flags(self):
+    def test_manifest_version_matches_tag_in_ci(self):
+        self.assertIn(
+            "GITHUB_REF_NAME#v",
+            self.text,
+            "check job must verify Cargo.toml version == tag",
+        )
+        check_steps = self.doc["jobs"]["check"]["steps"]
+        self.assertTrue(
+            any("actions/checkout@" in str(s.get("uses", "")) for s in check_steps),
+            "check job must checkout repo to read Cargo.toml",
+        )
+        self.assertIn("Cargo.toml", self.text)
+
+    def test_no_build_rs_override_and_cli_matches_manifest(self):
+        self.assertFalse(
+            BUILD_RS.exists(),
+            "crates/aimbot/build.rs must be removed in favor of CARGO_PKG_VERSION",
+        )
+        cargo = tomllib.loads(CARGO_TOML.read_text(encoding="utf-8"))
+        want = cargo["workspace"]["package"]["version"]
         for flag in ("--version", "-V"):
             res = subprocess.run(
                 [str(BINARY), flag], capture_output=True, text=True, check=False
             )
             self.assertEqual(res.returncode, 0, res.stderr)
-            self.assertRegex(res.stdout.strip(), SEMVER_LINE)
+            self.assertEqual(res.stdout.strip(), f"aimbot {want}")
+
+    def test_bump_script_and_makefile_target(self):
+        self.assertTrue(BUMP_SCRIPT.is_file(), "scripts/bump missing")
+        self.assertIn("\nbump:", MAKEFILE.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "demo"\nversion = "0.9.6"\nedition = "2024"\n',
+                encoding="utf-8",
+            )
+            # default bump is minor (patch -> 0)
+            r1 = subprocess.run(
+                [str(BUMP_SCRIPT), "--root", str(root)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            self.assertIn("0.9.6 -> 0.10.0", r1.stdout)
+            self.assertIn("git tag v0.10.0", r1.stdout)
+            self.assertIn('version = "0.10.0"', (root / "Cargo.toml").read_text("utf-8"))
+
+            # patch bump
+            r2 = subprocess.run(
+                [str(BUMP_SCRIPT), "--root", str(root), "--level", "patch"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+            self.assertIn('version = "0.10.1"', (root / "Cargo.toml").read_text("utf-8"))
+
+            # explicit version override
+            r3 = subprocess.run(
+                [str(BUMP_SCRIPT), "--root", str(root), "--version", "1.2.0"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(r3.returncode, 0, r3.stderr)
+            self.assertIn('version = "1.2.0"', (root / "Cargo.toml").read_text("utf-8"))
+            self.assertIn("git tag v1.2.0", r3.stdout)
 
 
 if __name__ == "__main__":

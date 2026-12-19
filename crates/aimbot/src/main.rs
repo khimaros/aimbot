@@ -771,7 +771,7 @@ fn main() -> ExitCode {
         Some("data") => data::run(&argv[1..]),
         Some("query") => query::run(&argv[1..]),
         Some("-V" | "--version") => {
-            println!("aimbot {}", env!("AIMBOT_VERSION"));
+            println!("aimbot {}", env!("CARGO_PKG_VERSION"));
             Ok(0)
         }
         Some("-h" | "--help") => {

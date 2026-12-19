@@ -111,7 +111,7 @@ fn load_cached_file(filename: &str, expected_runtime_version: Option<u64>) -> Op
         return None;
     }
     let meta = read_meta(&dir);
-    if is_stale_tag(cached_tag(meta.as_ref()), env!("AIMBOT_VERSION")) {
+    if is_stale_tag(cached_tag(meta.as_ref()), env!("CARGO_PKG_VERSION")) {
         return None;
     }
     let text = match std::fs::read_to_string(&path) {
@@ -532,7 +532,7 @@ fn update_cmd(argv: &[String]) -> Result<u8, String> {
         "tag": tag,
         "base_url": base_url,
         "runtime_version": aimbot_core::RUNTIME_VERSION,
-        "binary_version": env!("AIMBOT_VERSION"),
+        "binary_version": env!("CARGO_PKG_VERSION"),
         "models": data_models,
         "runtime_models": rt_models,
         "sha256": {
@@ -574,7 +574,7 @@ fn status_cmd(argv: &[String]) -> Result<u8, String> {
     let has_data = dir.join(DATA_FILE).is_file();
     let meta = read_meta(&dir);
     let tag = cached_tag(meta.as_ref()).map(str::to_string);
-    let stale = is_stale_tag(tag.as_deref(), env!("AIMBOT_VERSION"));
+    let stale = is_stale_tag(tag.as_deref(), env!("CARGO_PKG_VERSION"));
     let active = if !cache_disabled() && has_rt && has_data && !stale {
         "cached"
     } else {
@@ -582,7 +582,7 @@ fn status_cmd(argv: &[String]) -> Result<u8, String> {
     };
     let payload = json!({
         "active": active,
-        "binary_version": env!("AIMBOT_VERSION"),
+        "binary_version": env!("CARGO_PKG_VERSION"),
         "runtime_version": aimbot_core::RUNTIME_VERSION,
         "data_dir": dir.display().to_string(),
         "cached_files": {
@@ -602,7 +602,7 @@ fn status_cmd(argv: &[String]) -> Result<u8, String> {
         println!(
             "active: {} (binary {}, dir {})",
             active,
-            env!("AIMBOT_VERSION"),
+            env!("CARGO_PKG_VERSION"),
             dir.display()
         );
         if let Some(t) = tag {
