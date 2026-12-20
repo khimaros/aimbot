@@ -8,14 +8,14 @@ tags:
 ---
 <div align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup.svg">
-  <img class="mx-auto" alt="Xylolabs" src="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup.svg" width="256" height="40">
+  <source media="(prefers-color-scheme: dark)" srcset="https://huggingface.co/Xylolabs/Ling-3.2-flash-GGUF/resolve/main/assets/xylolabs-lockup-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://huggingface.co/Xylolabs/Ling-3.2-flash-GGUF/resolve/main/assets/xylolabs-lockup.svg">
+  <img class="mx-auto" alt="Xylolabs" src="https://huggingface.co/Xylolabs/Ling-3.2-flash-GGUF/resolve/main/assets/xylolabs-lockup.svg" width="256" height="40">
 </picture>
 <h1>Ling-3.2-flash-GGUF</h1>
 </div>
 
-GGUF quants and MTP sidecars of [inclusionAI/Ling-3.2-flash](https://huggingface.co/inclusionAI/Ling-3.2-flash) (`e3042e5f`) for llama.cpp `b13072+` (`b13361`).
+GGUF quants and MTP sidecars of [inclusionAI/Ling-3.2-flash](https://huggingface.co/inclusionAI/Ling-3.2-flash) (`e3042e5f`) for [llama.cpp](https://github.com/ggml-org/llama.cpp) `b13072+`.
 
 ## Quantizations
 
@@ -26,26 +26,36 @@ GGUF quants and MTP sidecars of [inclusionAI/Ling-3.2-flash](https://huggingface
 | Q5_K_M | 415.23 GB | 5.89 | 0.036748 | 0.218555 | 0.027223 | 0.09418 | 38/40 | [0 loops](REPCHECK-Q5_K_M.tsv) |
 | IQ3_M* | 264.06 GB | 3.75 | 0.126236 | 0.391846 | 0.074430 | 0.19750 | 38/40 | [0 loops](REPCHECK-IQ3_M.tsv) |
 | Q3_K_M* | 286.54 GB | 4.06 | 0.097887 | 0.331764 | 0.058487 | 0.16271 | 39/40 | [0 loops](REPCHECK-Q3_K_M.tsv) |
-| Q8_0 | 599.64 GB | 8.51 | pending | pending | pending | pending | pending | pending |
+| Q8_0 | 599.64 GB | 8.51 | 0.030200 | 0.208566 | 0.022288 | 0.08702 | 39/40 | [0 loops](REPCHECK-Q8_0.tsv) |
 
-\* Below 4.5 bits per weight; for memory-limited hosts. Plain decode (MTP off); see [BENCHMARKS.md](BENCHMARKS.md), [accuracy-by-size.csv](accuracy-by-size.csv), and [MANIFEST](MANIFEST). Keep all splits of a quantization together.
+\* Below 4.5 bits per weight; for memory-limited hosts. Plain decode (MTP off); see [BENCHMARKS.md](BENCHMARKS.md), [accuracy-by-size.csv](accuracy-by-size.csv), and [MANIFEST](MANIFEST). Keep all shards together.
+
+![Mean KL](accuracy-mean-kl-dark.png)
+![Top-1](accuracy-top1-dark.png)
 
 ## MTP sidecars
 
-Layer-72 Multi-Token Prediction (`--spec-type draft-mtp`) sidecars for `llama.cpp` `b13072+`:
+Layer-72 MTP sidecars (`--spec-type draft-mtp`).
 
-| Sidecar | Size | IQ3_M CPU (`b13361`) | B200-RAM192 (NVIDIA H200, `b13072`) |
+| Sidecar | Size | IQ3_M CPU (`b13361`) | B200-RAM192 on NVIDIA H200 (`b13072`) |
 |---|---:|---|---|
-| **mtp-Ling-3.2-flash-Q4_K_M.gguf** | 6.20 GB | 58.0% accept, 1.25x (4.03 -> 5.03 tok/s) | 58.8% accept, 1.05x (14.35 -> 15.07 tok/s) |
-| **mtp-Ling-3.2-flash-Q8_0.gguf** | 10.07 GB | 58.6% accept, 1.24x (4.03 -> 4.99 tok/s) | 60.8% accept, 1.01x (14.35 -> 14.48 tok/s) |
+| **mtp-Ling-3.2-flash-Q4_K_M.gguf** | 6.20 GB | 58.0% accept, 1.25x (4.03 -> 5.03) | 58.8% accept, 1.05x (14.35 -> 15.07) |
+| **mtp-Ling-3.2-flash-Q8_0.gguf** | 10.07 GB | 58.6% accept, 1.24x (4.03 -> 4.99) | 60.8% accept, 1.01x (14.35 -> 14.48) |
 
 ## Hardware fit
 
 <!-- hardware-fit:start -->
-| Preset | GPU | RAM | Ctx | Size | Bits/wt | Mean KL | Answers | Rep | Command |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| **Xylolabs B200-RAM192** | B200 | 192 GB | 32K | 344.88 GB | 4.89 | 0.13852 | 38/40 | [0 loops](REPCHECK-B200-RAM192.tsv) | [cmd](COMMAND-B200-RAM192.txt) |
+| Hardware | Quant | Size | Placement |
+|---|---|---:|---|
+| 128 GB RAM | `IQ3_M` | 264.06 GB | Pair with B200 or B300 |
+| 192 GB RAM | `IQ3_M` | 264.06 GB | Pair with NVIDIA H200 or larger |
+| 256 GB RAM | `IQ3_M` | 264.06 GB | 245.9 GiB of weights, tight on CPU alone |
+| NVIDIA H200 (141 GB) | `IQ3_M` | 264.06 GB | 192 GB host RAM, partial GPU offload |
+| B200 (180 GB) | `B200-RAM192` | 344.88 GB | 192 GB RAM, [32K budget](B200-RAM192-FIT.json) · [command](COMMAND-B200-RAM192.txt) |
+| B300 (288 GB) | `IQ3_M` | 264.06 GB | 1 GPU |
 <!-- hardware-fit:end -->
+
+Sizes sum the model shards. Keep room for the KV cache, buffers and any MTP sidecar.
 
 ## Run with llama.cpp
 
@@ -55,24 +65,17 @@ Plain decode (non-expert layers on GPU, routed experts in host RAM):
 llama-cli -m Ling-3.2-flash-Q4_K_M-00001-of-00008.gguf -ngl 99 -ot 'exps=CPU' -c 4096 -cnv
 ```
 
-With MTP speculative decoding (local or `-hf`):
+With MTP speculative decoding:
 
 ```sh
 llama-server -m Ling-3.2-flash-Q4_K_M-00001-of-00008.gguf \
   -md mtp-Ling-3.2-flash-Q4_K_M.gguf --spec-type draft-mtp \
-  -ngl 99 -ot 'exps=CPU' --spec-draft-ngl 99 -c 4096
-
-llama-server -hf Xylolabs/Ling-3.2-flash-GGUF:Q4_K_M --spec-type draft-mtp \
   -ngl 99 -ot 'exps=CPU' --spec-draft-ngl 99 -c 4096
 ```
 
 ## License
 
 MIT License (upstream `inclusionAI/Ling-3.2-flash`). See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-
-## Updates
-
-- 2026-12-18: Measured `mtp-Q4_K_M` on `B200-RAM192` (58.8% accept, 1.05x; same-session `Q8_0`: 60.8%, 1.01x).
 
 ---
 

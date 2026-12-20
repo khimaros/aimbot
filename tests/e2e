@@ -4101,11 +4101,11 @@ test('a model mainline cannot load says where to go instead', () => {
   ok(nanoOp.includes('llama-server') && nanoOp.includes('--hf-repo ggml-org/'),
      'operate tab emits llama-server command for ggml-org MXFP4');
   ok(nanoOp.includes('--spec-type draft-mtp'),
-     'operate tab emits built-in draft-mtp for ggml-org rung');
+     'operate tab emits draft-mtp for ggml-org rung');
   eq(nanoOp.includes('--hf-repo-draft'), false,
-     'operate tab does not steal unsloth split mtp sidecar for built-in ggml-org rung');
-  eq(draftGib(nano), 0,
-     'built-in mtp model charges 0 extra draft gib even when secondary repo ships mtp sidecar');
+     'operate tab does not emit cross-repo --hf-repo-draft for ggml-org own mtp sidecar');
+  ok(draftGib(nano, nanoPick) > 3.0 && draftGib(nano, nanoPick) < 3.6,
+     'ggml-org split mtp:MXFP4 charges its 3.29 gib sidecar');
   eq(nanoOp.includes('--chat-template-file'), false,
      'operate tab omits --chat-template-file when ggml-org bundles the full template');
   const nanoPi = JSON.parse(piProvider(nano, nanoPick, pickedProfile(nano), true));
@@ -4143,8 +4143,8 @@ test('a model mainline cannot load says where to go instead', () => {
   eq(atomicOp.includes('--spec-type draft-mtp'), false,
      'operate tab omits draft-mtp for AtomicChat repo without MTP head');
   const atomicPi = JSON.parse(piProvider(nano, atomicPick, pickedProfile(nano), true));
-  eq(atomicPi.providers.local.models[0].input.join(','), 'text',
-     'pi snippet omits image when AtomicChat GGUF repo has no mmproj');
+  eq(atomicPi.providers.local.models[0].input.join(','), 'text,image',
+     'pi snippet keeps image once AtomicChat GGUF repo ships mmproj');
   ops = resetOps();
   // operate under mainline llama.cpp hides fork-only repos/quants (mrfakename, danil-van)
   // and hides forkType rungs (ik_llama _R4 / IQ4_KS on laguna m.1)
@@ -4154,6 +4154,10 @@ test('a model mainline cannot load says where to go instead', () => {
   ops = {...resetOps(), runtime: 'llama.cpp-fork'};
   eq(repoChoices(nano).join(','), 'mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF',
      'under llama.cpp-fork, operate lists fork-requiring repos and excludes ds4');
+  const forkPick = pickedQuant(nano);
+  const forkPi = JSON.parse(piProvider(nano, forkPick, pickedProfile(nano), true));
+  eq(forkPi.providers.local.models[0].input.join(','), 'text',
+     'pi snippet omits image when mrfakename GGUF repo has no mmproj');
   const laguna = model('laguna m.1');
   ops = {...resetOps(), runtime: 'llama.cpp'};
   eq(rungsUnder(laguna).some(c => c.forkType), false,
@@ -4672,11 +4676,10 @@ test('a chat model is not told how to read a decision', () => {
   RESET();
 });
 
-// the tab icon. `href="favicon.svg"` would ask a reader to deploy a second file
-// for a decoration, and the site is one file that opens off disk, so the mark
-// is inlined as a data uri. what it depicts is what the page is for: pointing a
-// box at a model.
-test('the page carries its own icon, and it is a monochrome crosshair', () => {
+// the tab icon is inlined from docs/media/icon.svg as a data uri so the site
+// stays one file that opens off disk. what it depicts is what the page is for:
+// pointing a box at a model (48x48 crosshair ring + 4 ticks + 3 mint bars).
+test('the page carries its own icon, matching docs/media/icon.svg', () => {
   const links = [...PAGE_HTML.matchAll(/<link\b[^>]*rel="icon"[^>]*>/g)];
   eq(links.length, 1, 'exactly one icon link');
   const href = (links[0][0].match(/href="([^"]*)"/) || []).pop() || '';
@@ -4692,24 +4695,15 @@ test('the page carries its own icon, and it is a monochrome crosshair', () => {
      'a standalone svg: ' + svg);
   const box = (svg.match(/viewBox="([^"]*)"/) || []).pop() || '';
   const [bx, by, bw, bh] = box.split(/\s+/).map(Number);
-  eq(bx + ',' + by + ',' + bw + ',' + bh, '0,0,32,32', 'a square canvas');
+  eq(bx + ',' + by + ',' + bw + ',' + bh, '0,0,48,48', 'a 48x48 square canvas');
 
-  // monochrome in the literal sense: one colour, and no hue to clash with a
-  // reader's tab bar. mid grey because the one icon has to read on a light tab
-  // bar and a dark one, and a #fff reticle is invisible on the first.
-  const colors = [...new Set(svg.match(/#[0-9a-f]{6}/g) || [])];
-  eq(colors.length, 1, 'one colour: ' + colors.join(','));
-  const [cr, cg, cb] = colors[0].slice(1).match(/../g).map(h => parseInt(h, 16));
-  eq(cg, cr, 'no hue: r == g');
-  eq(cb, cr, 'no hue: r == b');
-  ok(cr >= 0x55 && cr <= 0xaa, 'dark enough for a light tab bar, light enough '
-     + 'for a dark one: ' + colors[0]);
-  eq(/gradient|animat|<style/i.test(svg), false, 'a mark, not an effect');
+  ok(svg.includes('#34d399'), 'carries the mint accent: ' + svg);
+  eq(/gradient|animat|<style|<text/i.test(svg), false, 'a mark, not an effect');
 
-  // a crosshair: a ring, a centre, and four ticks
-  eq((svg.match(/<circle/g) || []).length, 2, 'a ring and a centre');
-  eq(((svg.match(/<path[^>]*d="([^"]*)"/) || []).pop() || '').split('M').length - 1, 4,
-     'four ticks: ' + svg);
+  // a crosshair ring, four ticks, and three benchmark bars
+  eq((svg.match(/<circle/g) || []).length, 1, 'outer ring');
+  eq((svg.match(/<line/g) || []).length, 4, 'four crosshair ticks');
+  eq((svg.match(/<rect/g) || []).length, 3, 'three benchmark bars');
 });
 
 // epoch.webdev_arena is an elo in [1250, 1674], not a ratio score: multiplying it
@@ -5457,8 +5451,9 @@ test('cyber preset ranks on artificial analysis cyber index and discounts compon
   clearScores();
   const ranked = visible().filter(m => score(m).value != null)
     .sort((a, b) => score(b).value - score(a).value);
-  const top5 = ranked.slice(0, 5).map(m => m.short);
-  ok(top5.includes('kimi k3.1 pro'), 'kimi k3.1 pro lands in top 5 on cyber preset: ' + top5.join(', '));
+  const top10 = ranked.slice(0, 10).map(m => m.short);
+  ok(top10.slice(0, 5).includes('mistral 5 nano'), 'mistral 5 nano lands in top 5 on cyber preset: ' + top10.slice(0, 5).join(', '));
+  ok(top10.includes('kimi k3.1 pro'), 'kimi k3.1 pro lands in top 10 on cyber preset: ' + top10.join(', '));
   effective = false;
   clearScores();
   const ds1017 = model('deepseek v4.1 flash 1017');
@@ -5484,17 +5479,19 @@ test('multi-signal quant selection prefers runtime tier, compact lossless, capab
   eq(m5q && m5q.repo, 'ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF',
      'mistral 5 nano prefers official ggml-org (BF16 core + mmproj + MTP) under best quant');
   eq(m5q && m5q.quant, 'MXFP4', 'mistral 5 nano picks ggml-org native MXFP4');
-  // when 55.8 GiB does not fit (64 GiB box with 10 GiB reserve), fall back cleanly to 51.4 GiB lmstudio-community MXFP4_MOE
-  setHardware({...DEFAULT_HARDWARE, budget: 64, reserve: 10, sram: 0, minCtx: 0, cap: 'none', floor: 'none'});
+  // when ggml-org MXFP4 + split MTP (53.0 GiB) exceeds 52 GiB (64 GiB box with 12 GiB reserve),
+  // fall back cleanly to 51.4 GiB lmstudio-community MXFP4_MOE (built-in MTP)
+  setHardware({...DEFAULT_HARDWARE, budget: 64, reserve: 12, sram: 0, minCtx: 0, cap: 'none', floor: 'none'});
   const m5tight = activeQuant(m5n);
   eq(m5tight && m5tight.repo, 'lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF',
      'mistral 5 nano falls back to lmstudio-community MXFP4_MOE when ggml-org MXFP4 exceeds budget');
-  // under best perf with a 4b floor on unlimited RAM, faster Q8_0-core lmstudio-community MXFP4_MOE beats BF16-core ggml-org MXFP4
+  // under best perf with a 4b floor on unlimited RAM, faster 4.19 bpw unsloth UD-Q3_K_XL beats heavier MXFP4 rungs
   setHardware({...DEFAULT_HARDWARE, budget: 0, reserve: 0, sram: 0, minCtx: 0, cap: 'none', floor: 'q4'});
   bestPerf = true;
   const m5perf = activeQuant(m5n);
-  eq(m5perf && m5perf.repo, 'lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF',
-     'mistral 5 nano picks faster lmstudio-community MXFP4_MOE under best perf with 4b floor');
+  eq(m5perf && m5perf.repo, 'unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'mistral 5 nano picks fastest 4b+ unsloth UD-Q3_K_XL under best perf with 4b floor');
+  eq(m5perf && m5perf.quant, 'UD-Q3_K_XL', 'best perf picks UD-Q3_K_XL (4.19 bpw)');
   bestPerf = false;
   setHardware({...DEFAULT_HARDWARE, budget: 0, reserve: 0, sram: 0, minCtx: 0, cap: 'none', floor: 'none'});
 
@@ -5638,14 +5635,23 @@ test('what drafts for it and draftGib resolve per rung across multi-repo models'
   setHardware({budget: 192, reserve: 16, minCtx: 32768, slots: 1});
   const nano = model('mistral 5 nano');
 
-  // ggml-org: built-in MTP (0 gib extra)
+  // lmstudio-community: built-in MTP (0 gib extra)
+  ops = {...resetOps(), runtime: 'llama.cpp', repo: 'lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF', quant: 'MXFP4_MOE'};
+  const lmsPick = pickedQuant(nano);
+  eq(draftGib(nano, lmsPick), 0, 'lmstudio-community MXFP4_MOE has 0 extra draft gib');
+  const lmsOp = tabOperate(nano);
+  ok(lmsOp.includes('built into weights'), 'lmstudio-community draftBlock says built into weights');
+  ok(lmsOp.includes('--spec-type draft-mtp') && !lmsOp.includes('--hf-repo-draft'),
+     'lmstudio-community emits built-in draft-mtp without --hf-repo-draft');
+
+  // ggml-org: separate mtp:MXFP4 sidecar (+3.29 gib resident)
   ops = {...resetOps(), runtime: 'llama.cpp', repo: 'ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF', quant: 'MXFP4'};
   const ggPick = pickedQuant(nano);
-  eq(draftGib(nano, ggPick), 0, 'ggml-org MXFP4 has 0 extra draft gib');
+  ok(draftGib(nano, ggPick) > 3.0 && draftGib(nano, ggPick) < 3.6,
+     'ggml-org MXFP4 charges its 3.29 gib mtp:MXFP4 sidecar: got ' + draftGib(nano, ggPick));
   const ggOp = tabOperate(nano);
-  ok(ggOp.includes('built into weights'), 'ggml-org draftBlock says built into weights');
-  ok(ggOp.includes('--spec-type draft-mtp') && !ggOp.includes('--hf-repo-draft'),
-     'ggml-org emits built-in draft-mtp without --hf-repo-draft');
+  ok(ggOp.includes('mtp:MXFP4') && ggOp.includes('3.3 gib resident'),
+     'ggml-org draftBlock shows its own mtp:MXFP4 sidecar and 3.3 gib cost');
 
   // unsloth: separate mtp:Q8_0 sidecar (+3.29 gib resident)
   ops = {...resetOps(), runtime: 'llama.cpp', repo: 'unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF', quant: 'UD-Q4_K_XL'};

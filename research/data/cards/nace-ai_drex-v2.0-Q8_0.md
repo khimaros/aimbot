@@ -13,6 +13,8 @@ tags:
 
 # Drex v2.0 Q8_0 GGUF
 
+Paper: [Towards Foundation Decision Models: Drex](https://huggingface.co/papers/2611.07854)
+
 A Q8_0 GGUF of [Drex v2.0](https://huggingface.co/nace-ai/drex-v2.0), a decision model that takes a `state` and named typed questions and returns a probability for every option. The file is 36.9 GB, about half the size of the bf16 weights.
 
 [Drex v2.0](https://huggingface.co/nace-ai/drex-v2.0) · [Drex repository](https://github.com/nace-ai/drex-decision-models) · [llama.cpp fork](https://github.com/nace-ai/llama.cpp) (branch `drex-v2.0`) · [Ollama fork](https://github.com/nace-ai/ollama) (branch `drex-v2.0`)
@@ -57,4 +59,4 @@ On an Apple M5 Pro (48 GB unified memory), the Q8_0 GGUF gives the same answers 
 
 ## License
 
-Nace.AI Open RAIL-M license, see [LICENSE](LICENSE).
+Nace.AI Open RAIL-M (Modified) v1.1, see [LICENSE](LICENSE). Free for research, personal use and research competitions, including competitions with prizes, and for commercial use below the thresholds in the license. Larger commercial use and paid hosting need a commercial license: nischay@nace.ai.

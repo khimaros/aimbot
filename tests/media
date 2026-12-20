@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""verify brand-identity icons, OLED CSS tokens, and deterministic make media output."""
+
+import pathlib
+import re
+import struct
+import unittest
+from urllib.parse import unquote
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MEDIA_DIR = ROOT / "docs/media"
+ICON_SVG = MEDIA_DIR / "icon.svg"
+ICON_MONO_SVG = MEDIA_DIR / "icon-mono.svg"
+HERO_WEBP = MEDIA_DIR / "hero.webp"
+INDEX_HTML = ROOT / "docs/index.html"
+MAKEFILE = ROOT / "Makefile"
+
+
+def webp_dimensions(raw: bytes) -> tuple[int, int]:
+    """parse width and height from a RIFF/WEBP header (VP8, VP8L, or VP8X)."""
+    if raw[:4] != b"RIFF" or raw[8:12] != b"WEBP":
+        raise ValueError("not a WEBP file")
+    chunk = raw[12:16]
+    if chunk == b"VP8X":
+        w = 1 + int.from_bytes(raw[24:27], "little")
+        h = 1 + int.from_bytes(raw[27:30], "little")
+        return w, h
+    if chunk == b"VP8 ":
+        w, h = struct.unpack("<HH", raw[26:30])
+        return w & 0x3FFF, h & 0x3FFF
+    if chunk == b"VP8L":
+        bits = struct.unpack("<I", raw[21:25])[0]
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    raise ValueError(f"unsupported WEBP chunk: {chunk!r}")
+
+
+class BrandAndMediaTest(unittest.TestCase):
+    def test_icons_exist_valid_and_geometrically_matched(self):
+        for p in (ICON_SVG, ICON_MONO_SVG):
+            self.assertTrue(p.is_file(), f"missing {p}")
+            text = p.read_text(encoding="utf-8")
+            self.assertTrue(text.isascii(), f"{p.name} must be ASCII only")
+            self.assertLessEqual(p.stat().st_size, 10_240, f"{p.name} exceeds 10 KB")
+            self.assertIn('viewBox="0 0 48 48"', text)
+            self.assertIsNone(re.search(r"<text|filter|gradient|data:image", text, re.I))
+
+        color = ICON_SVG.read_text(encoding="utf-8")
+        mono = ICON_MONO_SVG.read_text(encoding="utf-8")
+        self.assertIn("#34d399", color)
+        self.assertIn('fill="none"', mono)
+        self.assertIn('stroke="currentColor"', mono)
+        for tag in ("<circle", "<line", "<rect"):
+            self.assertEqual(
+                color.count(tag),
+                mono.count(tag),
+                f"geometry parity mismatch for {tag}",
+            )
+
+    def test_dashboard_uses_brand_tokens_and_inlines_icon_svg(self):
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        for token in (
+            "--bg: #09090b",
+            "--surface: #121215",
+            "--border: #232329",
+            "--accent: #34d399",
+            '[data-scheme="light"]',
+        ):
+            self.assertTrue(token in html, f"docs/index.html missing brand token: {token}")
+
+        m = re.search(r'<link\b[^>]*rel="icon"[^>]*href="([^"]*)"', html)
+        self.assertIsNotNone(m, "docs/index.html missing icon link")
+        href = m.group(1)
+        self.assertTrue(href.startswith("data:image/svg+xml,"), href)
+        decoded = unquote(href[len("data:image/svg+xml,") :])
+        self.assertIn('viewBox="0 0 48 48"', decoded)
+        self.assertIn("#34d399", decoded)
+
+    def test_hero_webp_exists_with_spec_dimensions_and_budget(self):
+        self.assertTrue(HERO_WEBP.is_file(), f"missing {HERO_WEBP}")
+        size = HERO_WEBP.stat().st_size
+        self.assertGreater(size, 1024, "hero.webp looks empty")
+        self.assertLessEqual(size, 500 * 1024, f"hero.webp exceeds 500 KB ({size} bytes)")
+        w, h = webp_dimensions(HERO_WEBP.read_bytes())
+        self.assertEqual((w, h), (1280, 800), f"expected 1280x800 hero, got {w}x{h}")
+
+    def test_makefile_declares_media_target(self):
+        mk = MAKEFILE.read_text(encoding="utf-8")
+        self.assertRegex(mk, r"(?m)^media:")
+
+
+if __name__ == "__main__":
+    unittest.main()

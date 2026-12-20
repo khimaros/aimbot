@@ -64,24 +64,18 @@ BROWSER_API = re.compile(
     r"addEventListener|body|title|getItem|setItem|removeItem)\b")
 OUT_DIR = os.path.join(ROOT, "docs")
 
-# the tab icon: a reticle, because pointing a box at a model is the whole page.
-# inlined as a data uri rather than shipped as docs/favicon.svg, which would
-# make the site two files for the sake of a decoration.
-#
-# one grey and no tile: the same mark sits on a white tab bar and a black one,
-# and a mid grey reads on both where #fff is invisible on the first. strokes are
-# 3 of the 32 units so they survive the drop to 16, and the ticks touch the ring
-# so the two do not blur into separate marks at that size.
-FAVICON = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-    '<g fill="none" stroke="#8a8a8a" stroke-width="3">'
-    '<circle cx="16" cy="16" r="8.5"/>'
-    '<path d="M16 1v7M16 24v7M1 16h7M24 16h7"/>'
-    '</g><circle cx="16" cy="16" r="2" fill="#8a8a8a"/></svg>'
-)
+# the tab icon: docs/media/icon.svg (48x48 crosshair + mint benchmark bars),
+# inlined as a data uri so docs/index.html still opens cleanly off disk.
+ICON_SVG = os.path.join(OUT_DIR, "media", "icon.svg")
 # the characters a data uri may not carry raw inside an href: '#' ends the url,
 # and a quote or an angle bracket ends the attribute
 FAVICON_SAFE = "/:='"
+
+
+def load_favicon_svg():
+    """read docs/media/icon.svg as a compact single-line svg string."""
+    with open(ICON_SVG, encoding="utf-8") as f:
+        return re.sub(r">\s+<", "><", f.read().strip())
 
 
 sys.path.insert(0, os.path.join(ROOT, "research"))
@@ -2188,7 +2182,7 @@ def render(payload):
                 .replace("__DATA_URL__", "data.json")
                 .replace("__WASM_URL__", "aimbot.wasm")
                 .replace("__FAVICON__", "data:image/svg+xml,"
-                         + quote(FAVICON, safe=FAVICON_SAFE)))
+                         + quote(load_favicon_svg(), safe=FAVICON_SAFE)))
 
 
 def readout_word(readout):

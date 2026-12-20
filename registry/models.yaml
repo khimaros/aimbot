@@ -3918,7 +3918,7 @@ models:
       - text
     sampling:
       thinking:
-        source: vendor-card
+        source: quant-card
         note: >-
           the flags of this card's own run command, which are the set signal 3.8
           27b states outright and says apply "on Signal and on the base model
@@ -7611,21 +7611,21 @@ models:
       3-token mtp head {card}. the card reports preliminary artificial analysis v5 (35.7)
       and cyber index (64.4) scores. `nemochonk` support merged into mainline llama.cpp
       in b13445 (PR 35028), with built-in mtp drafting in b13448 (PR 35052). prefer
-      ggml-org (`MXFP4` with bf16 core, or imatrix `IQ2_M`) or lmstudio-community
-      (`MXFP4_MOE` with q8_0 core), which bundle the full 102-line chat template, bf16
-      `mmproj`, and built-in mtp head; unsloth ships native mxfp4 experts (`UD-Q8_K_XL`
-      bf16 core, `UD-Q4_K_XL` q8_0 core) with bf16/f16 `mmproj` and an upgraded 187-line
-      chat template, but splits mtp into separate `mtp-*.gguf` sidecars (loading `-md`
-      duplicates embedding and output weights). atomicchat omits `mmproj`, mtp, and the
-      full template, mrfakename's `mistral5` ladder runs on fakerybakery's `nemochonk`
-      fork, and danil-van's mc quants target ds4 PR 1421.
+      ggml-org (`MXFP4` or hybrid `Q2_K`, both with q8_0 core, q8_0 `mmproj`, split
+      `mtp-*-MXFP4.gguf` sidecar, and full 102-line chat template) or
+      lmstudio-community (`MXFP4_MOE` with q8_0 core, bf16 `mmproj`, and built-in
+      mtp head); unsloth ships native mxfp4 experts (`UD-Q8_K_XL` bf16 core,
+      `UD-Q4_K_XL` q8_0 core) with bf16/f16 `mmproj`, split `mtp-*.gguf` sidecars,
+      and an upgraded 187-line chat template. atomicchat omits `mmproj`, mtp, and
+      the full template, mrfakename's `mistral5` ladder runs on fakerybakery's
+      `nemochonk` fork, and danil-van's mc quants target ds4 PR 1421.
     repos:
     - repo: ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF
       files:
         MXFP4:
-          note: '{gib}; official ggml-org conversion keeping native mxfp4 routed experts, bf16 non-experts, built-in mtp head (`--spec-type draft-mtp`, b13448+), bf16 mmproj, and full 102-line chat template'
-        IQ2_M:
-          note: '{gib}; imatrix-quantized routed experts with q8_0 core, mxfp4 mtp head, and bf16 mmproj'
+          note: '{gib}; official ggml-org conversion keeping native mxfp4 routed experts, q8_0 core, q8_0 mmproj, full 102-line chat template, and separate `mtp-*-MXFP4.gguf` draft sidecar'
+        Q2_K:
+          note: '{gib}; hybrid half-mxfp4 half-q2_k routed experts with q8_0 core, q8_0 mmproj, full 102-line chat template, and separate `mtp-*-MXFP4.gguf` draft sidecar'
     - repo: lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF
       files:
         MXFP4_MOE:
@@ -7704,7 +7704,7 @@ models:
       seal: ''
     sampling:
       thinking:
-        source: quant-card
+        source: vendor-card
         temp: 1.0
         top_p: 1.0
         min_p: 0.005
@@ -7735,16 +7735,17 @@ models:
       sibling of mistral 5 nano on the same hybrid `nemochonk` architecture with native
       mxfp4 routed experts, 1m-token context, image input, and 3-token mtp head {card}.
       mainline llama.cpp support landed in b13445 (PR 35028) with built-in mtp in b13448
-      (PR 35052). prefer ggml-org (`MXFP4` with bf16 core, or imatrix `IQ2_M`) or
-      lmstudio-community (`MXFP4_MOE`); mrfakename's `mistral5` build
-      targets fakerybakery's `nemochonk` fork {card@mrfakename/NemoChonk-Flash-422B-A24B-Preview-GGUF}.
+      (PR 35052). prefer ggml-org (`MXFP4` or hybrid `Q2_K`, both with q8_0 core, q8_0
+      `mmproj`, and split `mtp-*-MXFP4.gguf` sidecar) or lmstudio-community
+      (`MXFP4_MOE`); mrfakename's `mistral5` build targets fakerybakery's `nemochonk`
+      fork {card@mrfakename/NemoChonk-Flash-422B-A24B-Preview-GGUF}.
     repos:
     - repo: ggml-org/NemoChonk-Flash-422B-A24B-Preview-GGUF
       files:
         MXFP4:
-          note: '{gib}; official ggml-org conversion keeping native mxfp4 routed experts, bf16 non-experts, built-in mtp head (`--spec-type draft-mtp`, b13448+), bf16 mmproj, and full 102-line chat template'
-        IQ2_M:
-          note: '{gib}; imatrix-quantized routed experts with q8_0 core, mxfp4 mtp head, and bf16 mmproj'
+          note: '{gib}; official ggml-org conversion keeping native mxfp4 routed experts, q8_0 core, q8_0 mmproj, full 102-line chat template, and separate `mtp-*-MXFP4.gguf` draft sidecar'
+        Q2_K:
+          note: '{gib}; hybrid mxfp4/q2_k routed experts with q8_0 core, q8_0 mmproj, full 102-line chat template, and separate `mtp-*-MXFP4.gguf` draft sidecar'
     - repo: lmstudio-community/NemoChonk-Flash-422B-A24B-Preview-GGUF
       files:
         MXFP4_MOE:
@@ -9780,7 +9781,7 @@ models:
       default: high
     name:
       short: muse glimmer
-      match: muse[\s-]*glimmer|\bglimmer\b
+      match: muse[\s-]*glimmer(?![\s-]*1\.5)|\bglimmer\b(?![\s-]*1\.5)
     repos:
     - unsloth/Muse-Glimmer-30B-GGUF
     - repo: meta-models/Muse-Glimmer-30B-GGUF
@@ -9843,6 +9844,83 @@ models:
       leading_system_max: unlimited
       mid_system: ok
       mid_developer: dropped
+  meta-models/Muse-Glimmer-1.5-30B:
+    kind: text
+    thinking:
+      knob: reasoning_effort
+      accepts: [low, medium, high, xhigh]
+      default: xhigh
+    name:
+      short: muse glimmer 1.5
+      match: (?:muse[\s-]*)?glimmer[\s-]*1\.5
+    repos:
+    - unsloth/Muse-Glimmer-1.5-30B-GGUF
+    - repo: meta-models/Muse-Glimmer-1.5-30B-GGUF
+      files:
+        Q4_K:
+          note: the vendor's quantization-aware distilled INT4 checkpoint losslessly packed into
+            Q4_K, {gib}, shipped beside its matching INT4 DFlash-2 drafter and vision projector
+            {card@meta-models/Muse-Glimmer-1.5-30B-GGUF}
+    - ggml-org/Muse-Glimmer-1.5-30B-GGUF
+    - bartowski/Muse-Glimmer-1.5-30B-GGUF
+    - AtomicChat/Muse-Glimmer-1.5-30B-GGUF
+    ids:
+      aa: muse-glimmer-1-5
+      gbench: ''
+      lmarena: ''
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+      livebench2: ''
+      seal: ''
+    runtime:
+      arch: muse-glimmer
+      mainline: true
+      since: b10353
+      merged: '2026-08-10'
+      note: text loads on the `muse-glimmer` architecture merged in b10353, while the 1.5 image and
+        video projector (`muse-glimmer-1.5`) landed in b13489 {url@https://github.com/ggml-org/llama.cpp/pull/35153}
+    speculative:
+      type: draft-dflash
+      n_max: 15
+      note: DFlash-2 denoises a 16-token block in place and yields at most 15 draft tokens
+        {card}; mainline llama.cpp dispatches `draft-dflash` to DFlash-2 automatically from the
+        drafter header, and `unsloth`, `meta-models`, `ggml-org` and `bartowski` each ship
+        matching `dflash-*` sidecars beside the weights
+    sampling:
+      thinking:
+        source: quant-card
+        temp: 1.0
+        top_p: 0.95
+        top_k: 64
+        tuned:
+        - instruct
+        - chat
+        - reason
+        - code
+        - tools
+    notes: >-
+      30B dense multimodal successor to Muse Glimmer 1.0 with 52 layers (39 sliding-window
+      2048 and 13 full attention), 2 KV heads, a 1.8B ViT-G/14 perception encoder for image
+      and video input, and a 1,048,576-token native context window {card}. unlike 1.0, its
+      chat template accepts `reasoning_effort` directly (defaulting to `xhigh`) and pairs
+      quantization-aware distilled INT4 and NVFP4 checkpoints with a 2.8B DFlash-2 drafter;
+      unsloth's `UD-Q4_K_XL` and `NVFP4` rungs convert those QAD checkpoints while higher
+      rungs and AtomicChat's KL-divergence sweep quantize Meta's BF16 weights
+      {card@unsloth/Muse-Glimmer-1.5-30B-GGUF}.
+    modalities:
+      input:
+      - text
+      - image
+      - video
+      output:
+      - text
+    turns:
+      source: unsloth/Muse-Glimmer-1.5-30B-GGUF
+      developer: as-system
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: ok
   microsoft/Fara1.5-27B:
     kind: text
     name:
@@ -11855,7 +11933,7 @@ models:
       seal: ''
     sampling:
       thinking:
-        source: vendor-card
+        source: quant-card
         temp: 1.0
         top_p: 0.95
         top_k: 20

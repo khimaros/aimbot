@@ -1683,6 +1683,12 @@ multispeaker-sot.notsofar1-eval:
     <spk:1>, <spk:2>, etc.; assign one stable tag per speaker and keep speaker identities consistent.
     Output only the speaker-tagged transcript.
   enable_thinking: false
+multispeaker-sot.dai-masr:
+  system_prompt: ''
+  user_prompt: Transcribe verbatim, including fillers. Write numbers as spoken, without punctuation or capitalization.
+    Start every speaker turn with <spk:0>, <spk:1>, etc. Keep one stable tag per speaker.
+    Output only the speaker-tagged transcript.
+  enable_thinking: false
 ascend:
   system_prompt: ''
   user_prompt: Transcribe the audio word for word in the original language. Preserve repetitions, hesitations,

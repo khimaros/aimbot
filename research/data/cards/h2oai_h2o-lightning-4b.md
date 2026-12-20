@@ -119,10 +119,9 @@ Every number below is read through this package's served code and engine (`serve
 checked against `SHA256SUMS`), two-way, on one NVIDIA RTX PRO 6000 (96 GB), BF16 weights, the
 [h2oai/vllm](https://github.com/h2oai/vllm) per-request-attention build the release ships (commit
 `a36449a18b4465b4f70fa078f5403032de414de8`), in the mode named in each row, with the calibration head on (the default in every
-mode). The two Decision Index reads were taken before the yes/no commit floor and the "I don't know" rule were added: the
-floor (0.801) is applied to their recorded answers, which is exactly what the server returns, since it acts last and on each
-yes/no answer alone. The two JevBench rows were read on the final package as published, with the floor and, in the `aa` row,
-the "I don't know" rule on (that rule's own numbers are under [The "I don't know" rule](#the-i-dont-know-rule)).
+mode). The two Decision Index rows are the reads as recorded, without the yes/no commit floor, which is what the
+`decision_index` mode returns (the floor is off in that mode). The two JevBench rows were read on the final package as
+published, with the floor 0.801 and, in the `aa` row, the "I don't know" rule on (that rule's own numbers are under [The "I don't know" rule](#the-i-dont-know-rule)).
 
 | Benchmark | Mode (how it is run) | Result | Held-out or in-sample |
 |---|---|---|---|
@@ -142,15 +141,15 @@ without one gets the server's default: `decision_index` under `run_decision_inde
 | mode | `"mode"` | what it does |
 |---|---|---|
 | JevBench | `"jevbench"` | under `run_default.sh` (the `two-way` profile): one read per question, a state over 126,976 tokens cut down by BM25, an image question under 0.80 read again at 3,276,800 pixels; under a plain `serve.sh`: `serve_config.json` as shipped (one read, a state over 16,000 tokens cut to its head and tail, the same image re-read) |
-| Decision Index | `"decision_index"` | the `decision-index` profile's reading: records read whole up to the context (126,976 tokens of state), the conditional text re-read under 0.90, the image re-read under 0.80 at twice the image budget |
-| AA (`"auto"` is the same) | `"aa"` or `"auto"` | Decision Index, plus the "I don't know" rule (a choice question with an explicit "I don't know" option answers it when its top real answer is under the cutoff, 0.80 for this model; see [The "I don't know" rule](#the-i-dont-know-rule)) |
+| Decision Index | `"decision_index"` | the `decision-index` profile's reading: records read whole up to the context (126,976 tokens of state), the conditional text re-read under 0.90, the image re-read under 0.80 at twice the image budget; the yes/no commit floor off |
+| AA (`"auto"` is the same) | `"aa"` or `"auto"` | Decision Index's reading, plus the yes/no commit floor 0.801 and the "I don't know" rule (a choice question with an explicit "I don't know" option answers it when its top real answer is under the cutoff, 0.80 for this model; see [The "I don't know" rule](#the-i-dont-know-rule)) |
 
 ## Default configuration (AA mode)
 
 `bash h2o-lightning-4b/serve.sh` with no settings starts the AA setup: one engine of our vLLM build reading every
 prompt two-way (on a stock vLLM it serves the one-way fallback instead, with a WARNING: see [Fallback: stock vLLM, one-way only](#fallback-stock-vllm-one-way-only)), max model length 131,072 tokens, and the shim answering a request that names no mode in `aa` mode
 (the `decision_index` mode's reading). A request may ask for `jevbench` or `decision_index` instead. This model has
-no adaptive reasoning, so `aa` answers as `decision_index` apart from the "I don't know" rule (cutoff 0.80; see
+no adaptive reasoning, so `aa` answers as `decision_index` apart from the yes/no commit floor and the "I don't know" rule (cutoff 0.80; see
 [Adaptive reasoning](#adaptive-reasoning) and [The "I don't know" rule](#the-i-dont-know-rule)).
 
 ## Two-way start-up check
@@ -173,7 +172,7 @@ Install vLLM 0.30.0 with pip in a fresh virtual environment, and download the mo
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install "vllm==0.30.0" "torchcodec==0.17.0" "transformers==5.19.0" "tokenizers==0.23.3"
-hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b
+hf download h2oai/h2o-lightning-4b --revision v2.0.6 --local-dir h2o-lightning-4b
 ```
 
 (The default build needs a CUDA 13 driver, R580 or later, and torchcodec 0.17.0 loads the CUDA 13 runtime libraries
@@ -210,7 +209,7 @@ their own environment first).
 ### 2. Serve
 
 ```bash
-hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b && bash h2o-lightning-4b/serve.sh
+hf download h2oai/h2o-lightning-4b --revision v2.0.6 --local-dir h2o-lightning-4b && bash h2o-lightning-4b/serve.sh
 ```
 
 This starts one vLLM engine on the weights (served as `h2oai/h2o-lightning-4b`) and the shim
@@ -262,8 +261,9 @@ The response has this shape (values elided):
 ```
 
 A yes/no answer is the probability of the `"true"` option; adding `"threshold": t` (0 to 1) to a yes/no question also
-returns `"decision": true` when that probability is at least `t`; the decision is taken on the probability after the
-yes/no floor 0.801, so any `t` from 0.5 to 0.801 gives the same decision as 0.5. A choice is the first most probable option; its
+returns `"decision": true` when that probability is at least `t`; in the `jevbench` and `aa` modes the decision is taken on
+the probability after the yes/no floor 0.801, so any `t` from 0.5 to 0.801 gives the same decision as 0.5 (the
+`decision_index` mode has no floor). A choice is the first most probable option; its
 `confidence` is the normalized maximum (0 for a uniform answer, 1 for a certain one), as is a score's. A score is the
 expected level index. The several questions about one state are read concurrently, and `usage.input_tokens` counts the
 shared state once plus each question's own part. `effort` accepts `fast`, `balanced` or `thorough`; every request is
@@ -297,7 +297,7 @@ One command installs the pinned engine into `./di-venv` (once) and serves the `d
 RTX PRO 6000:
 
 ```bash
-hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b
+hf download h2oai/h2o-lightning-4b --revision v2.0.6 --local-dir h2o-lightning-4b
 bash h2o-lightning-4b/run_decision_index.sh      # prints DECISION INDEX SERVER READY on http://127.0.0.1:8741
 ```
 
@@ -305,9 +305,11 @@ Run the Decision Index kit (edition 0.3) against the server, from a second shell
 its own environment:
 
 ```bash
-uv venv --python 3.12 kit && VIRTUAL_ENV=kit uv pip install "decision-index[vision] @ git+https://github.com/apolinario/decision-index@f8552a1" pillow==13.0.0 numpy
+git clone https://github.com/apolinario/decision-index && git -C decision-index checkout -q f8552a1
+uv venv --python 3.12 kit && VIRTUAL_ENV=kit uv pip install -e "./decision-index[vision,rebuild]" pillow==13.0.0 numpy
 . kit/bin/activate
-decision-index suite download --edition 0.3 --dir suite-0.3
+decision-index suite rebuild --work work                 # builds the 0.3 text suite from its pinned public sources
+# then run the `suite import` command from the README in decision-index/: it checks the hashes and writes suite-0.3/
 bash h2o-lightning-4b/di_tools/di_text_sharded.sh suite-0.3 http://127.0.0.1:8741 h2oai/h2o-lightning-4b runs/text 16
 decision-index vision run --dir <vision suite dir> --engine decide --option base_url=http://127.0.0.1:8741 \
   --option path=/v1/systemone --option protocol=decisions --option model=h2oai/h2o-lightning-4b \
@@ -322,7 +324,13 @@ decision-index vision score --dir <vision suite dir> --results runs/vision/resul
   --option base_url=http://127.0.0.1:8741 --option model=h2oai/h2o-lightning-4b --out runs/text`, which reads the same
   rows in one process and takes much longer. A different split batches requests differently on the engine, so
   individual answers can move slightly (see [Limitations](#limitations)).
-- `<vision suite dir>` is the pinned Decision Index vision suite (`decision-index vision verify --dir` must pass on it).
+- The kit builds the 0.3 text suite on your machine from pinned public sources: about 7 GB of downloads, 18 GB of space and half an hour.
+  One source, [HLE](https://huggingface.co/datasets/cais/hle), needs you to accept its terms on Hugging Face and log in
+  first. `suite download` does not work for this edition: its dataset is not public. With a local copy of the 0.3 suite,
+  skip both steps and pass its folder.
+- The per-item results behind our scores are in [h2oai/h2o-lightning-4b-decision-index](https://huggingface.co/datasets/h2oai/h2o-lightning-4b-decision-index).
+- `<vision suite dir>` is the pinned Decision Index vision suite, which the kit also builds on your machine (see its README);
+  `decision-index vision verify --dir` must pass on it.
 - `max_pixels=1638400` is the shim's image budget, so the kit sends each image at the size the model reads it first;
   the image re-read reads the same image again at its larger budget.
 
@@ -332,7 +340,7 @@ whole up to 126,976 tokens of state (the 131,072-token context less 4,096).
 ## Recommended: how to run for JevBench
 
 ```bash
-hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b
+hf download h2oai/h2o-lightning-4b --revision v2.0.6 --local-dir h2o-lightning-4b
 bash h2o-lightning-4b/run_default.sh             # prints DEFAULT SERVER READY on http://127.0.0.1:8741
 ```
 
@@ -351,7 +359,7 @@ harness that reads a self-stated `"confidence"` key will find it missing on most
 Run it like this, one request at a time on one GPU:
 
 ```bash
-hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b
+hf download h2oai/h2o-lightning-4b --revision v2.0.6 --local-dir h2o-lightning-4b
 bash h2o-lightning-4b/serve.sh          # no settings (the aa mode); serves http://127.0.0.1:8741
 ```
 
@@ -390,7 +398,7 @@ environment, and download the model (on a CUDA 12.9 host, the CUDA 12.9 line of
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install "vllm==0.30.0" "torchcodec==0.17.0" "transformers==5.19.0" "tokenizers==0.23.3"
-hf download h2oai/h2o-lightning-4b --revision v2.0.5 --local-dir h2o-lightning-4b
+hf download h2oai/h2o-lightning-4b --revision v2.0.6 --local-dir h2o-lightning-4b
 ```
 
 **2. Serve:**
@@ -426,7 +434,7 @@ scripts for the Decision Index and JevBench. These are the configurations behind
 - BF16 weights served unquantized, the output head in float32;
 - `MAX_LEN` 131,072 tokens, with the batch budget (`--max-num-batched-tokens`) equal to it so a prompt is prefilled whole;
 - one 96 GB GPU (an RTX PRO 6000), `GPU_UTIL` 0.85, `MAX_SEQS` 256;
-- the shipped `serve_config.json`: choice temperature by option count (2 options 0.79, 3 options 0.97, 4 options 0.97, 5 options 0.97, 6 or more 1.04), yes/no 0.97, image temperature by option count (2 options 1.08, 3 options 0.81, 4 options 0.81, 5 options 0.97, 6 or more 1.13), score 0.97, yes/no floor 0.801, the trimmed prompt, head-and-tail state cut at
+- the shipped `serve_config.json`: choice temperature by option count (2 options 0.79, 3 options 0.97, 4 options 0.97, 5 options 0.97, 6 or more 1.04), yes/no 0.97, image temperature by option count (2 options 1.08, 3 options 0.81, 4 options 0.81, 5 options 0.97, 6 or more 1.13), score 0.97, yes/no floor 0.801 (served in the jevbench and aa modes; off in decision_index), the trimmed prompt, head-and-tail state cut at
   16,000 tokens in the jevbench mode of a plain `serve.sh` (BM25 over 126,976 under `run_default.sh`) and 126,976 tokens in the decision_index and aa modes, up to 255 options, up to 4
   images of at most 1,638,400 pixels each (3,276,800 on the image re-read).
 
@@ -485,7 +493,7 @@ measured configuration):
 | `SHIM_TEMPERATURE_CHOICE` / `_SCORE` / `_NOUL` | config (see Per-type temperatures) | the temperature of one question type (a number replaces any per-option-count values) |
 | `SHIM_TEMPERATURE_<TYPE>_K2` / `_K3` / `_K4` / `_K5` / `_K6P` (and `_K3_5` for 3-5 at once) | config | the temperature of one question type for 2, 3, 4, 5 or 6+ options; a single-count setting takes precedence over `_K3_5`; `SHIM_IMAGE_TEMPERATURE_K*` the same for images |
 | `SHIM_IMAGE_TEMPERATURE` | config (per option count) | the temperature of answers to requests with images |
-| `SHIM_NOUL_FLOOR` | `0.801` (config; applied last, after the calibration head: `noul_floor_stage` `after_calibrator`) | yes/no commit floor in (0.5, 1); `0` turns it off |
+| `SHIM_NOUL_FLOOR` | per mode: `0.801` (jevbench, aa; config; applied last, after the calibration head: `noul_floor_stage` `after_calibrator`), `0` (decision_index) | yes/no commit floor in (0.5, 1); `0` turns it off |
 | `SHIM_MAX_STATE_TOKENS` | per mode: `16000` (jevbench, config), `126976` (decision_index, aa) | the state cap before the head-and-tail cut |
 | `SHIM_DEFAULT_MODE` | `aa` | the mode of a request that names none (`jevbench`, `decision_index`, `aa` / `auto`) |
 | `SHIM_REREAD_BELOW` / `_COMBINE` / `_MAX_TOKENS` | per mode: off (jevbench); `0.9` / `avg` / `2000` (decision_index, aa) | the conditional text re-read: threshold, how the two reads combine, the request size it applies to |
@@ -559,13 +567,14 @@ non-hallucination rate, halved) is 63.69 (accuracy 42.18 %, non-hallucination 85
 against 33.83 when it never abstains, a gain of 29.87 points [28.63, 30.94]; 0.75 and 0.85 are not significantly better (0.80 minus
 0.75: +0.55 [+0.03, +1.07]; minus 0.85: -0.12 [-0.65, +0.38]; 95 % intervals, items resampled).
 
-The yes/no commit floor 0.801 (`noul_floor`) is applied once, last, to every yes/no answer, after the calibration head:
-a yes/no answer whose max(P, 1 - P) is under 0.801 is moved to 0.801 on its own side. The answer never changes, and the
-re-read decisions and the head's inputs are taken before it (`noul_floor_stage` `after_calibrator`), as both were fitted.
+The yes/no commit floor 0.801 (`noul_floor`) is applied in the `jevbench` and `aa` modes, once, last, to every yes/no
+answer, after the calibration head: a yes/no answer whose max(P, 1 - P) is under 0.801 is moved to 0.801 on its own side.
+The answer never changes, and the re-read decisions and the head's inputs are taken before it (`noul_floor_stage`
+`after_calibrator`), as both were fitted. The `decision_index` mode serves with the floor off.
 
 ### Per-type temperatures and the yes/no floor
 
-The shipped values: choice temperature by option count (2 options 0.79, 3 options 0.97, 4 options 0.97, 5 options 0.97, 6 or more 1.04), yes/no 0.97, image temperature by option count (2 options 1.08, 3 options 0.81, 4 options 0.81, 5 options 0.97, 6 or more 1.13), score 0.97. They were fitted after training on reads of this package (Decision Index public questions, which are in-sample (see Measured), other held-out sets, and FinBench's train split, which is in-sample: its task families are in training; 314,432 answers, 59,909 effective units): one temperature for every question type (0.97), and a separate one for a question type and option count only where it beat the shared one out of fold beyond a paired 95 % interval (choice with 2 options and with 6 or more; images with 2, 3, 4 and 6 or more options). The yes/no commit floor (0.801) is applied after the calibration head; see [The "I don't know" rule](#the-i-dont-know-rule). Other values (`SHIM_TEMPERATURE*`): not measured. On a single read a temperature
+The shipped values: choice temperature by option count (2 options 0.79, 3 options 0.97, 4 options 0.97, 5 options 0.97, 6 or more 1.04), yes/no 0.97, image temperature by option count (2 options 1.08, 3 options 0.81, 4 options 0.81, 5 options 0.97, 6 or more 1.13), score 0.97. They were fitted after training on reads of this package (Decision Index public questions, which are in-sample (see Measured), other held-out sets, and FinBench's train split, which is in-sample: its task families are in training; 314,432 answers, 59,909 effective units): one temperature for every question type (0.97), and a separate one for a question type and option count only where it beat the shared one out of fold beyond a paired 95 % interval (choice with 2 options and with 6 or more; images with 2, 3, 4 and 6 or more options). The yes/no commit floor (0.801) is applied after the calibration head in the `jevbench` and `aa` modes (off in `decision_index`); see [The "I don't know" rule](#the-i-dont-know-rule). Other values (`SHIM_TEMPERATURE*`): not measured. On a single read a temperature
 never changes which option is most probable; as served, the text re-read is decided on the tempered probability, so the
 temperatures change which questions are read twice, and through that, rarely, an answer.
 
@@ -585,7 +594,7 @@ to the budget and ended in long strings of digits, while on the same prompts and
 its thinking on all 8, in 639 to 2,680 tokens: this model's free-form generation is not usable for thinking. So the package carries no router
 head (`router_head.npz`, which `serve.sh` would check against `engine/router_head.SHA256`), and although the pinned vLLM
 build returns the residual stream (the calibration head reads it), no question is escalated to a thinking pass and the
-`aa` mode answers as `decision_index`; `/health` reports `adaptive_reasoning` as off, and a `reason` value other than `false`, `"off"` or null
+`aa` mode answers as `decision_index` apart from the yes/no commit floor and the "I don't know" rule; `/health` reports `adaptive_reasoning` as off, and a `reason` value other than `false`, `"off"` or null
 (the object form `{"enabled": false}` included) is a 400.
 
 Usage counts every pass the server runs for an answer. In a build that ships a router head (this one does not), an escalated
@@ -801,7 +810,8 @@ calibrator re-forms the probabilities with one positive exponent per question, s
 of 0.5 a yes/no answer is on.
 
 **Measured as served**: the reads behind [Measured](#measured) (`run_decision_index.sh`: the calibration head on, the shipped
-per-type temperatures behind it, the yes/no floor 0.801 last), every answer with a gold answer as scored by the Decision Index
+per-type temperatures behind it), with the yes/no floor 0.801 applied last, as the `jevbench` and `aa` modes serve it (the
+`decision_index` mode returns these answers without the floor), every answer with a gold answer as scored by the Decision Index
 suite; ECE over 10 equal-width bins of the top option's probability, pooled over every answer of the set. The per-type temperatures were fitted on reads that include
 these questions, and the calibration head's fit pool includes some of them (the ARC-Easy and ARC-Challenge text benchmarks and
 7 of the 12 vision benchmarks), so these figures are in-sample, not held-out:
@@ -856,13 +866,13 @@ test-suite label shares informed training label shares for those Decision Index 
   stock vLLM, `serve.sh` serves the one-way fallback (with a WARNING; measured once, JevBench only): the per-type temperatures in every mode, no profiles; see
   [Fallback: stock vLLM, one-way only](#fallback-stock-vllm-one-way-only).
 - There is no adaptive reasoning on this model (see [Adaptive reasoning](#adaptive-reasoning)): the `aa` mode answers as `decision_index` apart
-  from the "I don't know" rule.
+  from the yes/no commit floor and the "I don't know" rule.
 - A request whose question and options alone are over the context is refused with 422 (see
   [Long inputs](#long-inputs)).
 
 ## Disclosures
 
-- No JevBench or ImageJevBench data, public or otherwise, was used for training.
+- No JevBench data was used for training.
 - No rules keyed to any benchmark item's wording, id or answer; no network calls at serving time (except fetching an
   image URL a request supplies).
 - Price basis for an evaluator: Qwen3.5-4B at bf16, one output token per decision; 646 mean input tokens on JevBench's

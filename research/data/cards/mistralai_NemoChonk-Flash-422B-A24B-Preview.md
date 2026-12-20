@@ -54,6 +54,7 @@ language:
 - or
 tags:
 - vLLM
+pipeline_tag: image-text-to-text
 ---
 
 # Mistral 5 Flash Preview
@@ -409,8 +410,8 @@ The model may hallucinate facts, misclassify edge-case inputs, or produce unreli
 
 ## Model Provenance
 
-- Pretrained from scratch with no base model, using a two-phase 70/30 data curriculum totaling 30T tokens (21T + 9T) at a sequence length of 8,192.
-- Pretraining data mix of 91.31% Mistral and 8.69% NVIDIA data, jointly pretrained with NVIDIA through the Nemotron Coalition.
+- Pretrained from scratch with no base model, using a two-phase 70/30 data curriculum.
+- Jointly pretrained with NVIDIA through the Nemotron Coalition.
 - Mixture-of-experts architecture with 92 sublayers, 512 routed experts (top-10) plus a shared expert, shortcut MoE, multi-token prediction trained from scratch, and a GDP linear-attention hybrid.
 - Trained with the Muon optimizer (AdamW for the GDP router) at MXFP8 precision.
 - Pretraining ran on the NVIDIA DSX AI Factory Platform.

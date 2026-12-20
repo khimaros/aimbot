@@ -6,8 +6,10 @@ language:
   - en
 license: apache-2.0
 datasets:
-  - IFM/K2-Horizon-Pretrain-Data
-  - IFM/K2-Horizon-Midtrain-Data
+  - IFM/TxT360-v2
+  - IFM/Code-Reasoning
+  - IFM/Math-Reasoning
+  - IFM/Pretrain-Behaviors
 tags:
   - k2-horizon
   - 375b
@@ -30,9 +32,13 @@ K2-Horizon-375B-A23B is the flagship of the K2-Horizon family: a sparse Mixture-
 ## K2-Horizon-375B-A23B Highlights
 
 - **Frontier-class agentic performance.** On agentic tool use, terminal, and long-horizon workflow benchmarks it matches or beats open-weight MoE models up to 2.6× its size and is competitive with closed frontier models (see [Benchmark Results](#benchmark-results)).
-- **512K context.** Native 524,288-token context from the midtraining stages onward.
+- **512K context.** Native 524,288-token context. Midtraining extends the context to 512K, and all checkpoints from the end of midtraining onward support it.
 - **Intermediate checkpoints.** Intermediate checkpoints are released so capability changes can be studied across training rather than at a single checkpoint.
 - **Fully open.** Training data/recipe and the training code are public.
+
+<!-- k2-param-note -->
+**Parameter counts.** The size in the model name is approximate and excludes the input embedding and output (LM head) layers. Without those layers, K2-Horizon-375B-A23B has 376.1B parameters. With them it has 379.2B.
+The Hugging Face file viewer counts every stored tensor, so it shows the second number.
 
 ## Benchmark Results
 
@@ -159,19 +165,18 @@ The tables below list the release artifacts for **K2-Horizon-375B-A23B**, their 
 
 - **Available** — fully released for the scope listed;
 - **Partial** — some items are available, with remaining items listed in the notes;
-- **In Progress** — being prepared for release but not yet available.
 
 ### Artifact Index
 
 | Artifact | Link | Status | Remaining items / expected availability |
 | --- | --- | --- | --- |
-| Model card | [Hugging Face](https://huggingface.co/IFM/K2-Horizon-375B-A23B) | Available | N/A |
 | Training logs | [W&B](https://wandb.ai/llm360/K2-Horizon-375B) | Available | N/A |
 | Blog post | [Blog post](https://ifm.ai/blog/k2/) | Available | N/A |
 | Checkpoints | [Checkpoint inventory](#checkpoint-inventory) | Available | N/A |
-| Technical report | Not yet available | In Progress | End of September 2026 |
+| Technical report | [arXiv 2611.21003](https://huggingface.co/papers/2611.21003) | Available | N/A |
 | Code repository | [GitHub](https://github.com/ifm-ai/xllm) | Available | N/A |
-| Data | [Hugging Face](https://huggingface.co/datasets/IFM/TxT360-v2) | Available | N/A |
+| Data (code and tools) | [GitHub: DATA_NAVIGATOR](https://github.com/ifm-ai/DATA_NAVIGATOR) | Available | N/A |
+| Data (released datasets) | [Hugging Face collection](https://huggingface.co/collections/IFM/k2-horizon-training-data) | Available | N/A |
 
 ### Checkpoint Inventory
 
@@ -226,6 +231,15 @@ For a partially released group, the available checkpoints and the remaining chec
 ## Citation
 
 ```bibtex
+@misc{k2team2026k2horizon,
+  title         = {K2-Horizon: A Frontier Fleet of Open Source Language Models},
+  author        = {{K2 Team}},
+  year          = {2026},
+  eprint        = {2611.21003},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2611.21003}
+}
+
 @misc{k2horizon2026,
   title  = {Introducing K2 Horizon: Frontier Performance, Radically Open},
   author = {{IFM Team}},

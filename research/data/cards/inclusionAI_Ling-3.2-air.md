@@ -110,9 +110,9 @@ uv venv ~/my_ling_env
 
 source ~/my_ling_env/bin/activate
 
-git clone https://github.com/inclusionAI/vllm-ling-v3.git
+git clone https://github.com/vllm-project/vllm.git
 
-cd vllm-ling-v3
+cd vllm
 
 VLLM_USE_PRECOMPILED=1 uv pip install --editable . --torch-backend=auto
 ```

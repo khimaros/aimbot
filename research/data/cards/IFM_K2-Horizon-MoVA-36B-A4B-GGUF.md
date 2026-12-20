@@ -1,22 +1,24 @@
 ---
 pipeline_tag: text-generation
-library_name: transformers
+library_name: gguf
 model_name: K2-Horizon-MoVA-36B-A4B
 language:
-- en
+  - en
 license: apache-2.0
 datasets:
-- IFM/K2-Horizon-Pretrain-Data
-- IFM/K2-Horizon-Midtrain-Data
+  - IFM/TxT360-v2
+  - IFM/Code-Reasoning
+  - IFM/Math-Reasoning
+  - IFM/Pretrain-Behaviors
 tags:
-- k2-horizon
-- 36b
-- mova
-- moe
-- open-weights
-- ifm
-base_model:
-- IFM/K2-Horizon-MoVA-36B-A4B
+  - k2-horizon
+  - 36b
+  - mova
+  - moe
+  - open-weights
+  - ifm
+base_model: IFM/K2-Horizon-MoVA-36B-A4B
+base_model_relation: quantized
 ---
 
 # K2-Horizon-MoVA-36B-A4B-GGUF
@@ -39,10 +41,14 @@ K2-Horizon-MoVA-36B-A4B is the sparse member of the K2-Horizon family: a Mixture
 
 ## K2-Horizon-MoVA-36B-A4B Highlights
 
-- **Frontier-class results at 4B active parameters.** On agentic and reasoning benchmarks it outscores open weight dense (approximately 30B model size) and MoE models up to 15× its size; and also performs competitively against closed frontier models (see [Benchmark Results](#benchmark-results)).
-- **512K context.** Native 524,288-token context from the midtraining stages onward.
+- **Frontier-class results at 4B active parameters.** On agentic and reasoning benchmarks it outscores open weight dense (approximately 30B model size) and MoE models up to 15× its total parameter count; and also performs competitively against closed frontier models (see [Benchmark Results](#benchmark-results)).
+- **512K context.** Native 524,288-token context. Midtraining extends the context to 512K, and all checkpoints from the end of midtraining onward support it.
 - **Intermediate checkpoints.** Intermediate checkpoints will be released so capability changes can be studied across training rather than at a single checkpoint.
-- **Fully open.** Training data/recipe and the training code will be made public.
+- **Fully open.** Training data/recipe and the training code are public ([data collection](https://huggingface.co/collections/IFM/k2-horizon-training-data), [DATA_NAVIGATOR](https://github.com/ifm-ai/DATA_NAVIGATOR)).
+
+<!-- k2-param-note -->
+**Parameter counts.** The size in the model name is approximate and excludes the input embedding and output (LM head) layers. Without those layers, K2-Horizon-MoVA-36B-A4B has 36.2B parameters. With them it has 37.4B.
+The size in the Hugging Face sidebar is computed from the stored tensors of this repo. Quantized tensors are packed and come with extra scale tensors, so that number does not match the parameter count of the model.
 
 ## Benchmark Results
 
@@ -244,9 +250,20 @@ print(tokenizer.decode(outputs[0], skip_special_tokens=True))
 3. **Serving.** Use the validated SGLang recipe above: BF16, TP=2, FlashAttention-3, and the `xllm_source_router_gemm_partitions` override, which preserves the checkpoint's router numerics. Full recipes for every K2-Horizon size, with measured H200 latency and throughput, are in the [SGLang cookbook](https://docs.sglang.io/cookbook/autoregressive/IFM/K2-Horizon) and the [vLLM recipe](https://recipes.vllm.ai/IFM).
 4. **Parsers.** Enable the `k2_horizon` reasoning parser for chat, and add the `k2_horizon` tool-call parser for agent use. Leave both off for plain completion-style generation.
 
+**Technical report:** [K2-Horizon: A Frontier Fleet of Open Source Language Models](https://huggingface.co/papers/2611.21003)
+
 ## Citation
 
 ```bibtex
+@misc{k2team2026k2horizon,
+  title         = {K2-Horizon: A Frontier Fleet of Open Source Language Models},
+  author        = {{K2 Team}},
+  year          = {2026},
+  eprint        = {2611.21003},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2611.21003}
+}
+
 @misc{k2horizon2026,
   title  = {Introducing K2 Horizon: Frontier Performance, Radically Open},
   author = {{IFM Team}},

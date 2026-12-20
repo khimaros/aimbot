@@ -16,12 +16,20 @@ tags:
 > 🎵 **Try HeartMuLa online — no GPU or setup needed:** [heartmula.com](https://heartmula.com/?utm_source=huggingface&utm_medium=model_card&utm_campaign=heartmula_oss_3b_top)
 > Make songs from lyrics, create covers and remixes, and edit any passage of a song in MuLa Studio. Free daily credits.
 
+**Online tools from the HeartMuLa team** (free to try, nothing to install):
+- [Change song lyrics and keep the original voice](https://heartmula.com/change-song-lyrics)
+- [AI cover song generator](https://heartmula.com/ai-cover-song-generator)
+- [Add vocals to an instrumental](https://heartmula.com/add-vocals-to-instrumental)
+- [Add music to your vocals](https://heartmula.com/add-music-to-vocals)
+- [Online song editor](https://heartmula.com/ai-song-editor)
+
+
 
 ## Model Details
 
 ### Model Description
 
-HeartMuLa-oss-3B is an open-source 3B-parameter music language model by MuLa Labs that generates full songs with vocals from lyrics and style tags.
+HeartMuLa-oss-3B is an open-source (Apache 2.0) 3B-parameter music language model by MuLa Labs that generates full songs with vocals from lyrics and style tags, in many languages. You can run it locally with [heartlib](https://github.com/HeartMuLa/heartlib), or use HeartMuLa free online at [heartmula.com](https://heartmula.com) with no GPU and nothing to install. The website also lets you change the lyrics of an existing song, rewrite a single line and make covers.
 
 - **Developed by:** MuLa Labs
 - **License:** [Apache 2.0]

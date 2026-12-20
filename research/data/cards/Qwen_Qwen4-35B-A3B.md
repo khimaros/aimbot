@@ -10,6 +10,8 @@ pipeline_tag: image-text-to-text
 > This repository contains model weights and configuration files for the post-trained model in the Hugging Face Transformers format. 
 >
 > These artifacts are compatible with Hugging Face Transformers, vLLM, SGLang, TokenSpeed, etc.
+>
+> Update (2026/12/07): The Multi-Token Prediction (MTP) module has been updated to improve generation speed; the main model weights remain unchanged, so output quality should be unaffected.
 
 > [!Tip]
 > For users seeking managed, scalable inference without infrastructure maintenance, the official Qwen API service is provided by [Qwen Cloud](https://www.qwencloud.com).
@@ -24,7 +26,6 @@ Meanwhile, we've been pushing hard to unlock the full potential of this next-gen
 Building on the same architecture and training techniques, the Qwen4 open model series is now on its way, making the latest advances in Qwen's frontier AI available to an ever-wider community.
  
 ## Qwen4 Highlights
-
 
 Qwen4 features the following enhancement:
 

@@ -64,9 +64,9 @@ Find architecture and usage details in the [original model card](https://hugging
 <hr style="margin: -0.7em 0 1.2em 0; border: 0; border-top: 1px solid rgba(127, 127, 127, 0.3);" />
 
 > [!NOTE]
-> Supported in [llama.cpp](https://github.com/ggml-org/llama.cpp) [b11960](https://github.com/ggml-org/llama.cpp/releases/tag/b11960) ([v0.8.0](https://github.com/ggml-org/llama.cpp/releases/tag/v0.8.0)) and newer.
+> Supported in [llama.cpp](https://github.com/ggml-org/llama.cpp) [b13377](https://github.com/ggml-org/llama.cpp/releases/tag/b13377) and newer.
 
-llama.cpp answers `noul`, `choice` and `score` questions over a state (text or JSON), pictures, a video, audio clips, and questions written or spoken. Videos are read as their frames, and video input needs `ffmpeg` in `PATH`. Multiple choice (`"multiple": true`), extraction, estimates and boxes are not supported yet.
+llama.cpp answers `noul`, `choice` (several options with `"multiple": true`), `score`, `number` (an estimate over a `range`), `box` and `boxes` questions over a state (text or JSON), pictures, a video, audio clips, and questions written or spoken. Videos are read as their frames, and video input needs `ffmpeg` in `PATH`. A `box` or `boxes` question needs exactly one picture. Extraction (`text`, `date`, and `number` without a `range`) is not supported yet.
 
 ```bash
 llama-server -hf LiquidAI/d1-Omni-2B-GGUF:Q8_0 -b 8192 -ub 8192
@@ -74,18 +74,25 @@ llama-server -hf LiquidAI/d1-Omni-2B-GGUF:Q8_0 -b 8192 -ub 8192
 
 A question is read in one batch, so `-b` and `-ub` must hold its state and media. A picture takes at most half of `-ub`: 8192 keeps the full budget of 4096 tokens per picture, smaller values lower it.
 
-Then send questions to the `/v1/systemone` endpoint.
+Q4_K_M and Q4_0 move `number` estimates and boxes away from the full-precision answers; use Q8_0 or higher for them.
+
+Then send questions to the `/v1/systemone` endpoint. The request also takes `score_readout`, `abstain_below` and `set_size`, see the [server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
 
 ### Text
 
 ```bash
 curl http://127.0.0.1:8080/v1/systemone -H "Content-Type: application/json" -d '{
-  "state": "I was charged twice this month, please refund one of them.",
+  "state": "I was charged twice this month and my last invoice is missing, please refund the extra charge.",
   "questions": {
     "refund":  {"type": "noul", "instructions": "Is the customer asking for a refund?"},
     "team":    {"type": "choice", "instructions": "Which team should handle this?",
                 "criteria": {"billing": "Charges, refunds, invoices", "technical": "App or site faults",
                              "fraud": "Suspected unauthorised use"}},
+    "issues":  {"type": "choice", "multiple": true, "instructions": "Which issues does the customer report?",
+                "criteria": {"double_charge": "Charged twice", "missing_invoice": "Invoice not received",
+                             "login": "Cannot log in", "late_delivery": "Order arrived late"}},
+    "charges": {"type": "number", "instructions": "How many times was the customer charged this month?",
+                "range": [0, 5], "step": 1},
     "urgency": {"type": "score", "instructions": "How urgent is this?",
                 "criteria": ["Can wait", "Today", "Blocking the customer now"]}
   }
@@ -104,7 +111,10 @@ curl http://127.0.0.1:8080/v1/systemone -H "Content-Type: application/json" -d @
   "questions": {
     "pet":  {"type": "choice", "instructions": "Which animals are in the photo?",
              "criteria": {"cats": "Cats", "dogs": "Dogs", "birds": "Birds"}},
-    "sofa": {"type": "noul", "instructions": "Are the animals on a sofa?"}
+    "sofa": {"type": "noul", "instructions": "Are the animals on a sofa?"},
+    "count":  {"type": "number", "instructions": "How many animals are in the photo?", "range": [0, 10], "step": 1},
+    "cats":   {"type": "boxes", "instructions": "Where are the cats?", "max": 4},
+    "remote": {"type": "box", "instructions": "Where is the remote control?"}
   }
 }
 JSON

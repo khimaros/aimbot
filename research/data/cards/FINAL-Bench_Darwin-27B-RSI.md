@@ -33,6 +33,12 @@ tags:
 - final-bench
 ---
 
+<!-- darwin-35b-ztc-coldweight-badge -->
+<p align="center">
+<a href="https://huggingface.co/FINAL-Bench/POCKET-Darwin-35B-ZTC-ColdWeight"><img src="https://img.shields.io/badge/%F0%9F%92%BB_POCKET-Darwin--35B--ZTC--ColdWeight_%C2%B7_37.9_GB_one_file-0f766e?style=for-the-badge" alt="POCKET build of Darwin-35B-ZTC-ColdWeight: one GGUF file, 37.9 GB"></a>
+<a href="https://huggingface.co/FINAL-Bench/Darwin-35B-ZTC-ColdWeight"><img src="https://img.shields.io/badge/%F0%9F%86%95_NEW-Darwin--35B--ZTC--ColdWeight_%C2%B7_GPQA_88.89-f59e0b?style=for-the-badge" alt="New: Darwin-35B-ZTC-ColdWeight, GPQA Diamond 88.89"></a>
+</p>
+
 <p align="center">
   <a href="https://vidraft.net"><img src="https://img.shields.io/badge/🌐_VIDRAFT-vidraft.net-111111?style=for-the-badge" alt="VIDRAFT"></a>
   <a href="https://huggingface.co/FINAL-Bench"><img src="https://img.shields.io/badge/🤗_FINAL--Bench-Organization-ffce3a?style=for-the-badge" alt="FINAL-Bench"></a>

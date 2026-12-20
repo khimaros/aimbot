@@ -22,7 +22,9 @@ tags:
 <h1>Ming-Image-0.2-Design GGUF</h1>
 </div>
 
-GGUF quants of [inclusionAI/Ming-Image-0.2-Design](https://huggingface.co/inclusionAI/Ming-Image-0.2-Design) (DiT + Ling-mini-2.0 text encoder/vision tower). VAE omitted; use [`ming_image_vae_bf16.safetensors`](https://huggingface.co/Comfy-Org/Ming-Image/blob/main/vae/ming_image_vae_bf16.safetensors).
+[Model Zoo run guide](https://modelzoo.xylolabs.com/m/ming-image-0.2-design-gguf/) and [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)
+
+Quantized [inclusionAI/Ming-Image-0.2-Design](https://huggingface.co/inclusionAI/Ming-Image-0.2-Design) (DiT, Ling-mini-2.0 text encoder, and vision tower) for `llama.cpp`. Pair with [`ming_image_vae_bf16.safetensors`](https://huggingface.co/Comfy-Org/Ming-Image/blob/main/vae/ming_image_vae_bf16.safetensors).
 
 ## How to run
 

@@ -198,6 +198,19 @@ TPUs, for faster and more efficient training of large models.
 Model evaluation metrics and results will be shared in our forthcoming technical
 report.
 
+## Previous versions
+
+The files for Magenta RealTime 2.0.x (apps 2.0.x, `magenta-rt` 2.0.x) are kept at the
+[`mrt2-2.0.3`](https://huggingface.co/google/magenta-realtime-2/tree/mrt2-2.0.3) tag. The
+current files are tagged [`mrt2-2.1.0`](https://huggingface.co/google/magenta-realtime-2/tree/mrt2-2.1.0).
+Exported `.mlxfn` models only load in the MLX version that wrote them, so use the files that
+match your app or package version.
+
+```bash
+hf download google/magenta-realtime-2 --revision mrt2-2.0.3
+# or in Python: hf_hub_download("google/magenta-realtime-2", "<path>", revision="mrt2-2.0.3")
+```
+
 ## Citation
 
 A paper about Magenta RealTime 2 is forthcoming. For now, please cite our

@@ -8,49 +8,18 @@ tags:
 - gguf
 - llama-cpp
 ---
-
 <div align="center">
-
-<img class="block dark:hidden mx-auto" src="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup.svg" alt="Xylolabs" width="256" height="40">
-<img class="hidden dark:block mx-auto" src="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup-dark.svg" alt="Xylolabs" width="256" height="40">
-
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup.svg">
+  <img class="mx-auto" alt="Xylolabs" src="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup.svg" width="256" height="40">
+</picture>
 <h1>MiniCPM5-15B-A2.5B GGUF</h1>
-
-[![Base model](https://img.shields.io/badge/base-openbmb%2FMiniCPM5--15B--A2.5B-blue)](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B)
-[![Formats](https://img.shields.io/badge/formats-BF16%20%2F%20Q8__0%20%2F%20MIX--Q6__K%20%2F%20MIX--Q5__K__M%20%2F%20MIX--Q5__K__S%20%2F%20MIX--Q4__K__M%20%2F%20MIX--Q4__K__S%20%2F%20MIX--IQ4__XS%20%2F%20MIX--IQ4__NL%20%2F%20MIX--Q3__K__L%20%2F%20MIX--Q3__K__M%20%2F%20MIX--Q3__K__S%20%2F%20MIX--IQ3__M%20%2F%20MIX--IQ3__S%20%2F%20MIX--IQ3__XS%20%2F%20MIX--IQ3__XXS%20%2F%20MIX--IQ2__M%20%2F%20MIX--IQ2__S%20%2F%20MIX--IQ2__XS%20%2F%20MIX--IQ2__XXS%20%2F%20MIX--IQ1__M-5B2C83)](#files)
-[![License](https://img.shields.io/badge/license-apache--2.0-green)](https://huggingface.co/Xylolabs/MiniCPM5-15B-A2.5B-GGUF/blob/main/LICENSE)
-[![Code](https://img.shields.io/badge/code-llama.cpp-black)](https://github.com/ggml-org/llama.cpp/tree/b12847)
-
 </div>
 
+[Model Zoo run guide](https://modelzoo.xylolabs.com/m/minicpm5-15b-a2.5b-gguf/) and [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)
+
 Instruction-tuned weights from [openbmb/MiniCPM5-15B-A2.5B](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B) for llama.cpp.
-
-## Files
-
-| File | Parts | Size |
-|---|---:|---:|
-| [`MiniCPM5-15B-A2.5B-BF16.gguf`](./MiniCPM5-15B-A2.5B-BF16.gguf) | 1 | 30.028 GB |
-| [`MiniCPM5-15B-A2.5B-Q8_0.gguf`](./MiniCPM5-15B-A2.5B-Q8_0.gguf) | 1 | 15.972 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-Q6_K.gguf`](./MiniCPM5-15B-A2.5B-MIX-Q6_K.gguf) | 1 | 12.680 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-Q5_K_M.gguf`](./MiniCPM5-15B-A2.5B-MIX-Q5_K_M.gguf) | 1 | 11.344 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-Q5_K_S.gguf`](./MiniCPM5-15B-A2.5B-MIX-Q5_K_S.gguf) | 1 | 10.876 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-Q4_K_M.gguf`](./MiniCPM5-15B-A2.5B-MIX-Q4_K_M.gguf) | 1 | 9.617 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-Q4_K_S.gguf`](./MiniCPM5-15B-A2.5B-MIX-Q4_K_S.gguf) | 1 | 9.177 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-IQ4_XS.gguf`](./MiniCPM5-15B-A2.5B-MIX-IQ4_XS.gguf) | 1 | 8.752 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-IQ4_NL.gguf`](./MiniCPM5-15B-A2.5B-MIX-IQ4_NL.gguf) | 1 | 9.617 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-Q3_K_L.gguf`](./MiniCPM5-15B-A2.5B-MIX-Q3_K_L.gguf) | 1 | 7.500 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-Q3_K_M.gguf`](./MiniCPM5-15B-A2.5B-MIX-Q3_K_M.gguf) | 1 | 7.322 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-Q3_K_S.gguf`](./MiniCPM5-15B-A2.5B-MIX-Q3_K_S.gguf) | 1 | 7.032 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-IQ3_M.gguf`](./MiniCPM5-15B-A2.5B-MIX-IQ3_M.gguf) | 1 | 7.390 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-IQ3_S.gguf`](./MiniCPM5-15B-A2.5B-MIX-IQ3_S.gguf) | 1 | 7.032 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-IQ3_XS.gguf`](./MiniCPM5-15B-A2.5B-MIX-IQ3_XS.gguf) | 1 | 6.560 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-IQ3_XXS.gguf`](./MiniCPM5-15B-A2.5B-MIX-IQ3_XXS.gguf) | 1 | 6.395 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-IQ2_M.gguf`](./MiniCPM5-15B-A2.5B-MIX-IQ2_M.gguf) | 1 | 5.579 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-IQ2_S.gguf`](./MiniCPM5-15B-A2.5B-MIX-IQ2_S.gguf) | 1 | 5.045 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-IQ2_XS.gguf`](./MiniCPM5-15B-A2.5B-MIX-IQ2_XS.gguf) | 1 | 4.843 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-IQ2_XXS.gguf`](./MiniCPM5-15B-A2.5B-MIX-IQ2_XXS.gguf) | 1 | 4.444 GB |
-| [`MiniCPM5-15B-A2.5B-MIX-IQ1_M.gguf`](./MiniCPM5-15B-A2.5B-MIX-IQ1_M.gguf) | 1 | 3.941 GB |
-| [`imatrix.gguf`](./imatrix.gguf) | 1 | 163.73 MB |
 
 ## How to run
 
@@ -64,92 +33,42 @@ llama-cli -m MiniCPM5-15B-A2.5B-MIX-Q4_K_M.gguf -c 32768 -ngl 99 --min-p 0
 
 The charts average WikiText-2, chat, and held-out scores against the BF16 GGUF.
 
-| Quant | Size | WikiText-2 KL | top-1 | Chat KL | top-1 | Held-out KL | top-1 | Answer check |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Q8_0 | 15.972 GB | 0.007007 | 95.971% | 0.006021 | 96.777% | 0.007679 | 95.221% | 6/6 |
-| MIX-Q6_K | 12.680 GB | 0.008048 | 95.892% | 0.006247 | 96.630% | 0.008928 | 94.902% | 6/6 |
-| MIX-Q5_K_M | 11.344 GB | 0.010731 | 95.343% | 0.007603 | 96.287% | 0.011200 | 94.105% | 6/6 |
-| MIX-Q5_K_S | 10.876 GB | 0.011675 | 94.804% | 0.008740 | 96.275% | 0.013217 | 93.676% | 6/6 |
-| MIX-IQ4_NL | 9.617 GB | 0.023991 | 93.157% | 0.015185 | 94.963% | 0.023468 | 92.304% | 6/6 |
-| MIX-Q4_K_M | 9.617 GB | 0.021845 | 93.029% | 0.013910 | 94.816% | 0.021136 | 92.623% | 6/6 |
-| MIX-Q4_K_S | 9.177 GB | 0.026359 | 92.608% | 0.018090 | 94.142% | 0.028794 | 91.311% | 4/6 |
-| MIX-IQ4_XS | 8.752 GB | 0.029879 | 92.059% | 0.020034 | 93.909% | 0.032484 | 91.042% | 5/6 |
-| MIX-Q3_K_L | 7.500 GB | 0.072477 | 87.902% | 0.044586 | 90.515% | 0.069455 | 87.047% | 6/6 |
-| MIX-IQ3_M | 7.390 GB | 0.077382 | 87.755% | 0.046528 | 90.490% | 0.078238 | 86.887% | 5/6 |
-| MIX-Q3_K_M | 7.322 GB | 0.078045 | 87.461% | 0.047920 | 90.515% | 0.076417 | 86.409% | 5/6 |
-| MIX-IQ3_S | 7.032 GB | 0.087396 | 86.559% | 0.058277 | 89.277% | 0.102415 | 84.926% | 5/6 |
-| MIX-Q3_K_S | 7.032 GB | 0.085984 | 86.745% | 0.059525 | 89.412% | 0.103131 | 84.056% | 5/6 |
-| MIX-IQ3_XS | 6.560 GB | 0.121831 | 84.520% | 0.070293 | 88.909% | 0.117128 | 84.020% | 4/6 |
-| MIX-IQ3_XXS | 6.395 GB | 0.121970 | 84.402% | 0.083038 | 88.076% | 0.141276 | 82.353% | 4/6 |
-| MIX-IQ2_M | 5.579 GB | 0.216634 | 79.696% | 0.138380 | 83.713% | 0.224433 | 77.451% | 5/6 |
-| MIX-IQ2_S | 5.045 GB | 0.310208 | 76.794% | 0.225442 | 80.380% | 0.361931 | 70.882% | 4/6 |
-| MIX-IQ2_XS | 4.843 GB | 0.360971 | 74.353% | 0.256605 | 78.909% | 0.409043 | 69.779% | 4/6 |
-| MIX-IQ2_XXS | 4.444 GB | 0.470729 | 70.294% | 0.338806 | 76.348% | 0.514767 | 67.096% | 4/6 |
-| MIX-IQ1_M | 3.941 GB | 0.805248 | 63.069% | 0.667559 | 66.973% | 0.873925 | 57.034% | 3/6 |
-| AtomicChat Q8_0 | 15.972 GB | 0.007007 | 95.971% | 0.006021 | 96.777% | 0.007679 | 95.221% | 6/6 |
-| AtomicChat Q6_K | 12.340 GB | 0.019669 | 93.500% | 0.013265 | 94.779% | 0.020638 | 92.377% | 6/6 |
-| AtomicChat Q5_K_M | 10.679 GB | 0.025279 | 92.275% | 0.017127 | 94.020% | 0.025470 | 91.556% | 6/6 |
-| AtomicChat AD-Q4_K_M | 9.301 GB | 0.033028 | 91.167% | 0.023271 | 93.468% | 0.037518 | 90.735% | 6/6 |
-| AtomicChat AD-IQ3_XXS | 6.192 GB | 0.178777 | 80.961% | 0.127566 | 85.074% | 0.195588 | 78.836% | 6/6 |
-| AtomicChat AD-IQ1-mixed-4.84GB | 4.844 GB | 0.516434 | 69.441% | 0.356810 | 74.963% | 0.467148 | 67.745% | 4/6 |
-| bartowski Q8_0 | 15.972 GB | 0.007007 | 95.971% | 0.006021 | 96.777% | 0.007679 | 95.221% | 6/6 |
-| bartowski Q6_K_L | 13.981 GB | 0.007636 | 95.931% | 0.005839 | 96.716% | 0.008588 | 95.355% | 6/6 |
-| bartowski Q6_K | 13.331 GB | 0.007967 | 96.118% | 0.006151 | 96.863% | 0.008395 | 94.951% | 6/6 |
-| bartowski Q6_K_S | 12.721 GB | 0.008215 | 95.765% | 0.006659 | 96.630% | 0.008751 | 94.816% | 6/6 |
-| bartowski Q5_K_M | 11.635 GB | 0.011479 | 94.843% | 0.007770 | 96.360% | 0.011432 | 94.461% | 5/6 |
-| bartowski Q5_K_S | 10.876 GB | 0.011892 | 94.706% | 0.009346 | 96.066% | 0.013882 | 93.627% | 5/6 |
-| bartowski Q4_K_L | 10.591 GB | 0.019067 | 93.441% | 0.012375 | 95.784% | 0.018123 | 93.137% | 6/6 |
-| bartowski IQ4_NL | 9.776 GB | 0.025039 | 92.873% | 0.016295 | 94.914% | 0.024223 | 92.279% | 6/6 |
-| bartowski Q4_K_M | 9.776 GB | 0.023475 | 92.824% | 0.014758 | 95.000% | 0.022259 | 92.488% | 6/6 |
-| bartowski Q4_1 | 9.523 GB | 0.068518 | 88.137% | 0.045068 | 91.593% | 0.071873 | 87.169% | 5/6 |
-| bartowski Q4_K_S | 9.118 GB | 0.027631 | 92.569% | 0.021085 | 94.118% | 0.032285 | 90.686% | 5/6 |
-| bartowski Q4_0 | 8.647 GB | 0.095800 | 85.382% | 0.066669 | 88.493% | 0.103829 | 84.020% | 5/6 |
-| bartowski IQ4_XS | 8.631 GB | 0.032141 | 91.843% | 0.025728 | 93.162% | 0.038723 | 89.841% | 5/6 |
-| bartowski IQ3_M | 8.006 GB | 0.062171 | 88.216% | 0.039169 | 91.287% | 0.060953 | 87.843% | 5/6 |
-| bartowski Q3_K_L | 8.006 GB | 0.060033 | 88.108% | 0.040676 | 91.176% | 0.061124 | 87.782% | 5/6 |
-| bartowski Q3_K_M | 7.511 GB | 0.076362 | 87.078% | 0.049771 | 90.282% | 0.079199 | 86.152% | 6/6 |
-| bartowski IQ3_XS | 7.001 GB | 0.098042 | 85.441% | 0.068760 | 88.824% | 0.116235 | 83.676% | 5/6 |
-| bartowski Q3_K_S | 6.996 GB | 0.091905 | 85.990% | 0.071927 | 88.223% | 0.130048 | 82.243% | 5/6 |
-| bartowski IQ3_XXS | 6.848 GB | 0.110192 | 85.706% | 0.066783 | 89.510% | 0.110573 | 84.559% | 4/6 |
-| bartowski Q2_K | 6.014 GB | 0.266181 | 77.471% | 0.185910 | 83.027% | 0.268869 | 75.355% | 5/6 |
-| bartowski IQ2_M | 5.806 GB | 0.210868 | 80.157% | 0.130643 | 85.208% | 0.217079 | 76.973% | 4/6 |
-| bartowski IQ2_S | 5.289 GB | 0.306104 | 76.471% | 0.206717 | 81.569% | 0.333667 | 73.260% | 5/6 |
-| llama.cpp Q4_K_M | 9.116 GB | 0.136202 | 83.833% | 0.110249 | 86.017% | 0.151349 | 81.973% | 5/6 |
-| openbmb Q8_0 | 15.972 GB | 0.007007 | 95.971% | 0.006021 | 96.777% | 0.007679 | 95.221% | 6/6 |
-| openbmb Q4_K_M | 9.116 GB | 0.044520 | 90.088% | 0.030525 | 92.047% | 0.048098 | 88.848% | 5/6 |
+| Quant | Size | WikiText-2 KL | Chat KL | Held-out KL | Answer check |
+|---|---:|---:|---:|---:|---:|
+| Q8_0 | 15.972 GB | 0.007007 | 0.006021 | 0.007679 | 6/6 |
+| MIX-Q6_K | 12.680 GB | 0.008048 | 0.006247 | 0.008928 | 6/6 |
+| MIX-Q5_K_M | 11.344 GB | 0.010731 | 0.007603 | 0.011200 | 6/6 |
+| MIX-Q5_K_S | 10.876 GB | 0.011675 | 0.008740 | 0.013217 | 6/6 |
+| MIX-IQ4_NL | 9.617 GB | 0.023991 | 0.015185 | 0.023468 | 6/6 |
+| MIX-Q4_K_M | 9.617 GB | 0.021845 | 0.013910 | 0.021136 | 6/6 |
+| MIX-Q4_K_S | 9.177 GB | 0.026359 | 0.018090 | 0.028794 | 4/6 |
+| MIX-IQ4_XS | 8.752 GB | 0.029879 | 0.020034 | 0.032484 | 5/6 |
+| MIX-Q3_K_L | 7.500 GB | 0.072477 | 0.044586 | 0.069455 | 6/6 |
+| MIX-IQ3_M | 7.365 GB | 0.077626 | 0.047075 | 0.074621 | 6/6 |
+| MIX-Q3_K_M | 7.322 GB | 0.078045 | 0.047920 | 0.076417 | 5/6 |
+| MIX-Q3_K_S | 7.163 GB | 0.086076 | 0.053972 | 0.092903 | 6/6 |
+| MIX-IQ3_S | 7.032 GB | 0.087396 | 0.058277 | 0.102415 | 5/6 |
+| MIX-IQ3_XS | 6.560 GB | 0.121831 | 0.070293 | 0.117128 | 4/6 |
+| MIX-IQ3_XXS | 6.395 GB | 0.121970 | 0.083038 | 0.141276 | 4/6 |
+| Q2_K | 5.584 GB | 0.540004 | 0.443150 | 0.665363 | - |
+| MIX-IQ2_M | 5.579 GB | 0.216634 | 0.138380 | 0.224433 | 5/6 |
+| MIX-IQ2_S | 5.045 GB | 0.310208 | 0.225442 | 0.361931 | 4/6 |
+| MIX-IQ2_XS | 4.843 GB | 0.360971 | 0.256605 | 0.409043 | 4/6 |
+| MIX-IQ2_XXS | 4.444 GB | 0.470729 | 0.338806 | 0.514767 | 4/6 |
+| MIX-IQ1_M | 3.941 GB | 0.805248 | 0.667559 | 0.873925 | 3/6 |
+| IQ1_S | 3.181 GB | 4.951485 | 4.853632 | 5.314718 | - |
+
+Top-1 agreement, all files and rivals: [BENCHMARKS.md](./BENCHMARKS.md)
+
+<img src="https://huggingface.co/Xylolabs/MiniCPM5-15B-A2.5B-GGUF/resolve/main/accuracy-mean-kl-dark.png" alt="Mean KL divergence by quant size">
+
+<img src="https://huggingface.co/Xylolabs/MiniCPM5-15B-A2.5B-GGUF/resolve/main/accuracy-top1-dark.png" alt="Top-1 agreement by quant size">
 
 [Accuracy CSV](./accuracy-by-size.csv)
-
-<img src="./accuracy-mean-kl-dark.png" alt="Mean KL divergence by file size">
-
-<img src="./accuracy-top1-dark.png" alt="Top-1 agreement by file size">
-
-## Which file for your hardware
-
-| Hardware | Memory | File | Context |
-|---|---|---|---:|
-| RTX 4090 / RTX 3090 | 24 GB | `MiniCPM5-15B-A2.5B-Q8_0.gguf` (16.0 GB) | 32K |
-| RTX 5090 | 32 GB | `MiniCPM5-15B-A2.5B-Q8_0.gguf` (16.0 GB) | 32K |
-| RTX 6000 Ada, or 2 x 24 GB | 48 GB | `MiniCPM5-15B-A2.5B-BF16.gguf` (30.0 GB) | 32K |
-| One H100 | 80 GB | `MiniCPM5-15B-A2.5B-BF16.gguf` (30.0 GB) | 32K |
-| RTX PRO 6000 Blackwell (GDDR7) | 96 GB | `MiniCPM5-15B-A2.5B-BF16.gguf` (30.0 GB) | 32K |
-| DGX Spark | 128 GB unified | `MiniCPM5-15B-A2.5B-BF16.gguf` (30.0 GB) | 32K |
-| Mac Studio M5 Max | 128 GB unified | `MiniCPM5-15B-A2.5B-BF16.gguf` (30.0 GB) | 32K |
-| One H200 (HBM3e) | 141 GB | `MiniCPM5-15B-A2.5B-BF16.gguf` (30.0 GB) | 32K |
-| One B200 | 192 GB | `MiniCPM5-15B-A2.5B-BF16.gguf` (30.0 GB) | 32K |
-| Mac Studio M5 Ultra | 256 GB unified | `MiniCPM5-15B-A2.5B-BF16.gguf` (30.0 GB) | 32K |
-| Mac Studio M5 Ultra | 512 GB unified | `MiniCPM5-15B-A2.5B-BF16.gguf` (30.0 GB) | 32K |
-| One B300 (HBM3e) | 288 GB | `MiniCPM5-15B-A2.5B-BF16.gguf` (30.0 GB) | 32K |
 
 ## License and notices
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-
-## Updates
-
-- 2026-12-05: Added the GGUF files and accuracy results.
-
-## Upstream model card
 
 <!-- verbatim -->
 
@@ -175,7 +94,6 @@ English |
 MiniCPM5-15B-A2.5B is a sparse Mixture-of-Experts (MoE) model in the MiniCPM5 series, designed for on-device agents.
 
 - 📱 **An efficient foundation model for on-device agents**: Built for on-device agents, MiniCPM5-15B-A2.5B delivers efficient inference locally on phones and PCs. It is compatible with agent harnesses such as Codex, Claude Code, DeepSeek Harness, and WorkBuddy, and offers general-purpose work-agent and coding-agent capabilities. It provides reliable agent services while keeping users' private data entirely on-device.
-- ⚡ **On-device inference speed**: On an iPhone 18 Pro Max with no memory constraints, MiniCPM5-15B-A2.5B reaches a decoding speed of 52 tokens/s. Building on LES 1.0, MiniCPM5-15B-A2.5B further introduces native prefetch-routing training, improving expert-prefetch prediction accuracy by an average of about 11%. With about 3 GB of memory usage, it reaches 30 tokens/s on an iPhone 18 Pro Max.
 - 🏆 **The top-performing LLM under 20B**: MiniCPM5-15B-A2.5B demonstrates exceptional capability density, outperforming Qwen3.6-35B-A3B in overall capability with less than half the total parameter count of Qwen3.6-35B-A3B. On the AA-Index benchmark, it scores 11 and ranks first among models under 20B.
 - 🧠 **IMO/CMO gold-medal-level reasoning**: MiniCPM5-15B-A2.5B officially participated in the 2026 Chinese Mathematical Olympiad (CMO 2026) finals, earning an official gold-medal certification with a score of 123 out of 126. This model also achieved a score of 32 in a self-evaluation on the 2026 International Mathematical Olympiad (IMO 2026), surpassing the gold-medal cutoff of 29. MiniCPM5-15B-A2.5B is the first on-device model to reach IMO gold-medal level.
 
@@ -886,9 +804,9 @@ With only 15B total and 2.5B activated parameters, MiniCPM5-15B-A2.5B achieves o
 <line x1="782" x2="782" y1="4" y2="1402" stroke="#1D6FD0" stroke-opacity="0.25"/>
 </g>
 <text x="4.0" y="1476.0" xml:space="preserve" font-size="13" fill="currentColor" fill-opacity="0.75">1. <tspan font-weight="700" fill="#1D6FD0" fill-opacity="1">Blue bold</tspan> marks the best result in the row (including 30B-class Dense models); <tspan font-weight="700">black bold</tspan> marks the best among MoE and 10B-class Dense models.</text>
-<text x="4.0" y="1496.0" xml:space="preserve" font-size="13" fill="currentColor" fill-opacity="0.75">2. Except where marked with *, all scores are internal evaluations (think mode). Coding agents: NL2Repo runs on codex-0.142.1; SWE-Bench series and</text>
+<text x="4.0" y="1496.0" xml:space="preserve" font-size="13" fill="currentColor" fill-opacity="0.75">2. Except where marked with *, all scores are upstream evaluations (think mode). Coding agents: NL2Repo runs on upstream-harness-0.142.1; SWE-Bench series and</text>
 <text x="19.3" y="1516.0" xml:space="preserve" font-size="13" fill="currentColor" fill-opacity="0.75">Terminal-Bench v2.1 on mswe-2.4.6; τ³-Bench domain tasks use v1.0.1; IFBench is the 0830 build; AA-HLE-Diamond, AA-LCR v1.1 and AA-Briefcase v1.1</text>
-<text x="19.3" y="1536.0" xml:space="preserve" font-size="13" fill="currentColor" fill-opacity="0.75">are Artificial Analysis-aligned benchmarks; GDPval-AA v2.1 is an internal AA-aligned run (official AA values for these models are not published).</text>
+<text x="19.3" y="1536.0" xml:space="preserve" font-size="13" fill="currentColor" fill-opacity="0.75">are Artificial Analysis-aligned benchmarks; GDPval-AA v2.1 is an upstream AA-aligned run (official AA values for these models are not published).</text>
 <text x="4.0" y="1556.0" xml:space="preserve" font-size="13" fill="currentColor" fill-opacity="0.75">3. * = official Artificial Analysis value; &quot;--&quot; in AA-Briefcase v1.1 means the model is not covered by AA, and models below the 500-Elo floor are shown as 0.0.</text>
 </svg>
 </div>

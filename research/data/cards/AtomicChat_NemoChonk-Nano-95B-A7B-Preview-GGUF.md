@@ -1,4 +1,5 @@
 ---
+pipeline_tag: image-text-to-text
 base_model: mistralai/NemoChonk-Nano-95B-A7B-Preview
 base_model_relation: quantized
 license: other
@@ -10,39 +11,74 @@ tags:
 - moe
 ---
 
-# Mistral 5 Nano Preview · AtomicChat GGUF
+# Mistral 5 Nano · AtomicChat GGUF
 
-**Text only, up to 2,048 tokens per sequence.** These builds require [llama.cpp PR #35028 by ngxson](https://github.com/ggml-org/llama.cpp/pull/35028). We tested [commit 56489a5](https://github.com/ggml-org/llama.cpp/commit/56489a569ded577e5420cedb839c47f0b338a17a) on an H100. This build does not support vision, MTP or long-context sparse attention. Set the context explicitly even though the GGUF metadata records the original training context.
+**Image and text input.** For images, download the [BF16 vision projector (3.38 GB)](https://huggingface.co/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf) separately and load it with `--mmproj`. For text alone, you only need the model weights. The torrents contain the model weights and license. [Run with images](#run-locally).
 
 | Variant | Size | Download | BitTorrent | Checksum |
 | --- | ---: | --- | --- | --- |
-| MXFP4_MOE | 53.38 GB | [Both shards](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/tree/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.sha256) |
-| Q4_K_M | 59.05 GB | [Both shards](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/tree/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.sha256) |
-| Uncensored-MXFP4_MOE | 53.38 GB | [Both shards](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/tree/main/NemoChonk-Nano-95B-A7B-Preview-Uncensored-MXFP4_MOE) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-Uncensored-MXFP4_MOE.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Uncensored-MXFP4_MOE.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Uncensored-MXFP4_MOE.sha256) |
+| IQ1_S | 23.91 GB | [GGUF](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-IQ1_S/NemoChonk-Nano-95B-A7B-Preview-IQ1_S.gguf) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-IQ1_S.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-IQ1_S.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-IQ1_S.sha256) |
+| IQ2_XXS | 28.95 GB | [GGUF](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_XXS/NemoChonk-Nano-95B-A7B-Preview-IQ2_XXS.gguf) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_XXS.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_XXS.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_XXS.sha256) |
+| IQ2_S | 28.79 GB | [GGUF](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_S/NemoChonk-Nano-95B-A7B-Preview-IQ2_S.gguf) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_S.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_S.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_S.sha256) |
+| IQ2_M | 34.71 GB | [GGUF](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_M/NemoChonk-Nano-95B-A7B-Preview-IQ2_M.gguf) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_M.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_M.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_M.sha256) |
+| Q3_K_M | 47.57 GB | [GGUF](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-Q3_K_M/NemoChonk-Nano-95B-A7B-Preview-Q3_K_M.gguf) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-Q3_K_M.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Q3_K_M.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Q3_K_M.sha256) |
+| MXFP4_MOE | 53.38 GB | [Both shards](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/tree/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.sha256) |
+| Q4_K_M | 59.05 GB | [Both shards](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/tree/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.sha256) |
 
-**Start with MXFP4_MOE** to keep the original packed expert weights. The remaining eligible matrices use Q8_0. Q4_K_M requantizes the MXFP4 experts to Q4_K and Q6_K, which makes the file larger. These are standard presets without an importance matrix.
+**MXFP4_MOE** keeps the original packed expert weights. The remaining eligible matrices use Q8_0. **Q4_K_M** requantizes the MXFP4 experts to Q4_K and Q6_K, which makes the file larger. Both presets use no importance matrix. File sizes are decimal GB. Runtime memory also includes the context cache and compute buffers.
 
-**Uncensored-MXFP4_MOE** is an experimental refusal-direction edit. We estimated a rank-one direction from English prompts at residual row 22, averaged across three streams, and applied it at strength 1.35 to 100 output projections before quantization. It can still refuse requests or produce unsafe or inaccurate answers. The short smoke tests below do not establish a reduction in refusals.
+**Lower-bit builds** use an importance matrix collected on the original checkpoint with the [AtomicChat calibration corpus](https://huggingface.co/datasets/AtomicChat/calib-corpora/tree/7c6e80da63170ebabb3110800b377309240f79de/builds/mistral-small-4-moe). We used 192 sequences of 512 tokens. Of the 14,336 layer-expert pairs, 14,303 received tokens (99.77%). The remaining 33 had no expert-specific calibration data. The smaller files trade precision for memory.
+The IQ2 presets keep the indexer and SSM alpha and beta projections at Q8_0 where their shape allows.
+
+**IQ1_S** uses 50 IQ1_S routed expert tensors. The expert down projections use Q2_K in blocks 3 and 4 and IQ2_XXS in blocks 5, 7, 36 and 37. We took the four IQ2_XXS tensors from our calibrated IQ2_XXS build. We checked all 992 non-expert tensors against the MXFP4_MOE source byte for byte, including the 402 Q8_0 tensors.
+
+**IQ1_S is experimental.** It gave 8 exact answers on ten short prompts at both the 256- and 768-token generation limits. With 768 tokens, it gave no final answer for the capital of Italy and translated “good morning” into Spanish incorrectly. We used these same prompts to select this build over a 23.51 GB candidate that scored 6/10 at 256 tokens and 8/10 at 768. These checks do not measure general accuracy.
+
+In a text-only test on one NVIDIA A10, this file ran with `-ngl 99 -c 2048 -np 1 -b 128 -ub 128` and peaked at 22,431 MiB of GPU memory (21.91 GiB) during these checks. Other devices, builds and batch sizes may use more.
+
+**IQ2_XXS** and **IQ2_M** use a mixed recipe. We kept the routed expert tensors from each named preset and requantized 314 shared matrices, including the embeddings and output, from BF16 to Q8_0. This adds weight but improved the short-answer checks.
+
+**IQ2_XXS** is slightly larger than IQ2_S because of the Q8_0 matrices. It gave five exact final answers on our five short prompts with a 256-token generation budget. The set is too small to rank general capabilities.
+
+**IQ2_M** gave five factually correct answers within 256 generated tokens each. Four matched exactly. When asked for the capital of Italy in one word, the model correctly named Rome in a full sentence.
+
+**IQ2_S is experimental.** It returned four correct final answers out of five at a 256-token generation limit. The Spanish translation prompt reached that limit before returning a final answer. Allow room for reasoning within the 2,048-token context.
+
+Repeating the IQ2_S translation prompt with a 640-token generation budget still produced no final answer. For translation, use Q3_K_M or MXFP4_MOE, which answered this prompt correctly.
 
 ## Run locally
 
-Download both shards of one variant into the same directory. Open the first shard. To use BitTorrent, open the torrent file or paste the contents of the magnet text into your client. Availability depends on seeders. If metadata or downloads stall, use the direct shard links.
+The [projector from ggml-org](https://huggingface.co/ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF/blob/5b23cecc099385045e5a93341377e3996b42a536/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf) is unchanged. [SHA-256](mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf.sha256). We tested [llama.cpp 80ca635](https://github.com/ggml-org/llama.cpp/commit/80ca635e13fe0baadbb82861e5937b0400ce7ba2) on a Lambda RTX A6000 with a 2,048-token context shared by the image, prompt and response. These weights do not include an MTP head.
+
+**Vision checks.** IQ2_XXS and IQ2_M each identified the color of a square in three images, classified a landscape photo and read the author’s name from a newspaper clipping. Both also answered a text-only arithmetic question correctly. We tested image input on these two variants only.
+
+Peak GPU memory with the projector loaded was **30.74 GiB for IQ2_XXS** and **36.11 GiB for IQ2_M** on this setup. Image size, context and runtime settings can change memory use.
+
+Replace the example paths below with the paths to your model and projector files.
+
+Download one variant. For a split build, save both shards in the same directory and open the first shard. To use BitTorrent, open the torrent file or paste the contents of the magnet text into your client. Availability depends on seeders. If metadata or downloads stall, use the direct download links.
 
 ```bash
 git clone https://github.com/ggml-org/llama.cpp.git
 cd llama.cpp
-git fetch origin refs/pull/35028/head
-git checkout --detach 56489a569ded577e5420cedb839c47f0b338a17a
+git checkout --detach 80ca635e13fe0baadbb82861e5937b0400ce7ba2
 cmake -S . -B build -DGGML_CUDA=ON -DLLAMA_BUILD_UI=OFF
 cmake --build build --target llama-server -j 8
-./build/bin/llama-server -m /path/to/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE-00001-of-00002.gguf -c 2048 -np 1 --jinja
+./build/bin/llama-server -m /path/to/NemoChonk-Nano-95B-A7B-Preview-IQ2_XXS.gguf \
+  --mmproj /path/to/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf \
+  -ngl 99 -np 1 -c 2048 -b 512 -ub 512 --jinja \
+  --chat-template-file models/templates/mistralai-NemoChonk.jinja --reasoning-effort low
 ```
 
-The embedded text template defaults to low reasoning effort. Some clients show the reasoning and final answer together. We checked tensor loading and five short prompts through llama-server on each split build, covering arithmetic, translation and factual recall. These checks cover basic operation only.
+The command uses the official NemoChonk template included in llama.cpp to separate reasoning from the final answer. Send the image and prompt together to `/v1/chat/completions` as `image_url` and `text` content parts. For text-only use, omit `--mmproj` and its path.
+
+Without the template override, some clients display the reasoning and final answer together. For our earlier [text tests](https://github.com/ggml-org/llama.cpp/commit/56489a569ded577e5420cedb839c47f0b338a17a), we checked tensor loading and five short prompts through llama-server on each listed build, covering arithmetic, translation and factual recall. These checks cover basic operation only.
 
 ## Conversion
 
-We used [Mistral's original Nano checkpoint](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It contains BF16 matrices paired with scales for optional MXFP8 quantization. Our [converter patch](nemochonk-bf16.patch) skips those scales for BF16 inputs to preserve their values. The patch is only needed to reproduce the conversion at the pinned commit. The published files load with the unmodified runtime.
+We used [Mistral's original Nano checkpoint](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/9cd610c3f4de49ebdaed5ca745acee74757713d6). It contains BF16 matrices paired with scales for optional MXFP8 quantization. Our [converter patch](nemochonk-bf16.patch) skips those scales for BF16 inputs to preserve their values. The patch is only needed to reproduce the earlier conversion at [56489a5](https://github.com/ggml-org/llama.cpp/commit/56489a569ded577e5420cedb839c47f0b338a17a). The published files load with the unmodified runtime.
+
+For the follow-up builds, we used a working copy of the Tekken tokenizer without the optional `model_settings_builder` field for compatibility with mistral-common 1.12.0. The vocabulary, special tokens and tokenizer configuration are unchanged. The embedded template supplies the reasoning setting.
 
 [License and attribution](LICENSE.md) · 2026 - Mistral
 

@@ -7,6 +7,8 @@ tags:
 - image-text-to-text
 - moe
 library_name: transformers
+base_model: thinkingmachines/Inkling-2-Mini-Base
+base_model_relation: finetune
 ---
 
 # Inkling 2 Mini

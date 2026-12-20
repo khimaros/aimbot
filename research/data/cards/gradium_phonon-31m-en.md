@@ -83,10 +83,10 @@ with tts.stream("Speech can start playing right away.", voice="Easton") as audio
 
 ### Transformers usage 🤗
 
-Install 🤗 Transformers from source:
+Install 🤗 Transformers (v5.21 or later):
 
 ```sh
-pip install git+https://github.com/huggingface/transformers
+pip install -U "transformers>=5.21"
 ```
 
 ```python
@@ -118,7 +118,7 @@ audio = processor.decode(outputs.audio_latents, outputs.audio_latents_mask)
 processor.save_audio(audio, "speech.wav")
 ```
 
-This repo's `default-voice.safetensors` loads the same way. Unlike the runtime, the tokenizer does not spell out numbers, amounts, symbols or addresses, and long text is split with `processor.split_text`: see the [Transformers docs](https://huggingface.co/docs/transformers/main/en/model_doc/gradium_phonon_tts).
+This repo's `default-voice.safetensors` loads the same way. Unlike the runtime, the tokenizer does not spell out numbers, amounts, symbols or addresses, and long text is split with `processor.split_text`: see the [Transformers docs](https://huggingface.co/docs/transformers/model_doc/gradium_phonon_tts).
 
 ### Other platforms
 

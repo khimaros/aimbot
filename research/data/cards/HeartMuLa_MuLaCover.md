@@ -18,6 +18,14 @@ tags:
 > 🎵 **Try HeartMuLa online — no GPU or setup needed:** [heartmula.com/mulacover](https://heartmula.com/mulacover?utm_source=huggingface&utm_medium=model_card&utm_campaign=mulacover_top)
 > Make songs from lyrics, create covers and remixes, and edit any passage of a song in MuLa Studio. Free daily credits.
 
+**Online tools from the HeartMuLa team** (free to try, nothing to install):
+- [AI cover song generator](https://heartmula.com/ai-cover-song-generator)
+- [Change a song's genre](https://heartmula.com/change-song-genre-ai)
+- [Sing a song in another language](https://heartmula.com/sing-a-song-in-another-language)
+- [Change song lyrics and keep the original voice](https://heartmula.com/change-song-lyrics)
+- [Remix a song into a new style](https://heartmula.com/ai-song-remixer)
+
+
 MuLaCover is a controllable AI cover-song and music-remix model. It transforms
 reference music using lyrics and a structured text style prompt, or generates
 from melody/chord MIDI. The standalone inference code is maintained in the

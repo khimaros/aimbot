@@ -31,33 +31,33 @@ No prompt format found, check original model page
 
 ## Available files:
 
-| Filename | Quant type | File Size | Split | bpw | PPL | Mean KLD | Same top-p | Notes |
-| -------- | ---------- | --------- | ----- | --- | --- | -------- | ---------- | ----- |
-| [Qwen4-35B-A3B-bf16.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/tree/main/Qwen4-35B-A3B-bf16) | bf16 | 112.81GB | true | 16.01 | - | - | - |  |
-| [Qwen4-35B-A3B-Q8_0.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/tree/main/Qwen4-35B-A3B-Q8_0) | Q8_0 | 60.00GB | true | 8.51 | 7.54 | 0.0287 | 93.2% |  |
-| [Qwen4-35B-A3B-Q6_K_L.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/tree/main/Qwen4-35B-A3B-Q6_K_L) | Q6_K_L | 54.90GB | true | 7.79 | 7.55 | 0.0304 | 92.9% | *recommended* |
-| [Qwen4-35B-A3B-Q6_K.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q6_K.gguf) | Q6_K | 53.34GB | false | 7.57 | 7.53 | 0.0310 | 93.0% | *recommended* |
-| [Qwen4-35B-A3B-Q6_K_S.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q6_K_S.gguf) | Q6_K_S | 51.97GB | false | 7.38 | 7.55 | 0.0329 | 92.9% | *recommended* |
-| [Qwen4-35B-A3B-Q5_K_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q5_K_M.gguf) | Q5_K_M | 43.15GB | false | 6.12 | 7.53 | 0.0381 | 92.3% | *recommended* |
-| [Qwen4-35B-A3B-Q5_K_S.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q5_K_S.gguf) | Q5_K_S | 41.24GB | false | 5.85 | 7.54 | 0.0391 | 92.0% | *recommended* |
-| [Qwen4-35B-A3B-Q4_K_L.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q4_K_L.gguf) | Q4_K_L | 39.03GB | false | 5.54 | 7.52 | 0.0531 | 90.7% | *recommended* |
-| [Qwen4-35B-A3B-Q4_K_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q4_K_M.gguf) | Q4_K_M | 37.31GB | false | 5.29 | 7.52 | 0.0586 | 90.4% | *recommended* |
-| [Qwen4-35B-A3B-Q4_K_S.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q4_K_S.gguf) | Q4_K_S | 35.79GB | false | 5.08 | 7.55 | 0.0630 | 90.0% | *recommended* |
-| [Qwen4-35B-A3B-Q4_1.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q4_1.gguf) | Q4_1 | 35.51GB | false | 5.04 | 7.55 | 0.0994 | 87.3% |  |
-| [Qwen4-35B-A3B-IQ4_NL.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ4_NL.gguf) | IQ4_NL | 34.75GB | false | 4.93 | 7.57 | 0.0635 | 90.1% |  |
-| [Qwen4-35B-A3B-IQ4_XS.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ4_XS.gguf) | IQ4_XS | 32.23GB | false | 4.57 | 7.58 | 0.0661 | 89.8% | *recommended* |
-| [Qwen4-35B-A3B-Q4_0.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q4_0.gguf) | Q4_0 | 32.17GB | false | 4.57 | 7.80 | 0.1533 | 84.5% |  |
-| [Qwen4-35B-A3B-IQ3_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ3_M.gguf) | IQ3_M | 31.46GB | false | 4.46 | 7.82 | 0.1133 | 87.1% |  |
-| [Qwen4-35B-A3B-Q3_K_L.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q3_K_L.gguf) | Q3_K_L | 30.54GB | false | 4.33 | 7.66 | 0.1123 | 86.8% |  |
-| [Qwen4-35B-A3B-Q3_K_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q3_K_M.gguf) | Q3_K_M | 29.72GB | false | 4.22 | 7.68 | 0.1291 | 85.9% |  |
-| [Qwen4-35B-A3B-IQ3_XS.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ3_XS.gguf) | IQ3_XS | 28.62GB | false | 4.06 | 7.98 | 0.1436 | 85.2% |  |
-| [Qwen4-35B-A3B-Q3_K_S.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q3_K_S.gguf) | Q3_K_S | 28.62GB | false | 4.06 | 7.70 | 0.1440 | 85.1% | *not recommended* |
-| [Qwen4-35B-A3B-IQ3_XXS.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ3_XXS.gguf) | IQ3_XXS | 27.92GB | false | 3.96 | 7.79 | 0.1705 | 84.4% |  |
-| [Qwen4-35B-A3B-Q2_K.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q2_K.gguf) | Q2_K | 26.32GB | false | 3.74 | 7.97 | 0.2840 | 79.3% |  |
-| [Qwen4-35B-A3B-IQ2_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ2_M.gguf) | IQ2_M | 25.52GB | false | 3.62 | 8.26 | 0.2832 | 79.7% |  |
-| [Qwen4-35B-A3B-IQ2_S.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ2_S.gguf) | IQ2_S | 24.55GB | false | 3.48 | 8.40 | 0.3574 | 77.1% |  |
-| [Qwen4-35B-A3B-IQ2_XS.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ2_XS.gguf) | IQ2_XS | 23.59GB | false | 3.35 | 8.46 | 0.3960 | 76.1% |  |
-| [Qwen4-35B-A3B-IQ1_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ1_M.gguf) | IQ1_M | 21.80GB | false | 3.09 | 10.27 | 0.6980 | 68.0% | *not recommended* |
+| Filename | Quant type | File Size | bpw | PPL | Mean KLD | Same top-p | Notes |
+| -------- | ---------- | --------- | --- | --- | -------- | ---------- | ----- |
+| [Qwen4-35B-A3B-bf16.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/tree/main/Qwen4-35B-A3B-bf16) | bf16 | 112.81GB ✂️ | 16.01 | - | - | - |  |
+| [Qwen4-35B-A3B-Q8_0.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/tree/main/Qwen4-35B-A3B-Q8_0) | Q8_0 | 60.00GB ✂️ | 8.51 | 7.54 | 0.0287 | 93.2% |  |
+| [Qwen4-35B-A3B-Q6_K_L.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/tree/main/Qwen4-35B-A3B-Q6_K_L) | Q6_K_L | 54.90GB ✂️ | 7.79 | 7.55 | 0.0304 | 92.9% | *recommended* |
+| [Qwen4-35B-A3B-Q6_K.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q6_K.gguf) | Q6_K | 53.34GB | 7.57 | 7.53 | 0.0310 | 93.0% | *recommended* |
+| [Qwen4-35B-A3B-Q6_K_S.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q6_K_S.gguf) | Q6_K_S | 51.97GB | 7.38 | 7.55 | 0.0329 | 92.9% | *recommended* |
+| [Qwen4-35B-A3B-Q5_K_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q5_K_M.gguf) | Q5_K_M | 43.15GB | 6.12 | 7.53 | 0.0381 | 92.3% | *recommended* |
+| [Qwen4-35B-A3B-Q5_K_S.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q5_K_S.gguf) | Q5_K_S | 41.24GB | 5.85 | 7.54 | 0.0391 | 92.0% | *recommended* |
+| [Qwen4-35B-A3B-Q4_K_L.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q4_K_L.gguf) | Q4_K_L | 39.03GB | 5.54 | 7.52 | 0.0531 | 90.7% | *recommended* |
+| [Qwen4-35B-A3B-Q4_K_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q4_K_M.gguf) | Q4_K_M | 37.31GB | 5.29 | 7.52 | 0.0586 | 90.4% | *recommended* |
+| [Qwen4-35B-A3B-Q4_K_S.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q4_K_S.gguf) | Q4_K_S | 35.79GB | 5.08 | 7.55 | 0.0630 | 90.0% | *recommended* |
+| [Qwen4-35B-A3B-Q4_1.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q4_1.gguf) | Q4_1 | 35.51GB | 5.04 | 7.55 | 0.0994 | 87.3% |  |
+| [Qwen4-35B-A3B-IQ4_NL.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ4_NL.gguf) | IQ4_NL | 34.75GB | 4.93 | 7.57 | 0.0635 | 90.1% |  |
+| [Qwen4-35B-A3B-IQ4_XS.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ4_XS.gguf) | IQ4_XS | 32.23GB | 4.57 | 7.58 | 0.0661 | 89.8% | *recommended* |
+| [Qwen4-35B-A3B-Q4_0.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q4_0.gguf) | Q4_0 | 32.17GB | 4.57 | 7.80 | 0.1533 | 84.5% |  |
+| [Qwen4-35B-A3B-IQ3_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ3_M.gguf) | IQ3_M | 31.46GB | 4.46 | 7.82 | 0.1133 | 87.1% |  |
+| [Qwen4-35B-A3B-Q3_K_L.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q3_K_L.gguf) | Q3_K_L | 30.54GB | 4.33 | 7.66 | 0.1123 | 86.8% |  |
+| [Qwen4-35B-A3B-Q3_K_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q3_K_M.gguf) | Q3_K_M | 29.72GB | 4.22 | 7.68 | 0.1291 | 85.9% |  |
+| [Qwen4-35B-A3B-IQ3_XS.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ3_XS.gguf) | IQ3_XS | 28.62GB | 4.06 | 7.98 | 0.1436 | 85.2% |  |
+| [Qwen4-35B-A3B-Q3_K_S.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q3_K_S.gguf) | Q3_K_S | 28.62GB | 4.06 | 7.70 | 0.1440 | 85.1% | *not recommended* |
+| [Qwen4-35B-A3B-IQ3_XXS.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ3_XXS.gguf) | IQ3_XXS | 27.92GB | 3.96 | 7.79 | 0.1705 | 84.4% |  |
+| [Qwen4-35B-A3B-Q2_K.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-Q2_K.gguf) | Q2_K | 26.32GB | 3.74 | 7.97 | 0.2840 | 79.3% |  |
+| [Qwen4-35B-A3B-IQ2_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ2_M.gguf) | IQ2_M | 25.52GB | 3.62 | 8.26 | 0.2832 | 79.7% |  |
+| [Qwen4-35B-A3B-IQ2_S.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ2_S.gguf) | IQ2_S | 24.55GB | 3.48 | 8.40 | 0.3574 | 77.1% |  |
+| [Qwen4-35B-A3B-IQ2_XS.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ2_XS.gguf) | IQ2_XS | 23.59GB | 3.35 | 8.46 | 0.3960 | 76.1% |  |
+| [Qwen4-35B-A3B-IQ1_M.gguf](https://huggingface.co/bartowski/Qwen4-35B-A3B-GGUF/blob/main/Qwen4-35B-A3B-IQ1_M.gguf) | IQ1_M | 21.80GB | 3.09 | 10.27 | 0.6980 | 68.0% | *not recommended* |
 
 **About these sizes:** 36.4 % of this model's weights (`per_layer_token_embd` (128 wide)) have row widths that llama.cpp's 256-wide K and IQ block types cannot use, so each size gives them one of the 32-wide types instead (Q4_0 to Q8_0, or IQ4_NL), whatever type its name asks for, and the files above are closer together in size than usual. IQ2_XXS was not made: it would have come out within 0.7 % of the size of IQ2_XS, the same kind of file.
 
@@ -84,7 +84,7 @@ Download a specific file:
 hf download bartowski/Qwen4-35B-A3B-GGUF --include "Qwen4-35B-A3B-Q4_K_M.gguf" --local-dir ./
 ```
 
-The files marked `true` in the Split column above are stored as multiple parts in a folder. To download all the parts to a local folder, run:
+The files marked ✂️ in the table above are stored as multiple parts in a folder. To download all the parts to a local folder, run:
 
 ```
 hf download bartowski/Qwen4-35B-A3B-GGUF --include "Qwen4-35B-A3B-Q8_0/*" --local-dir ./

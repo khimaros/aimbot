@@ -6,8 +6,10 @@ language:
   - en
 license: apache-2.0
 datasets:
-  - IFM/K2-Horizon-Pretrain-Data
-  - IFM/K2-Horizon-Midtrain-Data
+  - IFM/TxT360-v2
+  - IFM/Code-Reasoning
+  - IFM/Math-Reasoning
+  - IFM/Pretrain-Behaviors
 tags:
   - k2-horizon
   - 7b
@@ -30,10 +32,14 @@ K2-Horizon-7B is the medium dense member of the K2-Horizon family: a 7B-core dec
 ## K2-Horizon-7B Highlights
 
 - **Strong dense baseline.** A 7B-class dense model evaluated across agentic, coding, long-context, and reasoning benchmarks.
-- **512K context.** Native 524,288-token context from the midtraining stages onward.
+- **512K context.** Native 524,288-token context. Midtraining extends the context to 512K, and all checkpoints from the end of midtraining onward support it.
 - **Diffusion Adapters.** For faster inference [(HF)](https://huggingface.co/IFM/K2-Horizon-7B-Uno).
 - **Intermediate checkpoints.** Intermediate checkpoints are released so capability changes can be studied across training rather than at a single checkpoint.
 - **Fully open.** Training data and recipe, training code, and evaluation resources are public.
+
+<!-- k2-param-note -->
+**Parameter counts.** The size in the model name is approximate and excludes the input embedding and output (LM head) layers. Without those layers, K2-Horizon-7B has 6.9B parameters. With them it has 9.0B.
+The Hugging Face file viewer counts every stored tensor, so it shows the second number.
 
 ## Benchmark Results
 
@@ -184,19 +190,18 @@ The tables below list the release artifacts for **K2-Horizon-7B**, their availab
 
 - **Available** — fully released for the scope listed;
 - **Partial** — some items are available, with remaining items listed in the notes;
-- **In Progress** — being prepared for release but not yet available.
 
 ### Artifact Index
 
 | Artifact | Link | Status | Remaining items / expected availability |
 | --- | --- | --- | --- |
-| Model card | [Hugging Face](https://huggingface.co/IFM/K2-Horizon-7B) | Available | N/A |
 | Training logs | [W&B](https://wandb.ai/llm360/K2-Horizon-7B) | Available | N/A |
 | Blog post | [Blog post](https://ifm.ai/blog/k2/) | Available | N/A |
 | Checkpoints | [Checkpoint inventory](#checkpoint-inventory) | Available | N/A |
-| Technical report | Not yet available | In Progress | End of September 2026 |
+| Technical report | [arXiv 2611.21003](https://huggingface.co/papers/2611.21003) | Available | N/A |
 | Code repository | [GitHub](https://github.com/ifm-ai/xllm) | Available | N/A |
-| Data | [Hugging Face](https://huggingface.co/datasets/IFM/TxT360-v2) | Available | N/A |
+| Data (code and tools) | [GitHub: DATA_NAVIGATOR](https://github.com/ifm-ai/DATA_NAVIGATOR) | Available | N/A |
+| Data (released datasets) | [Hugging Face collection](https://huggingface.co/collections/IFM/k2-horizon-training-data) | Available | N/A |
 
 ### Checkpoint Inventory
 
@@ -234,7 +239,7 @@ For a partially released group, the available checkpoints and the remaining chec
 
 > [!IMPORTANT]
 > Note:
-> - Released K2-Horizon Hugging Face checkpoints (e.g. [Huggingface](https://huggingface.co/IFM/K2-Horizon-375B-A23B/tree/main)) can be used for inference, evaluation, and downstream fine-tuning (including SFT).
+> - Released K2-Horizon Hugging Face checkpoints (e.g. [the branch list of K2-Horizon-7B](https://huggingface.co/IFM/K2-Horizon-7B/tree/main)) can be used for inference, evaluation, and downstream fine-tuning (including SFT).
 > Training behavior in the bundled Hugging Face implementation may differ from native xLLM, including the auxiliary load-balancing loss.
 > To continue the original pretraining with xLLM's training behavior, use the native xLLM checkpoint and xLLM runtime.
 
@@ -250,6 +255,15 @@ For a partially released group, the available checkpoints and the remaining chec
 ## Citation
 
 ```bibtex
+@misc{k2team2026k2horizon,
+  title         = {K2-Horizon: A Frontier Fleet of Open Source Language Models},
+  author        = {{K2 Team}},
+  year          = {2026},
+  eprint        = {2611.21003},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2611.21003}
+}
+
 @misc{k2horizon2026,
   title  = {Introducing K2 Horizon: Frontier Performance, Radically Open},
   author = {{IFM Team}},

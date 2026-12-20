@@ -8769,14 +8769,18 @@ def an_epoch_loss_metric_never_becomes_a_facet():
     epoch = {"benchmarks": {
         "gpqa_diamond": {"metric": "Best score (across scorers)", "results": [
             {"Model version": "model-a", "Best score (across scorers)": "0.85"}]},
+        "chess_puzzles": {"metric": "mean_score", "results": [
+            {"Model version": "model-a", "mean_score": "0.42"}]},
         "btf3": {"metric": "Pooled score", "results": [
             {"Model version": "model-a", "Pooled score": "0.120"}]},
+        "precision_chess": {"metric": "mean_score", "results": [
+            {"Model version": "model-a", "mean_score": "61.0"}]},
     }}
     facets = au.epoch_facets(epoch, "model-a")
-    eq(sorted(facets), ["epoch.gpqa_diamond"],
+    eq(sorted(facets), ["epoch.chess_puzzles", "epoch.gpqa_diamond"],
        "a score is a facet and a loss is not, got %r" % sorted(facets))
-    eq(au.epoch_losses(epoch), ["btf3"],
-       "and the one that was dropped is reported")
+    eq(au.epoch_losses(epoch), ["btf3", "precision_chess"],
+       "and the ones that were dropped are reported")
 
 
 @test

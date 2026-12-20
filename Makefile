@@ -28,6 +28,7 @@ help:
 	@echo "to refresh published quant sweeps, run 'make curves'"
 	@echo "to account for every written sentence, run 'make prose'"
 	@echo "to rebuild the github pages viewer, run 'make site'"
+	@echo "to regenerate docs/media/hero.webp from the built dashboard, run 'make media'"
 	@echo "to query the roster from a terminal, run 'target/release/aimbot --list'"
 	@echo "to build the aimbot binary (queries + host commands), run 'make bin'"
 	@echo "to test the viewer end to end, run 'make test-e2e'"
@@ -35,6 +36,7 @@ help:
 	@echo "to see what a sweep left for a human, run 'make sweep-report'"
 	@echo "to check everything before committing, run 'make precommit'"
 	@echo "to bump Cargo.toml + Cargo.lock for a release (file-only), run 'make bump [LEVEL=minor|patch|major] [VERSION=X.Y.Z]'"
+	@echo "to package local release archive + data payloads + SHA256SUMS into dist/, run 'make release'"
 	@echo "to drop python caches and .venv, run 'make clean' (or 'make clean-build', 'make clean-intermediates', 'make clean-deps')"
 	@echo "to drop gguf header scratch nothing will ask for again, run 'make clean-data'"
 .PHONY: help
@@ -44,7 +46,10 @@ help:
 # shell they typed `make lint` into, which fails three files later inside
 # `import yaml` with no hint that the fix is one command. check the python that
 # is about to be used and say what to do about it.
-deps:
+.venv/bin/python: pyproject.toml uv.lock
+	mise exec -- uv sync --frozen
+
+deps: .venv/bin/python
 	@python3 -c "import yaml, jinja2" 2>/dev/null || { \
 	  echo "python3 at $$(command -v python3) has no pyyaml/jinja2."; \
 	  echo "run 'make setup'."; exit 1; }
@@ -55,7 +60,7 @@ deps:
 # uv.lock pins, so a setup on a second machine cannot drift from the first.
 setup:
 	mise install
-	uv sync --frozen
+	mise exec -- uv sync --frozen
 	@echo "done. 'make lint' works from any shell now; mise.toml does the same for"
 	@echo "an interactive one, once the mise hook is loaded."
 .PHONY: setup
@@ -168,6 +173,11 @@ site: wasm
 	./scripts/build-viewer
 .PHONY: site
 
+# deterministic 1280x800 dark-mode dashboard screenshot into docs/media/hero.webp
+media: deps site
+	mise exec -- uv run --with playwright python ./scripts/capture-media
+.PHONY: media
+
 # run the independent test suites concurrently once binaries and docs are built
 test-suites:
 	AIMBOT_NO_BUILD=1 AIMBOT_NO_CACHED_DATA=1 ./scripts/run-parallel --jobs 8 \
@@ -180,6 +190,7 @@ test-suites:
 	  "./tests/clients" \
 	  "./tests/query" \
 	  "./tests/data" \
+	  "./tests/media" \
 	  "./tests/release_workflow"
 .PHONY: test-suites
 
@@ -213,6 +224,22 @@ bump:
 	./scripts/bump --level "$(LEVEL)" $(if $(VERSION),--version "$(VERSION)")
 .PHONY: bump
 
+# forge-portable local release archive + data payloads + SHA256SUMS into dist/
+release: build
+	@set -eu; \
+	ver="$$(mise exec -- python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')"; \
+	target="$$(mise exec -- rustc -vV | awk '/^host:/{print $$2}')"; \
+	name="aimbot-v$${ver}-$${target}"; \
+	rm -rf dist; \
+	mkdir -p "dist/$${name}"; \
+	cp target/release/aimbot LICENSE README.md "dist/$${name}/"; \
+	tar -C dist -czf "dist/$${name}.tar.gz" "$${name}"; \
+	rm -rf "dist/$${name}"; \
+	cp docs/data.json docs/runtime.json dist/; \
+	(cd dist && LC_ALL=C sha256sum aimbot-* data.json runtime.json > SHA256SUMS); \
+	echo "packaged dist/$${name}.tar.gz + data.json + runtime.json + SHA256SUMS"
+.PHONY: release
+
 clean: clean-build clean-deps
 .PHONY: clean
 
@@ -225,7 +252,7 @@ clean-build:
 # drop heavy cargo/python build intermediates while keeping final release binaries
 clean-intermediates:
 	find . -name __pycache__ -not -path './.venv/*' -prune -exec rm -rf {} +
-	rm -rf .ruff_cache .pytest_cache \
+	rm -rf .ruff_cache .pytest_cache target/debug \
 	  target/*/deps target/*/incremental target/*/build target/*/.fingerprint target/*/examples \
 	  target/*/*/deps target/*/*/incremental target/*/*/build target/*/*/.fingerprint target/*/*/examples
 .PHONY: clean-intermediates

@@ -1,21 +1,23 @@
 ---
 pipeline_tag: text-generation
-library_name: transformers
+library_name: gguf
 model_name: K2-Horizon-7B
 language:
-- en
+  - en
 license: apache-2.0
 datasets:
-- IFM/K2-Horizon-Pretrain-Data
-- IFM/K2-Horizon-Midtrain-Data
+  - IFM/TxT360-v2
+  - IFM/Code-Reasoning
+  - IFM/Math-Reasoning
+  - IFM/Pretrain-Behaviors
 tags:
-- k2-horizon
-- 7b
-- dense
-- open-weights
-- ifm
-base_model:
-- IFM/K2-Horizon-7B
+  - k2-horizon
+  - 7b
+  - dense
+  - open-weights
+  - ifm
+base_model: IFM/K2-Horizon-7B
+base_model_relation: quantized
 ---
 
 # K2-Horizon-7B-GGUF
@@ -38,9 +40,13 @@ K2-Horizon-7B is the medium dense member of the K2-Horizon family: a 7B-core dec
 ## K2-Horizon-7B Highlights
 
 - **Strong dense baseline.** A 7B-class dense model evaluated across agentic, coding, long-context, and reasoning benchmarks.
-- **512K context.** Native 524,288-token context from the midtraining stages onward.
+- **512K context.** Native 524,288-token context. Midtraining extends the context to 512K, and all checkpoints from the end of midtraining onward support it.
 - **Intermediate checkpoints.** Intermediate checkpoints are released so capability changes can be studied across training rather than at a single checkpoint.
 - **Fully open.** Training data and recipe, training code, and evaluation resources are public.
+
+<!-- k2-param-note -->
+**Parameter counts.** The size in the model name is approximate and excludes the input embedding and output (LM head) layers. Without those layers, K2-Horizon-7B has 6.9B parameters. With them it has 9.0B.
+The size in the Hugging Face sidebar is computed from the stored tensors of this repo. Quantized tensors are packed and come with extra scale tensors, so that number does not match the parameter count of the model.
 
 ## Benchmark Results
 
@@ -243,9 +249,20 @@ print(tokenizer.decode(outputs[0], skip_special_tokens=True))
 5. **Parsers.** Enable the `k2_horizon` reasoning parser for chat, and add the `k2_horizon` tool-call parser for agent use. Leave both off for plain completion-style generation.
 6. **Revisions.** Pin a revision tag when reproducibility matters. `main` is the default checkpoint; `base_final` and the `mid_*_final` tags identify training stages.
 
+**Technical report:** [K2-Horizon: A Frontier Fleet of Open Source Language Models](https://huggingface.co/papers/2611.21003)
+
 ## Citation
 
 ```bibtex
+@misc{k2team2026k2horizon,
+  title         = {K2-Horizon: A Frontier Fleet of Open Source Language Models},
+  author        = {{K2 Team}},
+  year          = {2026},
+  eprint        = {2611.21003},
+  archivePrefix = {arXiv},
+  url           = {https://arxiv.org/abs/2611.21003}
+}
+
 @misc{k2horizon2026,
   title  = {Introducing K2 Horizon: Frontier Performance, Radically Open},
   author = {{IFM Team}},

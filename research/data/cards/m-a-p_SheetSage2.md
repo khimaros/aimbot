@@ -60,11 +60,13 @@ Built on [MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSong), with
 
 **Update log:**
 
+**2026-12-08:** Added support for transformers 5.x; the pinned transformers 4.45.2 keeps working. Under transformers 5 the model failed to load because of BART decoder API changes. The MERT-v2 encoder also kept its rotary position frequencies in a non-persistent buffer, which transformers 5 replaces with uninitialized memory after loading, corrupting the features. The bundled `modeling_mert2.py` now derives the frequencies from the config, the adapter loads its MERT-v2-FullSong parent at the fixed revision, and `modeling_sheetsage2.py` follows the renamed transformers APIs. Transcriptions with the pinned requirements are unchanged. Standalone snapshots saved with `save_pretrained` before this update keep the old code; save them again to use them with transformers 5.
+
 **2026-09-24:** Fixed a bug in key-aware chord spelling. Candidate chord tones were spelled incorrectly, which favored sharp-side names for chromatic chords (e.g., `B#` instead of `C` in E major, `A#` instead of `Bb` in G major). Only chord label names change; pitches, timing, key labels, and model weights are unchanged.
 
 **2026-09-21:** Fixed missing enharmonic spelling correction for key and chord labels. Chord spelling now follows the local key. This updates key/chord labels and ABC notation without changing musical pitches or timing.
 
-If you downloaded the repository or model before this update (2026-09-24), please update to the latest repository code. **Model weights are unchanged.**
+If you downloaded the repository or model before this update (2026-12-08), please update to the latest repository code. **Model weights are unchanged.**
 
 <a id="quick-start"></a>
 

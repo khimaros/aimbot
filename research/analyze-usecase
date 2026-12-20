@@ -149,6 +149,9 @@ LANG_MIN_GAMES = 5
 # baseline or ceiling for it either: btf3 is not in benchmark_metadata.csv at
 # all, so there is nothing to normalise against.
 EPOCH_LOSSES = {"Pooled score"}
+# benchmarks whose metric column shares a generic name (`mean_score`) with
+# higher-is-better boards, but reports a loss (centipawn loss for precision_chess)
+EPOCH_LOSS_BENCHMARKS = {"precision_chess"}
 
 SOURCES = {
     "aa4": {"label": "artificial analysis v4", "file": "data/artificial-analysis.json",
@@ -397,7 +400,7 @@ def epoch_losses(epoch):
     set is the failure mode this repo keeps a punch list for.
     """
     return sorted(name for name, b in (epoch.get("benchmarks") or {}).items()
-                  if (b.get("metric") or "") in EPOCH_LOSSES)
+                  if name in EPOCH_LOSS_BENCHMARKS or (b.get("metric") or "") in EPOCH_LOSSES)
 
 
 def epoch_facets(epoch, epoch_id):
@@ -407,7 +410,7 @@ def epoch_facets(epoch, epoch_id):
         return out
     for name, b in (epoch.get("benchmarks") or {}).items():
         metric = b.get("metric") or "Score"
-        if metric in EPOCH_LOSSES:
+        if name in EPOCH_LOSS_BENCHMARKS or metric in EPOCH_LOSSES:
             continue
         for row in b.get("results") or []:
             mv = (row.get("Model version") or "").split("/")[-1].rsplit("_", 1)[0]

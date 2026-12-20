@@ -193,8 +193,8 @@ After serving `vllm`, you should see that the model is compatible with `vllm's` 
 ```
 
 We have added two simple example files that allow you to:
-- [Stream audio files](https://docs.vllm.ai/en/latest/examples/online_serving/openai_realtime_client/?h=realtime#openai-realtime-client)
-- [Simple gradio live transcription demo](https://docs.vllm.ai/en/latest/examples/online_serving/openai_realtime_microphone_client/#openai-realtime-microphone-client)
+- [Stream audio files](https://docs.vllm.ai/en/latest/examples/speech_to_text/realtime/?h=realtime#openai-realtime-client)
+- [Simple gradio live transcription demo](https://docs.vllm.ai/en/latest/examples/speech_to_text/realtime/#openai-realtime-microphone-client)
 
 [![Screenshot 2026-02-03 at 18.30.08](https://cdn-uploads.huggingface.co/production/uploads/5dfcb1aada6d0311fd3d5448/STM6r9lsL8_NRmS3bcZ9x.png)](https://huggingface.co/spaces/mistralai/Voxtral-Mini-Realtime)
 

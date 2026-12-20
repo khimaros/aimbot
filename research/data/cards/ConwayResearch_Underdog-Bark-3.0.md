@@ -22,15 +22,17 @@ metrics:
 
 # Underdog Bark 3.0
 
+by [Loyal AI](https://loyal.ai/) · [Model Overview](https://loyal.ai/bark)
+
 Bark 3.0 is state-of-the-art speech recognition for its size: a 0.6B English model in a 163 MB download that averages 4.94 % word error across the Open ASR Leaderboard's seven English sets. No open model under 900 MB is more accurate except its larger sibling, Bark 3.0 Plus. It beats Phonon-2 at the same size, edges out NVIDIA's 2.5 GB Parakeet TDT 0.6B v3 (4.937 against 4.941 at three decimals), and beats Whisper large-v3, a download 57 times bigger.
 
 It is at its best on the speech people actually record: 7.82 % on meetings (AMI) and 2.05 % on parliamentary speeches (VoxPopuli). On an Apple M2 laptop it transcribes a minute of audio in about 1.5 seconds (41x realtime) with stock mlx-audio.
 
 ![Accuracy vs download size](bark_frontier.png)
 
-## In Underdog
+## In Loyal
 
-[Underdog](https://underdog.ai) runs this file as it is, with no Python. A native Swift runtime reads `model.bark`, unpacks it in memory in about 2 seconds on Apple silicon, and runs the model on MLX. The unpacked weights are bit-identical to what `bark_loader.py` produces. Underdog downloads `model.bark` and `mlx/config.json` and checks each against a pinned size and SHA-256. Your audio never leaves the device. For dictation that leaves out the "um"s, Underdog uses [Underdog Bark 3.0 Clean](https://huggingface.co/ConwayResearch/Underdog-Bark-3.0-Clean).
+[Loyal](https://loyal.ai/) runs this file as it is, with no Python. A native Swift runtime reads `model.bark`, unpacks it in memory in about 2 seconds on Apple silicon, and runs the model on MLX. The unpacked weights are bit-identical to what `bark_loader.py` produces. Loyal downloads `model.bark` and `mlx/config.json` and checks each against a pinned size and SHA-256. Your audio never leaves the device. For dictation that leaves out the "um"s, Loyal uses [Underdog Bark 3.0 Clean](https://huggingface.co/ConwayResearch/Underdog-Bark-3.0-Clean).
 
 ## Highlights
 

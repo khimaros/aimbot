@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""capture a deterministic 1280x800 dark-mode hero screenshot of docs/ into docs/media/hero.webp."""
+
+import functools
+import http.server
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DOCS_DIR = ROOT / "docs"
+OUT_PATH = DOCS_DIR / "media/hero.webp"
+VIEWPORT_W = 1280
+VIEWPORT_H = 800
+MAX_BYTES = 500 * 1024
+WEBP_QUALITY = 88
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+
+def start_docs_server() -> tuple[http.server.ThreadingHTTPServer, int]:
+    handler = functools.partial(QuietHandler, directory=str(DOCS_DIR))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    return httpd, port
+
+
+def encode_webp(png_path: pathlib.Path, out_path: pathlib.Path) -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if shutil.which("cwebp"):
+        subprocess.run(
+            ["cwebp", "-quiet", "-q", str(WEBP_QUALITY), "-m", "6", str(png_path), "-o", str(out_path)],
+            check=True,
+        )
+        return
+    from PIL import Image
+
+    with Image.open(png_path) as img:
+        img.save(out_path, format="WEBP", quality=WEBP_QUALITY, method=6)
+
+
+def main() -> int:
+    if not (DOCS_DIR / "index.html").is_file():
+        print("error: docs/index.html missing; run `make site` first", file=sys.stderr)
+        return 1
+    httpd, port = start_docs_server()
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            png_path = pathlib.Path(td) / "hero.png"
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=True)
+                try:
+                    ctx = browser.new_context(
+                        viewport={"width": VIEWPORT_W, "height": VIEWPORT_H},
+                        color_scheme="dark",
+                        device_scale_factor=1,
+                    )
+                    page = ctx.new_page()
+                    page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="networkidle")
+                    page.wait_for_function(
+                        "() => document.querySelectorAll('#rows tr').length >= 10"
+                        " && !document.querySelector('#rows td.empty')",
+                        timeout=30_000,
+                    )
+                    page.screenshot(path=str(png_path), full_page=False)
+                finally:
+                    browser.close()
+            encode_webp(png_path, OUT_PATH)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+    size = OUT_PATH.stat().st_size
+    if size > MAX_BYTES:
+        print(f"error: {OUT_PATH} is {size} bytes (> {MAX_BYTES})", file=sys.stderr)
+        return 1
+    print(f"wrote {OUT_PATH.relative_to(ROOT)} ({VIEWPORT_W}x{VIEWPORT_H}, {size} bytes)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -541,6 +541,13 @@ def chat_template_override_and_missing_mmproj_handled_in_generate_and_argv():
                 "      quant: AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF:MXFP4_MOE\n"
                 "      args:\n"
                 "        - --chat-template-file /custom/override.jinja\n"
+                "    gemma-nommproj:Q8_0:\n"
+                "      model: google/gemma-4-E2B-it\n"
+                "      quant: cstr/gemma4-e2b-it-GGUF:Q8_0\n"
+                "    gemma-mmproj:Q8_0:\n"
+                "      model: google/gemma-4-E2B-it\n"
+                "      quant: cstr/gemma4-e2b-it-GGUF:Q8_0\n"
+                "      args:\n"
                 "        - --mmproj /custom/mmproj.gguf\n"
             )
         run = aimbot("generate", "--config", cfg, "--out", swap)
@@ -549,14 +556,17 @@ def chat_template_override_and_missing_mmproj_handled_in_generate_and_argv():
         cmd = doc["models"]["nano:MXFP4_MOE"]["cmd"]
         eq("--chat-template-file /opt/llama/models/templates/mistralai-NemoChonk.jinja" in cmd,
            True, "emits --chat-template-file from repo chat_template + templates_dir:\n%s" % cmd)
-        eq(expand_swap_meta(doc, "nano:MXFP4_MOE", "modsi"), "text",
-           "drops image from modsi when AtomicChat repo ships no mmproj")
+        eq(expand_swap_meta(doc, "nano:MXFP4_MOE", "modsi"), "text,image",
+           "keeps image in modsi once AtomicChat repo ships mmproj")
 
         custom_cmd = doc["models"]["nano-custom:MXFP4_MOE"]["cmd"]
         eq(custom_cmd.count("--chat-template-file"), 1,
            "does not duplicate --chat-template-file when host args set one:\n%s" % custom_cmd)
         eq("/custom/override.jinja" in custom_cmd, True, "keeps host override path")
-        eq(expand_swap_meta(doc, "nano-custom:MXFP4_MOE", "modsi"), "text,image",
+
+        eq("image" in expand_swap_meta(doc, "gemma-nommproj:Q8_0", "modsi"), False,
+           "drops image from modsi when repo ships no mmproj")
+        eq("image" in expand_swap_meta(doc, "gemma-mmproj:Q8_0", "modsi"), True,
            "keeps image in modsi when host args supply --mmproj")
 
         # `aimbot argv` emits --chat-template-file for AtomicChat MXFP4_MOE

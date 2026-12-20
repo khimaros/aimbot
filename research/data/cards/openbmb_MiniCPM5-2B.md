@@ -441,15 +441,15 @@ Thanks to FlagOS’s unified multi-chip AI system software stack, MiniCPM5-2B wa
 
 | Vendor    | ModelScope                                                                                                | Huggingface                                                                                     |
 | --------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Nvidia    | [MiniCPM5-2B-nvidia-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-nvidia-FlagOS)       | [MiniCPM5-2B-nvidia-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-nvidia-FlagOS)       |
-| Hygon     | [MiniCPM5-2B-hygon-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-hygon-FlagOS)         | [MiniCPM5-2B-hygon-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-hygon-FlagOS)         |
-| Metax     | [MiniCPM5-2B-metax-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-metax-FlagOS)         | [MiniCPM5-2B-metax-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-metax-FlagOS)         |
-| Iluvatar  | [MiniCPM5-2B-iluvatar-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-iluvatar-FlagOS)   | [MiniCPM5-2B-iluvatar-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-iluvatar-FlagOS)   |
-| Zhenwu    | [MiniCPM5-2B-zhenwu-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-zhenwu-FlagOS)       | [MiniCPM5-2B-zhenwu-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-zhenwu-FlagOS)       |
-| Mthreads  | [MiniCPM5-2B-mthreads-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-mthreads-FlagOS)   | [MiniCPM5-2B-mthreads-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-mthreads-FlagOS)   |
-| Kunlunxin | [MiniCPM5-2B-kunlunxin-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-kunlunxin-FlagOS) | [MiniCPM5-2B-kunlunxin-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-kunlunxin-FlagOS) |
-| Ascend    | [MiniCPM5-2B-ascend-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-ascend-FlagOS)           | [MiniCPM5-2B-ascend-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-ascend-FlagOS)       |
-| ARM-v9    | [MiniCPM5-2B-Armv9-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-Armv9-FlagOS)             | [MiniCPM5-2B-Armv9-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-Armv9-FlagOS)         |
+| Nvidia    | [MiniCPM5-2B-BF16-nvidia-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-nvidia-FlagOS)       | [MiniCPM5-2B-BF16-nvidia-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-nvidia-FlagOS)       |
+| Hygon     | [MiniCPM5-2B-BF16-hygon-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-hygon-FlagOS)         | [MiniCPM5-2B-BF16-hygon-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-hygon-FlagOS)         |
+| Metax     | [MiniCPM5-2B-BF16-metax-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-metax-FlagOS)         | [MiniCPM5-2B-BF16-metax-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-metax-FlagOS)         |
+| Iluvatar  | [MiniCPM5-2B-BF16-iluvatar-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-iluvatar-FlagOS)   | [MiniCPM5-2B-BF16-iluvatar-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-iluvatar-FlagOS)   |
+| Zhenwu    | [MiniCPM5-2B-BF16-zhenwu-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-zhenwu-FlagOS)       | [MiniCPM5-2B-BF16-zhenwu-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-zhenwu-FlagOS)       |
+| Mthreads  | [MiniCPM5-2B-BF16-mthreads-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-mthreads-FlagOS)   | [MiniCPM5-2B-BF16-mthreads-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-mthreads-FlagOS)   |
+| Kunlunxin | [MiniCPM5-2B-BF16-kunlunxin-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-kunlunxin-FlagOS) | [MiniCPM5-2B-BF16-kunlunxin-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-kunlunxin-FlagOS) |
+| Ascend    | [MiniCPM5-2B-BF16-ascend-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-ascend-FlagOS)           | [MiniCPM5-2B-BF16-ascend-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-ascend-FlagOS)       |
+| ARM-v9    | [MiniCPM5-2B-W4A8-arm-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-W4A8-arm-FlagOS)             | [MiniCPM5-2B-W4A8-arm-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-W4A8-arm-FlagOS)         |
 
 #### FlagOS Usage
 
@@ -465,15 +465,15 @@ FlagRelease is a platform developed by the FlagOS team for automatic migration, 
 
 | Vendor    | ModelScope                                                                                                | Huggingface                                                                                     |
 | --------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Nvidia    | [MiniCPM5-2B-nvidia-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-nvidia-FlagOS)       | [MiniCPM5-2B-nvidia-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-nvidia-FlagOS)       |
-| Hygon     | [MiniCPM5-2B-hygon-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-hygon-FlagOS)         | [MiniCPM5-2B-hygon-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-hygon-FlagOS)         |
-| Metax     | [MiniCPM5-2B-metax-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-metax-FlagOS)         | [MiniCPM5-2B-metax-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-metax-FlagOS)         |
-| Iluvatar  | [MiniCPM5-2B-iluvatar-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-iluvatar-FlagOS)   | [MiniCPM5-2B-iluvatar-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-iluvatar-FlagOS)   |
-| Zhenwu    | [MiniCPM5-2B-zhenwu-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-zhenwu-FlagOS)       | [MiniCPM5-2B-zhenwu-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-zhenwu-FlagOS)       |
-| Mthreads  | [MiniCPM5-2B-mthreads-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-mthreads-FlagOS)   | [MiniCPM5-2B-mthreads-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-mthreads-FlagOS)   |
-| Kunlunxin | [MiniCPM5-2B-kunlunxin-FlagOS](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-kunlunxin-FlagOS) | [MiniCPM5-2B-kunlunxin-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-kunlunxin-FlagOS) |
-| Ascend    | [MiniCPM5-2B-ascend-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-ascend-FlagOS)           | [MiniCPM5-2B-ascend-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-ascend-FlagOS)       |
-| ARM-v9    | [MiniCPM5-2B-Armv9-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-Armv9-FlagOS)             | [MiniCPM5-2B-Armv9-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-Armv9-FlagOS)         |
+| Nvidia    | [MiniCPM5-2B-BF16-nvidia-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-nvidia-FlagOS)       | [MiniCPM5-2B-BF16-nvidia-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-nvidia-FlagOS)       |
+| Hygon     | [MiniCPM5-2B-BF16-hygon-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-hygon-FlagOS)         | [MiniCPM5-2B-BF16-hygon-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-hygon-FlagOS)         |
+| Metax     | [MiniCPM5-2B-BF16-metax-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-metax-FlagOS)         | [MiniCPM5-2B-BF16-metax-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-metax-FlagOS)         |
+| Iluvatar  | [MiniCPM5-2B-BF16-iluvatar-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-iluvatar-FlagOS)   | [MiniCPM5-2B-BF16-iluvatar-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-iluvatar-FlagOS)   |
+| Zhenwu    | [MiniCPM5-2B-BF16-zhenwu-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-zhenwu-FlagOS)       | [MiniCPM5-2B-BF16-zhenwu-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-zhenwu-FlagOS)       |
+| Mthreads  | [MiniCPM5-2B-BF16-mthreads-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-mthreads-FlagOS)   | [MiniCPM5-2B-BF16-mthreads-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-mthreads-FlagOS)   |
+| Kunlunxin | [MiniCPM5-2B-BF16-kunlunxin-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-kunlunxin-FlagOS) | [MiniCPM5-2B-BF16-kunlunxin-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-kunlunxin-FlagOS) |
+| Ascend    | [MiniCPM5-2B-BF16-ascend-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-ascend-FlagOS)           | [MiniCPM5-2B-BF16-ascend-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-ascend-FlagOS)       |
+| ARM-v9    | [MiniCPM5-2B-W4A8-arm-FlagOS](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-W4A8-arm-FlagOS)             | [MiniCPM5-2B-W4A8-arm-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-W4A8-arm-FlagOS)         |
 
 ###### From Scratch
 
@@ -517,7 +517,7 @@ vllm serve ${model_path} \
 
 | Vendor | From Scratch                                                                                                   | From FlagRelease                                                                                 |                                                                                           |
 | ------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| Nvidia | [vllm-plugin-FL/MiniCPM5-2B](https://github.com/flagos-ai/vllm-plugin-FL/blob/main/examples/minicpm/README.md) | [MiniCPM5-2B-ModelScope](https://www.modelscope.cn/models/FlagRelease/MiniCPM5-2B-nvidia-FlagOS) | [MiniCPM5-2B-nvidia-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-nvidia-FlagOS) |
+| Nvidia | [vllm-plugin-FL/MiniCPM5-2B](https://github.com/flagos-ai/vllm-plugin-FL/blob/main/examples/minicpm/README.md) | [MiniCPM5-2B-ModelScope](https://modelscope.cn/models/FlagRelease/MiniCPM5-2B-BF16-nvidia-FlagOS) | [MiniCPM5-2B-BF16-nvidia-FlagOS](https://huggingface.co/FlagRelease/MiniCPM5-2B-BF16-nvidia-FlagOS) |
 
 </details>
 

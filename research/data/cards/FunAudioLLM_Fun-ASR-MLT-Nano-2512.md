@@ -2,6 +2,7 @@
 language:
   - zh
   - en
+  - yue
   - ja
   - ko
   - vi
@@ -52,16 +53,22 @@ tags:
 
 This model is part of the **FunASR** ecosystem — one industrial-grade open-source toolkit for **ASR · VAD · punctuation · speaker diarization · emotion / event · LLM-ASR**. A Star really helps the project (and keeps you updated):
 
-[**🌟 FunASR**](https://github.com/modelscope/FunASR)  ·  [**🌟 SenseVoice**](https://github.com/FunAudioLLM/SenseVoice)  ·  [**🌟 Fun-ASR**](https://github.com/FunAudioLLM/Fun-ASR)  ·  [**🌟 FunClip**](https://github.com/modelscope/FunClip)
+[**🌟 FunASR**](https://github.com/modelscope/FunASR)  ·  [**🌟 SenseVoice**](https://github.com/QwenAudio/SenseVoice)  ·  [**🌟 Fun-ASR**](https://github.com/QwenAudio/Fun-ASR)  ·  [**🌟 FunClip**](https://github.com/modelscope/FunClip)
 
 </div>
 
 
 # Fun-ASR-MLT-Nano-2512
 
-「[简体中文](README_zh.md)」|「English」
+「[简体中文](https://huggingface.co/FunAudioLLM/Fun-ASR-MLT-Nano-2512/blob/main/README_zh.md)」|「English」
 
-Fun-ASR-MLT-Nano-2512 is the 800M-parameter multilingual checkpoint in the Fun-ASR family. It is trained on hundreds of thousands of hours of multilingual speech and supports 31 languages, with emphasis on East and Southeast Asian languages. For the Chinese, English, and Japanese checkpoint trained on tens of millions of hours, use [Fun-ASR-Nano-2512](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512).
+**Use this checkpoint for 31 languages**, including Korean, Greek and Portuguese. The table below lists all 31. The example transcribes a Korean recording bundled with the weights. For the base checkpoint trained on Chinese, English and Japanese speech, see [Fun-ASR-Nano-2512](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512).
+
+The language argument guides transcription with the loaded weights. Changing it cannot switch checkpoints. Russian is outside the published language lists for both models.
+
+[Fun-ASR source and examples](https://github.com/QwenAudio/Fun-ASR) · [FunASR documentation](https://www.funasr.com/en/docs/)
+
+[Try the Korean example](https://huggingface.co/spaces/FunAudioLLM/Fun-ASR-Nano). Select **Korean · Fun-ASR-MLT-Nano** to load the recording, then click **Transcribe**. No upload is needed.
 
 <div align="center">
 <img src="images/funasr-v2.png">
@@ -69,22 +76,22 @@ Fun-ASR-MLT-Nano-2512 is the 800M-parameter multilingual checkpoint in the Fun-A
 
 <div align="center">
 <h4>
-<a href="https://funaudiollm.github.io/funasr"> Homepage </a>
+<a href="https://www.funasr.com/en/"> Homepage </a>
 ｜<a href="#core-features"> Core Features </a>
-｜<a href="#performance-evaluation"> Performance Evaluation </a>
+｜<a href="#performance"> Performance Evaluation </a>
 ｜<a href="#environment-setup"> Environment Setup </a>
 ｜<a href="#usage-tutorial"> Usage Tutorial </a>
 
 </h4>
 
-Model Repository: [modelscope](https://www.modelscope.cn/models/FunAudioLLM/Fun-ASR-MLT-Nano-2512), [huggingface](https://huggingface.co/FunAudioLLM/Fun-ASR-MLT-Nano-2512)
+Model files · [ModelScope](https://modelscope.cn/models/FunAudioLLM/Fun-ASR-MLT-Nano-2512) · [Hugging Face](https://huggingface.co/FunAudioLLM/Fun-ASR-MLT-Nano-2512)
 
 </div>
 
 |                                                                           Model Name                                                                            |                                                                                                                                                                                                       Task Details                                                                                                                                                                                                       |         Training Data          | Parameters |
 | :-------------------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------: | :--------: |
 |       Fun-ASR-Nano <br> ([⭐](https://www.modelscope.cn/models/FunAudioLLM/Fun-ASR-Nano-2512) [🤗](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512))       | Speech recognition supports Chinese, English, and Japanese. Chinese includes support for 7 dialects (Wu, Cantonese, Min, Hakka, Gan, Xiang, Jin) and 26 regional accents (Henan, Shanxi, Hubei, Sichuan, Chongqing, Yunnan, Guizhou, Guangdong, Guangxi and more than 20 other regions). English and Japanese cover multiple regional accents. Additional features include lyric recognition and rap speech recognition. |   Tens of millions of hours    |    800M    |
-| Fun-ASR-MLT-Nano <br> ([⭐](https://www.modelscope.cn/models/FunAudioLLM/Fun-ASR-MLT-Nano-2512) [🤗](https://huggingface.co/FunAudioLLM/Fun-ASR-MLT-Nano-2512)) |                                    Speech recognition supports Chinese, English, Cantonese, Japanese, Korean, Vietnamese, Indonesian, Thai, Malay, Filipino, Arabic, Hindi, Bulgarian, Croatian, Czech, Danish, Dutch, Estonian, Finnish, Greek, Hungarian, Irish, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Swedish, and 31 languages in total.                                    | Hundreds of thousands of hours |    800M    |
+| Fun-ASR-MLT-Nano <br> ([⭐](https://www.modelscope.cn/models/FunAudioLLM/Fun-ASR-MLT-Nano-2512) [🤗](https://huggingface.co/FunAudioLLM/Fun-ASR-MLT-Nano-2512)) |                                    Speech recognition supports Chinese, English, Cantonese, Japanese, Korean, Vietnamese, Indonesian, Thai, Malay, Filipino, Arabic, Hindi, Bulgarian, Croatian, Czech, Danish, Dutch, Estonian, Finnish, Greek, Hungarian, Irish, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian and Swedish (31 languages in total).                                    | Hundreds of thousands of hours |    800M    |
 
 <a name="What's News"></a>
 
@@ -93,120 +100,113 @@ Model Repository: [modelscope](https://www.modelscope.cn/models/FunAudioLLM/Fun-
 - 2025/12: [Fun-ASR-MLT-Nano-2512](https://modelscope.cn/models/FunAudioLLM/Fun-ASR-MLT-Nano-2512) is the multilingual 800M checkpoint, trained on hundreds of thousands of hours of speech and covering 31 languages.
 - 2024/7: [FunASR](https://github.com/modelscope/FunASR) is a fundamental speech recognition toolkit that offers a variety of features, including speech recognition (ASR), Voice Activity Detection (VAD), Punctuation Restoration, Language Models, Speaker Verification, Speaker Diarization and multi-talker ASR.
 
-# Core Features 🎯
+# Core Features
 
 **This repository hosts the MLT checkpoint.** Its supported-language scope differs from the standard Fun-ASR-Nano checkpoint.
 
 - **31 languages:** Covers the languages listed in the model table above, with focused optimization on East and Southeast Asian languages.
 - **Compact multilingual model:** Uses approximately 800M parameters.
-- **Language control:** Accepts the language names shown in the inference example and supports multilingual recognition.
+- **Language control:** Use the language name in the prompt, for example `language="韩文"` for Korean.
 - **Context controls:** The FunASR inference API exposes hotwords and inverse text normalization (ITN).
 
-# Environment Setup 🐍
+# Environment Setup
 
-```shell
-python -m pip install -U "funasr>=1.4.1"
+Use Python 3.12 and matching PyTorch and torchaudio builds. The example uses a CPU. To use a CUDA GPU, install the CUDA builds and change `device="cpu"` to `device="cuda:0"`.
 
-# Optional: clone the example repo if you want to run the local demo scripts.
-git clone https://github.com/FunAudioLLM/Fun-ASR.git
+```bash
+git clone https://github.com/QwenAudio/Fun-ASR.git
 cd Fun-ASR
 python -m pip install -r requirements.txt
 ```
 
-<a name="usage-tutorial"></a>
+Run the Python examples from the cloned folder. They use its `model.py` and load `FunAudioLLM/Fun-ASR-MLT-Nano-2512` from Hugging Face with `hub="hf"`. Use a clean working directory. A local folder named `FunAudioLLM/Fun-ASR-MLT-Nano-2512` can take precedence over a Hub download.
 
-# TODO
-
-- [ ] Support returning timestamps
-- [ ] Support speaker diarization
-- [ ] Support model training
-
-# Usage 🛠️
+# Usage Tutorial
 
 ## Inference
 
 ### Using funasr for inference
 
+The first run downloads the checkpoint with `example/ko.mp3`. To transcribe your own audio, replace `wav_path` and set the language for that recording. The Korean example uses `language="韩文"`. For Greek speech, use `language="希腊语"`.
+
 ```python
 from funasr import AutoModel
 
+model_dir = "FunAudioLLM/Fun-ASR-MLT-Nano-2512"
+model = AutoModel(
+    model=model_dir,
+    hub="hf",
+    trust_remote_code=True,
+    remote_code="./model.py",
+    device="cpu",
+    disable_update=True,
+)
 
-def main():
-    model_dir = "FunAudioLLM/Fun-ASR-MLT-Nano-2512"
-    model = AutoModel(
-        model=model_dir,
-        hub="hf",
-        trust_remote_code=True,
-        remote_code="./model.py",
-        device="cuda:0",
-    )
+wav_path = f"{model.model_path}/example/ko.mp3"
+result = model.generate(
+    input=[wav_path],
+    cache={},
+    batch_size=1,
+    language="韩文",
+    itn=True,
+    llm_kwargs={"do_sample": False},
+)
+print(result[0]["text"])
+```
 
-    wav_path = f"{model.model_path}/example/zh.mp3"
-    res = model.generate(
-        input=[wav_path],
-        cache={},
-        batch_size=1,
-        hotwords=["开放时间"],
-        # 中文、英文、粤语、日文、韩文、越南语、印尼语、泰语、马来语、菲律宾语、阿拉伯语、
-        # 印地语、保加利亚语、克罗地亚语、捷克语、丹麦语、荷兰语、爱沙尼亚语、芬兰语、希腊语、
-        # 匈牙利语、爱尔兰语、拉脱维亚语、立陶宛语、马耳他语、波兰语、葡萄牙语、罗马尼亚语、
-        # 斯洛伐克语、斯洛文尼亚语、瑞典语 for Fun-ASR-MLT-Nano-2512
-        language="中文",
-        itn=True, # or False
-        llm_kwargs={"do_sample": False},
-    )
-    text = res[0]["text"]
-    print(text)
+On the bundled Korean clip, the first example returned “조금만 생각을 하면서 살면 훨씬 편할 거야.” on CPU.
 
-    model = AutoModel(
-        model=model_dir,
-        hub="hf",
-        trust_remote_code=True,
-        vad_model="fsmn-vad",
-        vad_kwargs={"max_single_segment_time": 30000},
-        remote_code="./model.py",
-        device="cuda:0",
-    )
-    res = model.generate(
-        input=[wav_path],
-        cache={},
-        batch_size=1,
-        language="中文",
-        llm_kwargs={"do_sample": False},
-    )
-    text = res[0]["text"]
-    print(text)
+### Split long recordings with VAD
 
+For longer recordings, run the next block in the same session. It uses the same model and audio path and adds voice activity detection (VAD) to split speech into segments.
 
-if __name__ == "__main__":
-    main()
+If an older checkout raises an error about `fs` or `data_src`, update the local [model.py](https://github.com/QwenAudio/Fun-ASR/pull/194) and restart Python. Segmentation can affect punctuation and spacing.
+
+```python
+model = AutoModel(
+    model=model_dir,
+    hub="hf",
+    trust_remote_code=True,
+    remote_code="./model.py",
+    vad_model="funasr/fsmn-vad",
+    vad_kwargs={"max_single_segment_time": 30000},
+    device="cpu",
+    disable_update=True,
+)
+result = model.generate(
+    input=[wav_path],
+    cache={},
+    batch_size=1,
+    language="韩文",
+    itn=True,
+    llm_kwargs={"do_sample": False},
+)
+print(result[0]["text"])
 ```
 
 ### Direct Inference
 
+To call the model directly, run this standalone block in the same repository.
+
 ```python
 from model import FunASRNano
 
-
-def main():
-    model_dir = "FunAudioLLM/Fun-ASR-MLT-Nano-2512"
-    m, kwargs = FunASRNano.from_pretrained(
-        model=model_dir,
-        hub="hf",
-        device="cuda:0",
-    )
-    m.eval()
-
-    wav_path = f"{kwargs['model_path']}/example/zh.mp3"
-    kwargs["llm_kwargs"] = {"do_sample": False}
-    res = m.inference(data_in=[wav_path], **kwargs)
-    text = res[0][0]["text"]
-    print(text)
-
-
-if __name__ == "__main__":
-    main()
+model, kwargs = FunASRNano.from_pretrained(
+    model="FunAudioLLM/Fun-ASR-MLT-Nano-2512", hub="hf", device="cpu"
+)
+model.eval()
+wav_path = f"{kwargs['model_path']}/example/ko.mp3"
+kwargs["language"] = "韩文"
+kwargs["llm_kwargs"] = {"do_sample": False}
+result, _ = model.inference(data_in=[wav_path], **kwargs)
+print(result[0]["text"])
 ```
+
+**Need token timestamps?** MLT-Nano lacks the CTC weights for alignment. For Chinese, English or Japanese, use the base Nano checkpoint on [Hugging Face](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512) or [ModelScope](https://modelscope.cn/models/FunAudioLLM/Fun-ASR-Nano-2512). The [timestamp example](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512#read-token-timestamps) shows how to read `result[0]["timestamps"]`. For Korean transcription, keep using MLT-Nano. [Compare checkpoints](https://github.com/QwenAudio/Fun-ASR#capability-boundaries)
+
+For speaker labels, combine the recognizer with a [speaker model](https://github.com/QwenAudio/Fun-ASR#speaker-diarization).
+
+**Before fine-tuning**, check `model_name_or_model_dir` in the [training script](https://github.com/QwenAudio/Fun-ASR/blob/main/finetune.sh). It defaults to the base checkpoint, `FunAudioLLM/Fun-ASR-Nano-2512`. For multilingual training, verify your starting weights and the languages in your labels. [Prepare training and validation data](https://www.funasr.com/en/docs/training.html) · [Fine-tuning guide](https://github.com/QwenAudio/Fun-ASR/blob/main/docs/finetune.md)
 
 <details><summary> Parameter Description (click to expand) </summary>
 
@@ -217,7 +217,7 @@ if __name__ == "__main__":
 
 </details>
 
-# Performance 📝
+# Performance
 
 > **Benchmark scope:** The tables below are Fun-ASR family results reproduced from the project report. They do not contain a column identified as `Fun-ASR-MLT-Nano-2512`, so they must not be interpreted as checkpoint-specific results for this MLT model. MLT per-language results will be added when a reproducible evaluation is published.
 

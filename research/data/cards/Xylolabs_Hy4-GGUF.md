@@ -18,51 +18,44 @@ tags:
 - moe
 - multimodal
 ---
-
 <div align="center">
-
-<img class="block dark:hidden mx-auto" src="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup.svg" alt="Xylolabs" width="256" height="40">
-<img class="hidden dark:block mx-auto" src="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup-dark.svg" alt="Xylolabs" width="256" height="40">
-
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://huggingface.co/Xylolabs/Hy4-GGUF/resolve/main/assets/xylolabs-lockup-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://huggingface.co/Xylolabs/Hy4-GGUF/resolve/main/assets/xylolabs-lockup.svg">
+  <img class="mx-auto" alt="Xylolabs" src="https://huggingface.co/Xylolabs/Hy4-GGUF/resolve/main/assets/xylolabs-lockup.svg" width="256" height="40">
+</picture>
 <h1>Hy4 GGUF</h1>
-
-[![Base model](https://img.shields.io/badge/base-tencent%2FHy4-blue)](https://huggingface.co/tencent/Hy4)
-[![Formats](https://img.shields.io/badge/formats-Q8__0%20%2F%20Q6__K%20%2F%20Q4__K__M%20%2F%20IQ3__S%20%2F%20IQ2__XXS-5B2C83)](#files)
-[![License](https://img.shields.io/badge/license-Tencent%20Hy%20License-green)](https://huggingface.co/Xylolabs/Hy4-GGUF/blob/main/LICENSE)
-[![Code](https://img.shields.io/badge/code-llama.cpp%20PR%2032517-black)](https://github.com/ggml-org/llama.cpp/pull/32517)
-
 </div>
 
-GGUF quants of [tencent/Hy4](https://huggingface.co/tencent/Hy4) for multimodal inference with llama.cpp.
+The GGUF text weights for [tencent/Hy4](https://huggingface.co/tencent/Hy4) (`c10c0de5`) pair with separate Q8_0 and BF16 vision projectors.
 
-## Files
+## Hardware fit
 
-| Quant | Parts | Size |
-|---|---:|---:|
-| Q8_0 | 13 | 818.5 GB |
-| Q6_K | 13 | 638.3 GB |
-| Q4_K_M | 13 | 464.1 GB |
-| IQ3_S | 13 | 328.0 GB |
-| IQ2_XXS | 13 | 219.4 GB |
-| `mmproj-Hy4-BF16.gguf` (vision) | 1 | 2.7 GB |
-| `mmproj-Hy4-Q8_0.gguf` (vision) | 1 | 1.6 GB |
-| `Hy4.imatrix.gguf` | 1 | 2.4 GB |
-| `Hy4.imatrix.ub12288.gguf` | 1 | 2.4 GB |
+| Hardware | Quant | Size | Placement |
+|---|---|---:|---|
+| 24 GB GPU | `IQ2_XXS` | 219.36 GB | Partial offload, 256 GB host RAM |
+| H100 (80 GB) | `IQ2_XXS` | 219.36 GB | 3 GPUs |
+| DGX Spark (128 GB) | `IQ2_XXS` | 219.36 GB | Exceeds one Spark’s memory |
+| Mac Studio (512 GB) | `IQ3_S` | 328.03 GB | Unified memory |
+| NVIDIA H200 (141 GB) | `IQ2_XXS` | 219.36 GB | 2 GPUs |
+| B200 (180 GB) | `IQ3_S` | 328.03 GB | 2 GPUs |
+| B300 (288 GB) | `IQ2_XXS` | 219.36 GB | 1 GPU |
 
-## How to run
+Sizes sum the text GGUF shards. Budget separately for the KV cache, runtime buffers and the 1.6 GB Q8_0 vision projector.
 
-Hy4 support is llama.cpp pull request [#32517](https://github.com/ggml-org/llama.cpp/pull/32517) until it is merged. Keep all parts of a quant in one folder and pass part 1:
+## Run with llama.cpp
+
+Use the [Hy4 vision build](https://github.com/ggml-org/llama.cpp/pull/32517) or see the [Model Zoo run guide](https://modelzoo.xylolabs.com/m/hy4-gguf/). Keep all 13 shards together and pass the first.
 
 ```sh
 git clone https://github.com/ggml-org/llama.cpp && cd llama.cpp
 git fetch origin pull/32517/head:hy4 && git checkout hy4
-cmake -B build -DCMAKE_BUILD_TYPE=Release        # add -DGGML_CUDA=ON for NVIDIA GPUs
-cmake --build build -j --target llama-cli llama-server
-
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j --target llama-cli llama-mtmd-cli
 ./build/bin/llama-cli -m Hy4-Q4_K_M-00001-of-00013.gguf -ngl 99 --jinja -c 8192
 ```
 
-Keep `--ubatch-size` at 8192 or below; larger ubatches can give wrong output in this llama.cpp build.
+For CUDA, configure with `-DGGML_CUDA=ON`. Keep `--ubatch-size` at 8192 or lower in this build. For images, use `llama-mtmd-cli --mmproj mmproj-Hy4-Q8_0.gguf`.
 
 ## Accuracy
 
@@ -70,51 +63,19 @@ Mean KL divergence and top-1 agreement against the BF16 model on WikiText-2, cha
 
 | Quant | Size | WikiText-2 KL | top-1 | Chat KL | top-1 | Held-out KL | top-1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| BF16, flash attention off (part of WikiText-2) | 1541.7 GB | 0.0336 | 95.1% |  |  |  |  |
-| Q8_0 | 818.5 GB | 0.0373 | 94.6% | 0.1187 | 93.3% | 0.0173 | 96.0% |
-| Q6_K | 638.3 GB | 0.0431 | 93.8% | 0.1235 | 92.8% | 0.0188 | 95.5% |
-| Q4_K_M | 464.1 GB | 0.0920 | 90.8% | 0.1590 | 91.3% | 0.0408 | 93.8% |
-| AngelSlim Q4_K_M | 470.2 GB | 0.1464 | 88.3% | 0.2315 | 88.8% | 0.0713 | 91.9% |
-| IQ3_S | 328.0 GB | 0.3237 | 82.8% | 0.2851 | 87.3% | 0.1535 | 88.1% |
-| AngelSlim IQ2 | 332.4 GB | 0.5673 | 76.9% | 0.4303 | 83.5% | 0.2802 | 83.8% |
-| IQ2_XXS | 219.4 GB | 0.8881 | 70.1% | 0.5610 | 80.7% | 0.4522 | 80.3% |
+| **Xylolabs Q8_0** | 818.5 GB | 0.0373 | 94.6% | 0.1187 | 93.3% | 0.0173 | 96.0% |
+| **Xylolabs Q6_K** | 638.3 GB | 0.0431 | 93.8% | 0.1235 † | 92.8% | 0.0188 | 95.5% |
+| **Xylolabs Q4_K_M** | 464.1 GB | 0.0920 | 90.8% | 0.1590 † | 91.3% | 0.0408 | 93.8% |
+| **Xylolabs IQ3_S** | 328.0 GB | 0.3237 | 82.8% | 0.2851 † | 87.3% | 0.1535 | 88.1% |
+| **Xylolabs IQ2_XXS** | 219.4 GB | 0.8881 | 70.1% | 0.5610 † | 80.7% | 0.4522 | 80.3% |
 
-<img src="https://huggingface.co/Xylolabs/Hy4-GGUF/resolve/main/accuracy-mean-kl-dark.png" alt="Mean KL divergence by text-model GGUF size">
+† Calibration overlaps the chat test text; compare WikiText-2 and held-out.
 
-<img src="https://huggingface.co/Xylolabs/Hy4-GGUF/resolve/main/accuracy-top1-dark.png" alt="Top-1 accuracy by text-model GGUF size">
+[Benchmarks](BENCHMARKS.md) · [CSV](accuracy-by-size.csv) · [Files and hashes](MANIFEST)
 
-## Which file for your hardware
-
-| Hardware | Memory | File | Context |
-|---|---|---|---:|
-| RTX 4090 / RTX 3090 | 24 GB | none | |
-| RTX 5090 | 32 GB | offload | 32K |
-| RTX 6000 Ada, or 2 x 24 GB | 48 GB | offload | 32K |
-| One H100 | 80 GB | offload | 32K |
-| RTX PRO 6000 Blackwell (GDDR7) | 96 GB | offload | 32K |
-| DGX Spark | 128 GB unified | none | |
-| Mac Studio M5 Max | 128 GB unified | none | |
-| One H200 (HBM3e) | 141 GB | offload | 32K |
-| One B200 | 192 GB | offload | 32K |
-| Mac Studio M5 Ultra | 256 GB unified | `Hy4-IQ2_XXS`* (219.4 GB) | 64K |
-| Mac Studio M5 Ultra | 512 GB unified | `Hy4-IQ3_S` (328.0 GB) | 512K |
-| One B300 (HBM3e) | 288 GB | `Hy4-IQ2_XXS` (219.4 GB) | 256K |
-| 2 x H200 | 282 GB | `Hy4-IQ2_XXS` (219.4 GB) | 256K |
-| 4 x H200 | 564 GB | `Hy4-Q4_K_M` (464.1 GB) | 256K |
-| 8 x H200 | 1,128 GB | `Hy4-Q8_0` (818.5 GB) | 1M |
-| 4 x B200 | 768 GB | `Hy4-Q6_K` (638.3 GB) | 64K |
-| 8 x B200 | 1,536 GB | `Hy4-Q8_0` (818.5 GB) | 1M |
-
-\* Needs the macOS GPU memory limit raised.
-
-Offload: `llama-server -m FILE --n-cpu-moe 78` keeps the expert weights in system RAM.
+![Mean KL divergence by text-model GGUF size](accuracy-mean-kl-dark.png)
+![Top-1 accuracy by text-model GGUF size](accuracy-top1-dark.png)
 
 ## License and notices
 
-These files are under the Tencent Hy License, Version 1.0, copied in `LICENSE`. We converted the weights to GGUF and quantized them.
-
-## Updates
-
-- 2026-11-29: Charts redrawn in the dark theme with fewer point labels.
-- 2026-11-28: Card text trimmed.
-- 2026-11-20: First release: Q8_0 and Q4_K_M with BF16 and Q8_0 vision projectors.
+[Tencent Hy License, Version 1.0](LICENSE) · [NOTICE](NOTICE)

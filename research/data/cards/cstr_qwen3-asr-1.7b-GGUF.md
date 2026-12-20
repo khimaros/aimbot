@@ -30,9 +30,43 @@ Qwen3-ASR-1.7B is a multilingual speech recognition model supporting 30 language
 
 | File | Quant | Size | Notes |
 |------|-------|------|-------|
-| `qwen3-asr-1.7b-q4_k.gguf` | Q4_K | ~1.5 GB | Recommended for most use cases (audio tower kept at Q8_0 — see rebake note) |
+| `qwen3-asr-1.7b-q4_k.gguf` | Q4_K | ~1.6 GB | Recommended for most use cases (see the 2026-12-08 note) |
+| `qwen3-asr-1.7b-q4_k-imatrix.gguf` | Q4_K + imatrix | ~1.6 GB | Slightly lower mean error than the plain Q4_K (see the 2026-12-10 note) |
+| `qwen3-asr-1.7b-ml10.imatrix.gguf` | importance matrix | 1.6 MB | For re-quantizing other sizes |
 | `qwen3-asr-1.7b-q8_0.gguf` | Q8_0 | ~2.5 GB | Higher quality, more memory |
 | `qwen3-asr-1.7b-f16.gguf` | F16 | ~4.7 GB | Full precision (needs ~5 GB RAM) |
+
+### 2026-12-08 — Q4_K re-quantized (more precision on sensitive tensors)
+
+`qwen3-asr-1.7b-q4_k.gguf` was replaced by a re-quantization of the same F16 with CrispASR's new Qwen3-ASR recipe: the LLM `attn_v` and `ffn_down` matrices at Q6_K instead of Q4_K, and the audio encoder's input and output projections (`audio.conv_out`, `proj1`, `proj2`) at F16. Everything else is unchanged. The file grows to 1607 MB (sha256 `c63ddb13133829495c8317f5135b2b3a81dd5e4c5f9e3691f5e18c1b87ed8626`).
+
+Why: the 4-bit LLM weights cost noticeable accuracy against the F16 on the same clips, and in other Qwen3-ASR models they made the file return empty transcripts with the model's own language detection.
+
+Measured on 42 clips (FLEURS test, first 4 files in each of 10 languages, `jfk.wav`, and a 3-minute English recording), CER for zh/yue/ja and WER otherwise, language auto-detected:
+
+| | F16 | previous Q4_K | current Q4_K |
+|---|---|---|---|
+| mean error, 41 short clips | 0.080 | 0.103 | 0.091 |
+| 3-minute recording | 0.202 | 0.177 | 0.160 |
+| empty transcripts | 0 | 0 | 0 |
+
+It passed CrispASR's re-quantization gate against the F16: no empty output, mean within 0.02, every language the model handles within 0.10, long-form within 0.05. Run: CrispASR heavy-cpu [48053581417](https://github.com/CrispStrobe/CrispASR/actions/runs/48053581417). The previous Q4_K is still available at revision `674df5d4`.
+
+### 2026-12-10 — Q4_K with a 10-language importance matrix
+
+`qwen3-asr-1.7b-q4_k-imatrix.gguf` is the same recipe as `q4_k.gguf` (LLM `attn_v`/`ffn_down` Q6_K, audio front F16), quantized with an importance matrix collected on the F16 from [`cstr/crispasr-imatrix-calib`](https://huggingface.co/datasets/cstr/crispasr-imatrix-calib) `ml10/` (12 CC0 Common Voice 17 dev clips each in Mandarin, Cantonese, Japanese, Korean, French, Spanish, Russian, Arabic, English and German; none of them in the FLEURS test clips below). sha256 `361c9881dd8eaead03b4560798f91f69b3500694350a0f2ee6283026d21fb2a0`; the matrix is `qwen3-asr-1.7b-ml10.imatrix.gguf`.
+
+Same 42 clips and scoring as the 2026-12-08 note:
+
+| | F16 | Q4_K | Q4_K + imatrix |
+|---|---|---|---|
+| mean error, 41 short clips | 0.080 | 0.0915 | **0.0889** |
+| Korean (4 clips) | 0.238 | 0.273 | 0.304 |
+| Cantonese (4 clips) | 0.144 | 0.162 | 0.153 |
+| 3-minute recording | 0.202 | 0.160 | 0.165 |
+| empty transcripts | 0 | 0 | 0 |
+
+It passes CrispASR's re-quantization gate against the F16. The gain over the plain Q4_K is small and not uniform (Korean is worse), so the plain Q4_K stays the default. Run: CrispASR heavy-cpu [48611592083](https://github.com/CrispStrobe/CrispASR/actions/runs/48611592083).
 
 ### 2026-07 rebake — audio tower now Q8_0 (fixes empty / repeated transcripts)
 

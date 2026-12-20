@@ -54,6 +54,7 @@ language:
 - or
 tags:
 - vLLM
+pipeline_tag: image-text-to-text
 ---
 
 # Mistral 5 Nano - NemoChonk 95B (Preview)
@@ -401,7 +402,8 @@ stream_chat(messages)
 
 ## Model Provenance
 
-- Pretrained from scratch with no base model, using a two-phase 70/30 data curriculum totaling 21T tokens (14.7T + 6.3T) at a sequence length of 8,192.
+- Pretrained from scratch with no base model, using a two-phase 70/30 data curriculum.
+- Jointly pretrained with NVIDIA through the Nemotron Coalition.
 - Mixture-of-experts architecture with 72 sublayers, 512 routed experts (top-10) plus a shared expert, shortcut MoE, multi-token prediction trained from scratch, and a GDP linear-attention hybrid.
 - Trained with the Muon optimizer (AdamW for the router) at MXFP8 precision.
 - Pretraining ran on the NVIDIA DSX AI Factory Platform using Megatron.

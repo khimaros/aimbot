@@ -264,6 +264,8 @@ calibration is not the advantage here; anyone can build on the same text.
   <a href="https://x.com/laurent_zw"><img src="./assets/btn-follow.svg" alt="Follow @laurent_zw on X" height="44"></a>
 </p>
 
+<p align="center"><b>Found it useful?</b> A ❤️ on this repo helps other people find it.</p>
+
 <p align="center"><sub>Or <a href="https://buymeacoffee.com/agentionai">buy me a coffee</a> or some GPU time.</sub></p>
 
 ## Credits and license

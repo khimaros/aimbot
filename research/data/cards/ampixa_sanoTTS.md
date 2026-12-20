@@ -45,15 +45,74 @@ sanotts say "Hello from heart nano." --voice heart-nano -o hello.wav
 | --- | --- |
 | Parameter range | **104,215 – 2,272,145** |
 | Runs real-time on a $3 microcontroller | ESP32-S3, out a GPIO into an LM386 |
-| Runs in the browser | WebAssembly, no server |
-| Per-voice footprint | **337 KB to 8.7 MB**, zero dependencies (espeak-ng phonemizer included) |
-| Live browser demo | **31 voices** across **17 languages** — English, Nepali (नेपाली), Hindi (हिन्दी), Vietnamese (Tiếng Việt), Indonesian (Bahasa), Chinese (中文), German, French, Spanish, Italian, Portuguese, Russian, Czech, Romanian, Turkish, Arabic, and Polish |
-| License | open source, **GPL-3.0** |
+| Runs in the browser | WebAssembly & JavaScript, no server |
+| Per-voice footprint | **~215 KB to 8.7 MB** |
+| Live browser demo | **40+ voices** across **17 languages** — English, Nepali (नेपाली), Hindi (हिन्दी), Vietnamese (Tiếng Việt), Indonesian (Bahasa), Chinese (中文), German, French, Spanish, Italian, Portuguese, Russian, Czech, Romanian, Turkish, Arabic, and Polish |
+| License | open source, **GPL-3.0** (MIT core Python runtime); commercial inquiries: Ampixa Labs (ashish@ampixa.com / https://ampixa.com) |
 
 **Live demo:** [tts.ampixa.com/sanoTTS](https://tts.ampixa.com/sanoTTS) —
 **31 voices across 17 languages**, synthesizing your text live in the browser, no server, no upload.
 
 The count is the live demo's voice-picker inventory, including separate model sizes for the same language. **Polish is currently demo-only:** its weights are not yet hosted in this Hugging Face repository. The repository also retains the older Chinese voice for compatibility; the live picker uses its Chinese Xiaoya replacement.
+
+## sanotts 0.7.1 & sanotts-web 0.4.1: hfc in 26,435 parameters
+
+`en-hfc-26k` is the hfc English speaker in **26,435 parameters, one 53 KB file** (24 kHz, streaming), selectable
+next to `hfc-nano` (110k) and the classic `hfc`: `--voice en-hfc-26k` (alias `hfc-26k`) in Python, `en-hfc-26k`
+in `sanotts-web`, the 26k size of the hfc tile on [ampixa.com/sanotts](https://ampixa.com/sanotts/), and
+`SanoTTSTiny` in the Arduino library 0.2.0 / `mcu/src/snt_tiny.c` in C99. Folders: [`en-hfc-26k/`](https://huggingface.co/ampixa/sanoTTS/tree/main/en-hfc-26k)
+and `web/voices/en-hfc-26k/`.
+
+| Python voice | Browser key | HF folder | Params | WER plain | UTMOS plain |
+| --- | --- | --- | ---: | ---: | ---: |
+| `en-hfc-26k` | `en-hfc-26k` | `en-hfc-26k/` | 26,435 | 4.23 % | 3.69 |
+| `hfc-nano` | `hfc-nano` | `en-hfc-nano/` | 110,143 | 3.89 % | 4.19 |
+
+Same 200 held-out sentences and scorers as below. Needs `pip install "sanotts[piper]"`.
+
+## sanotts 0.7.0 & sanotts-web 0.4.0: smaller heart and twelve ~110k nano voices
+
+`heart` is now **888,097 parameters and 3.44 MB**: heart's own front end with a 75,218-parameter
+harmonic-plus-noise decoder in float16, replacing the 1.46M-parameter neural decoder. It streams like
+`heart-nano`. The 2.27M voice remains available as `--voice heart-2p27m` (folder `heart/`).
+
+| | `heart` (0.7.0, `heart-dsp/`) | `heart-2p27m` (heart up to 0.5.8, `heart/`) |
+| --- | ---: | ---: |
+| Parameters | **888,097** | 2,272,145 |
+| Folder | **3.44 MB** | 9.14 MB |
+| WER, 200 held-out sentences, plain / with symbols | **2.83 % / 6.23 %** | 3.27 % / 6.48 % |
+| UTMOS, plain / with symbols | **4.05 / 4.09** | 3.27 / 3.29 |
+
+Twelve new nano voices are about **110k parameters and ~215 KB each**, 24 kHz, streaming, across ten languages
+(English [Amy, HFC, Kristin], German, French, Spanish, Italian, Vietnamese, Russian, Hindi, Indonesian, and
+Nepali). In Python they phonemize with Piper's espeak-ng via the optional extra:
+
+```bash
+pip install "sanotts[piper]"
+sanotts say "Guten Morgen, wie geht es dir?" --voice de-nano -o de.wav
+sanotts say "नमस्ते! आज मौसम धेरै राम्रो छ।" --voice ne-nano -o ne.wav
+```
+
+In the browser (`sanotts-web 0.4.0`), their bundles live under `web/voices/*-nano/`.
+
+WER on 200 held-out Wikipedia sentences, plain / with symbols (Qwen3-ASR-1.7B, UTMOS22-strong):
+
+| Python voice | Browser key | HF folder | Params | WER plain / symbols | UTMOS plain |
+| --- | --- | --- | ---: | --- | ---: |
+| `hfc-nano` | `hfc-nano` | `en-hfc-nano/` | 110,143 | **3.89 % / 4.03 %** | **4.19** |
+| `amy-nano` | `amy-nano` | `en-amy-nano/` | 110,143 | 4.06 % plain | **4.04** |
+| `kristin-nano` | `kristin-nano` | `en-kristin-nano/` | 109,630 | **4.57 % / 5.14 %** | **4.12** |
+| `de-nano` | `german-nano` | `de-thorsten-nano/` | 110,143 | **8.33 % / 11.41 %** | – |
+| `fr-nano` | `french-nano` | `fr-siwis-nano/` | 110,143 | **7.13 % / 10.54 %** | 2.74 |
+| `es-nano` | `spanish-nano` | `es-davefx-nano/` | 110,143 | **5.12 % / 8.44 %** | 2.18 |
+| `it-nano` | `italian-nano` | `it-serena-nano/` | 110,143 | **4.95 % / 6.69 %** | 2.91 |
+| `id-nano` | `indonesian-nano` | `id-newstts-nano/` | 109,858 | 8.27 % / 10.79 % | 2.18 |
+| `vi-nano` | `vietnamese-nano` | `vi-vais1000-nano/` | 110,143 | **17.61 % / 13.77 %** | 1.96 |
+| `ru-nano` | `russian-nano` | `ru-irina-nano/` | 109,288 | 10.35 % / 9.15 % | 2.96 |
+| `hi-nano` | `hindi-nano` | `hi-pratham-nano/` | 109,630 | 10.73 % / 14.43 % | 3.27 |
+| `ne-nano` | `nepali-nano` | `ne-chitwan-nano/` | 110,143 | – | 2.10 |
+
+For commercial use or licensing inquiries, please contact Ampixa Labs (ashish@ampixa.com / https://ampixa.com).
 
 ## Download
 
@@ -316,10 +375,8 @@ in the GitHub repo for the full recipe.
 ## License
 
 GPLv3 — see [`LICENSE`](https://github.com/Ampixa/sanoTTS/blob/master/LICENSE).
-The pipeline builds on GPLv3 components (notably
-[espeak-ng](https://github.com/espeak-ng/espeak-ng) for G2P, and
-[piper](https://github.com/OHF-Voice/piper1-gpl)), so the project as a
-whole is GPLv3.
+The core Python runtime (`sanotts`) is MIT. For commercial use or licensing inquiries,
+please contact Ampixa Labs (ashish@ampixa.com / https://ampixa.com).
 
 Copyright (C) 2026 Ampixa.
 
@@ -328,7 +385,7 @@ Copyright (C) 2026 Ampixa.
 Two package layouts, because there are two graphs.
 
 **piperlite** (`amy-en-1p46m/`, `kristin-en-1p4m/`, `hfc-en-1p8m/`,
-`amy-en-1p1m/`, `id-newstts-1p46m/`, `vi-vais1000-1p46m/`) — a flat fp16
+`amy-en-1p1m/`, `id-newstts-1p46m/`, `vi-vais1000-1p46m/`, plus the ten-language and Chinese packs) — a flat fp16
 blob addressed by manifest offsets:
 
 ```
@@ -336,8 +393,10 @@ manifest.json                 weights.fp16.bin
 piper-phoneme-config.json     (+ sibilant-injection calibration where applicable)
 ```
 
-**nano** (`heart/`, `heartnanos/`, `heartnano-dsp/`, `heartnano-f16/`) — the mel-100 stack, two blobs plus the
-generated offset header:
+**nano** (`heart-dsp/`, `heart/`, `heartnanos/`, `heartnano-dsp/`, `heartnano-f16/`, and the twelve
+~110k nano folders `en-amy-nano/`, `en-hfc-nano/`, `en-kristin-nano/`, `de-thorsten-nano/`,
+`fr-siwis-nano/`, `es-davefx-nano/`, `it-serena-nano/`, `vi-vais1000-nano/`, `ru-irina-nano/`,
+`hi-pratham-nano/`, `id-newstts-nano/`, `ne-chitwan-nano/`) — the mel-100 stack:
 
 ```
 meta.json          lineage, per-file sha256, sample rate, vocab

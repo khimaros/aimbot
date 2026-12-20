@@ -20,9 +20,11 @@ tags:
 
 # Underdog Saluki 27B 1.0
 
-Qwen3.8-27B in under 8 GB, tuned to keep tool calling intact. A standard GGUF for stock llama.cpp. Read more: underdog.ai/saluki
+by [Loyal AI](https://loyal.ai/) · [Model Overview](https://loyal.ai/saluki)
 
-Try Saluki today in underdog.ai
+Qwen3.8-27B in under 8 GB, tuned to keep tool calling intact. A standard GGUF for stock llama.cpp. Read more at [loyal.ai/saluki](https://loyal.ai/saluki).
+
+Try Saluki today in [Loyal](https://loyal.ai/).
 
 | Tool calling (Underdog Bench) | Parallel tool calls | Average retention | Size |
 |---|---|---|---|
@@ -121,4 +123,4 @@ Underdog. Commercial use needs a separate license: write to license@conway.tech.
 Built on **Qwen3.8-27B** by the Qwen team and **Qwen3.8-27B-GSQ-RCO-GGUF** by ISTA-DASLab, both Apache 2.0 (see
 `LICENSE-APACHE`). Underdog Bench tasks come from the Berkeley Function Calling Leaderboard. See `NOTICE`.
 
-Built by Underdog.
+Built by Loyal AI.

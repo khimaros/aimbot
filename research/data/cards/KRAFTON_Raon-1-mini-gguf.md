@@ -782,6 +782,44 @@ to the full head. Direct native `mlx_lm.generate` calls use the full head.
 
 </details>
 
+<details>
+<summary><strong>Raon Engine (Apple silicon)</strong></summary>
+
+[Raon Engine](https://github.com/krafton-ai/raon-engine) runs Raon-1 mini on
+Apple silicon Macs. It keeps expert weights on SSD and caches the ones it
+needs in memory. Use Python 3.13 and about 19 GB of free disk space.
+
+```bash
+git clone https://github.com/krafton-ai/raon-engine
+cd raon-engine
+./install.sh
+venv/bin/python generate.py --expert-cache-gb 7
+```
+
+For an OpenAI-compatible server, run the following from the same directory:
+
+```bash
+venv/bin/python server.py --port 8080 --expert-cache-gb 7
+```
+
+On first launch, either command downloads
+[KRAFTON/Raon-1-mini-mlx](https://huggingface.co/KRAFTON/Raon-1-mini-mlx)
+to the Hugging Face cache. The server starts listening after the model loads.
+Later runs reuse the cached files. To use an existing local copy, pass
+`--model /path/to/model`.
+
+```bash
+curl http://127.0.0.1:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"raon-1-mini","messages":[{"role":"user","content":"Name three colors."}],"max_tokens":64}'
+```
+
+Start with a 7 GiB expert cache on a 16 GB Mac. Use 8 GiB or more when
+memory allows. See the [Raon Engine usage guide](https://github.com/krafton-ai/raon-engine/blob/main/docs/usage.md)
+for manual downloads and optional DFlash2 and two-stage output head settings.
+
+</details>
+
 ## Agentic Use
 
 Raon-1 mini can be used with agent harnesses such as [Hermes Agent](https://github.com/NousResearch/hermes-agent), [Pi](https://pi.dev), and [OpenCode](https://opencode.ai) through an OpenAI-compatible API. The examples below assume an endpoint at `http://localhost:8000/v1` with the model ID `Raon-1-mini`. Adjust these settings to match your server, ensuring that tool calling and reasoning are properly supported.

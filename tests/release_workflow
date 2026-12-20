@@ -12,6 +12,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github/workflows/release.yml"
+RELEASE_NOTES = ROOT / ".github/release-notes.md"
 MISE_TOML = ROOT / "mise.toml"
 CARGO_TOML = ROOT / "Cargo.toml"
 BUILD_RS = ROOT / "crates/aimbot/build.rs"
@@ -129,6 +130,38 @@ class ReleaseWorkflowTest(unittest.TestCase):
             )
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(res.stdout.strip(), f"aimbot {want}")
+
+    def test_release_notes_template_and_wiring(self):
+        self.assertTrue(RELEASE_NOTES.is_file(), ".github/release-notes.md missing")
+        notes = RELEASE_NOTES.read_text(encoding="utf-8")
+        self.assertTrue(notes.isascii(), "release-notes.md must be ASCII only")
+        self.assertIn("## install", notes)
+        self.assertIn("reap install github.com/khimaros/aimbot", notes)
+        self.assertIn("SHA256SUMS", notes)
+        self.assertIn("## quick start", notes)
+        self.assertIn('--notes "$(cat .github/release-notes.md)"', self.text)
+
+    def test_reap_compatible_linux_tarball_packaging(self):
+        self.assertIn('name="aimbot-${GITHUB_REF_NAME}-${{ matrix.target }}"', self.text)
+        self.assertIn('tar -C dist -czf "dist/${name}.tar.gz" "${name}"', self.text)
+
+    def test_makefile_canonical_targets(self):
+        mk = MAKEFILE.read_text(encoding="utf-8")
+        for target in (
+            "build",
+            "lint",
+            "test",
+            "test-e2e",
+            "precommit",
+            "bump",
+            "release",
+            "clean",
+            "clean-intermediates",
+        ):
+            self.assertRegex(
+                mk, rf"(?m)^{re.escape(target)}:", f"Makefile missing target: {target}"
+            )
+        self.assertIn("target/debug", mk)
 
     def test_pages_deploy_reuses_publish_checkout(self):
         pub_steps = self.doc["jobs"]["publish"]["steps"]
