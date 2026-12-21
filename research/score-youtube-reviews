@@ -45,7 +45,6 @@ TIER_WEIGHT = {"frontier": 1.0, "standard": 0.75, "edge": 0.35}
 FOLLOWUP_MULT = 0.85
 MIN_RUBRIC_TESTS = 3
 DEFAULT_JUDGE_MODEL = "mistral-5-nano:MXFP4"
-DEFAULT_THINKING_EFFORT = "low"
 
 # re-exported from pairwise for callers/tests
 NON_QUALITY_CMP_TASKS = pairwise.NON_QUALITY_CMP_TASKS
@@ -490,8 +489,6 @@ def main():
 
     if args.model:
         os.environ["AIMBOT_LLM_MODEL"] = args.model
-    if not args.no_thinking:
-        os.environ.setdefault("AIMBOT_LLM_EFFORT", DEFAULT_THINKING_EFFORT)
 
     raw = capture.previous(args.inp) or {}
     videos = raw.get("videos") or {}

@@ -121,9 +121,10 @@ def configured():
 
 
 def effort():
-    """How hard to think where a caller asks for it."""
+    """Explicit reasoning effort override, or None to use the model's default."""
     load_env()
-    return (os.environ.get("AIMBOT_LLM_EFFORT") or "").strip() or DEFAULT_EFFORT
+    val = (os.environ.get("AIMBOT_LLM_EFFORT") or "").strip()
+    return val or None
 
 
 def thinking_body(body, wants):
@@ -132,8 +133,8 @@ def thinking_body(body, wants):
     Two separate things, because the roster's own registry records them
     separately: a GATE (`enable_thinking`) and a graded KNOB
     (`reasoning_effort`). A template that has one and not the other ignores the
-    field rather than failing the request, which is why both are always sent
-    together rather than sniffed per model.
+    field rather than failing the request. When `AIMBOT_LLM_EFFORT` is unset,
+    `reasoning_effort` is omitted so the model uses its own native default.
 
     A caller that did not ask is gated off whatever the setting says. That is
     the whole reason this is per-caller: turning thinking on globally is what
@@ -144,10 +145,12 @@ def thinking_body(body, wants):
     if not wants or want == NO_EFFORT:
         body["chat_template_kwargs"] = {"enable_thinking": False}
         return body
-    body["chat_template_kwargs"] = {"enable_thinking": True,
-                                    "reasoning_effort": want}
-    # the openai field for the same idea, for an endpoint that reads that one
-    body["reasoning_effort"] = want
+    kwargs = {"enable_thinking": True}
+    if want is not None:
+        kwargs["reasoning_effort"] = want
+        # the openai field for the same idea, for an endpoint that reads that one
+        body["reasoning_effort"] = want
+    body["chat_template_kwargs"] = kwargs
     return body
 
 
@@ -156,7 +159,7 @@ def budget_for(answer_tokens, wants):
     want = effort()
     if not wants or want == NO_EFFORT:
         return answer_tokens
-    return answer_tokens + REASONING_TOKENS.get(want, REASONING_TOKENS[DEFAULT_EFFORT])
+    return answer_tokens + REASONING_TOKENS.get(want or DEFAULT_EFFORT, REASONING_TOKENS[DEFAULT_EFFORT])
 
 
 def timeout_for(max_tokens):

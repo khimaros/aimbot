@@ -4153,8 +4153,17 @@ def how_hard_the_model_thinks_is_configured_rather_than_hardcoded():
     try:
         mod.ENV_FILE = os.path.join(tmp, "absent")
         os.environ.pop("AIMBOT_LLM_EFFORT", None)
-        eq(mod.effort(), mod.DEFAULT_EFFORT,
-           "unset means the default rather than nothing: %r" % (mod.effort(),))
+        eq(mod.effort(), None,
+           "unset leaves effort empty so the model uses its own default: %r" % (mod.effort(),))
+
+        # when unset, a thinking call enables thinking without forcing reasoning_effort
+        body_default = mod.thinking_body({}, True)
+        eq(body_default["chat_template_kwargs"], {"enable_thinking": True},
+           "unset effort enables thinking without sending reasoning_effort: %r" % body_default)
+        eq("reasoning_effort" in body_default, False,
+           "unset effort omits top-level reasoning_effort: %r" % body_default)
+        eq(mod.budget_for(700, True) > 700, True,
+           "unset effort still leaves thinking token headroom: %r" % mod.budget_for(700, True))
 
         os.environ["AIMBOT_LLM_EFFORT"] = "medium"
         eq(mod.effort(), "medium", "and a set value is used verbatim")
