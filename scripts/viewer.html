@@ -763,8 +763,52 @@ const WEIGHT_KEYS = () => {
 // a hardcoded list that silently stops covering a group somebody adds later.
 const allGroups = () => [...new Set(Object.keys(D.facet_meta).map(groupOf))];
 
+// precomputed coverage counts per facet and `.*` roll-up so WEIGHT_KEYS and
+// drawFactors do not issue ~120k wasm calls on boot or slider refreshes.
+let covData = null, covEff = null, covStatic = null;
+let perfCovData = null, perfCovKey = null, perfCovCount = 0;
+
+function ensureStaticCov() {
+  if (covData === D && covEff === effective && covStatic) return covStatic;
+  const raw = new Map();
+  D.models.forEach(m => {
+    Object.keys(m.facets).forEach(k => raw.set(k, (raw.get(k) || 0) + 1));
+  });
+  const counts = new Map();
+  D.models.forEach(m => {
+    const prefixes = new Set();
+    Object.entries(m.facets).forEach(([k, f]) => {
+      const ok = (effective && scaledFacet(k)) ? (raw.get(k) || 0) >= 2 : f.pct != null;
+      if (!ok) return;
+      counts.set(k, (counts.get(k) || 0) + 1);
+      const p = k.split('.')[0] + '.*';
+      if (!prefixes.has(p)) {
+        prefixes.add(p);
+        counts.set(p, (counts.get(p) || 0) + 1);
+      }
+    });
+  });
+  covData = D;
+  covEff = effective;
+  covStatic = counts;
+  return counts;
+}
+
 function coverage(key) {
-  return D.models.filter(m => facetPct(m, key) !== null).length;
+  if (key === 'derived.evidence') return D.models.length;
+  if (key === 'derived.perf') {
+    const hk = JSON.stringify([
+      budget, reserve, sram, fitMode, [...offload], minCtx, slots, cap, floor,
+      lazy, bestPerf, bandwidth, sramBw, nvmeBw, flops, [...filters.engines],
+    ]);
+    if (perfCovData !== D || perfCovKey !== hk) {
+      perfCovData = D;
+      perfCovKey = hk;
+      perfCovCount = D.models.filter(m => facetPct(m, 'derived.perf') !== null).length;
+    }
+    return perfCovCount;
+  }
+  return ensureStaticCov().get(key) || 0;
 }
 
 function facetLabel(key) {
@@ -1159,7 +1203,7 @@ function drawFactors() {
       // live can stay shut without hiding anything
       const live = groups.get(g).filter(k => W[k]).length;
       return `<div class="group${shut ? ' shut' : ''}">`
-      + `<h3 data-group="${esc(g)}">${shut ? '+' : '-'} ${esc(g)}`
+      + `<h3 data-group="${esc(g)}"><span class="fold-mark">${shut ? '+' : '-'}</span> ${esc(g)}`
       + ` <span class="faint">${groups.get(g).length}`
       + (live ? `, ${live} weighted` : '') + '</span></h3>'
       + (about[g] ? `<p>${esc(about[g])}</p>` : '')
@@ -1175,12 +1219,7 @@ function drawFactors() {
     }).join('');
 
   box.querySelectorAll('h3[data-group]').forEach(h => {
-    h.onclick = () => {
-      const g = h.dataset.group;
-      folded.has(g) ? folded.delete(g) : folded.add(g);
-      store.set('folded', [...folded]);
-      drawFactors();
-    };
+    h.onclick = () => toggleFactorGroup(h.dataset.group, h);
   });
 
   box.querySelectorAll('input[type=range]').forEach(r => {
@@ -1191,6 +1230,19 @@ function drawFactors() {
       reweigh();
     };
   });
+}
+
+function toggleFactorGroup(g, header) {
+  const shut = !folded.has(g);
+  if (shut) folded.add(g); else folded.delete(g);
+  store.set('folded', [...folded]);
+  if (header) {
+    if (header.parentElement && header.parentElement.classList) {
+      header.parentElement.classList.toggle('shut', shut);
+    }
+    const mark = header.querySelector && header.querySelector('.fold-mark');
+    if (mark) mark.textContent = shut ? '+' : '-';
+  }
 }
 
 function reweigh() {
@@ -3651,8 +3703,17 @@ function restoreWeights() {
   if (!saved) return {...D.weights};
   const base = store.get('weights-base', null) || {};
   const out = {...saved};
+  // migrate any key the reader never customized away from the saved default:
+  // drop keys removed or zeroed in today's defaults, and update weights whose
+  // default changed. customized and explicitly zeroed keys stay untouched.
+  Object.keys(base).forEach(k => {
+    if (k in out && Math.abs((out[k] || 0) - (base[k] || 0)) < 1e-9) {
+      if (D.weights[k]) out[k] = D.weights[k];
+      else delete out[k];
+    }
+  });
   Object.keys(D.weights).forEach(k => {
-    if (!(k in base)) out[k] = D.weights[k];
+    if (!(k in base) && D.weights[k]) out[k] = D.weights[k];
   });
   return out;
 }
@@ -3713,9 +3774,13 @@ function boot(payload) {
   if (shared) applyState(shared);
 
   drawChrome();
-  if (store.get('bestPerf', false)) setBestPerf(true);
-  else setLadder(store.get('allQuants', false));
-  setEffective(store.get('effective', true));
+  bestPerf = !!store.get('bestPerf', false);
+  allQuants = bestPerf ? false : !!store.get('allQuants', false);
+  effective = store.get('effective', true);
+  syncPickButtons();
+  effBtn().setAttribute('aria-pressed', effective ? 'true' : 'false');
+  pctCache = null;
+  clearScores();
   drawFactors();
   drawColumns();
   wireResets();

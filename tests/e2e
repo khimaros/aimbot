@@ -425,15 +425,19 @@ test('a factor that did not exist last visit reaches a returning reader', () => 
   // the page before still saw a dash beside every voice model. their weights
   // were in localStorage from before those factors existed, and a stored map
   // wins over the defaults -- so the new keys were simply not in it.
-  const before = {'aa4.scicode': 0.3, 'aa4.terminalbench': 0.3, 'lmarena.rating': 0.1};
+  const beforeBase = {'aa4.scicode': 0.1, 'aa4.terminalbench': 0.1, 'lmarena.rating': 0.1, 'community.*': 0.05};
+  const before = {'aa4.scicode': 0.3, 'aa4.terminalbench': 0.1, 'lmarena.rating': 0.1, 'community.*': 0.05};
   store.set('weights', before);
-  store.set('weights-base', before);
+  store.set('weights-base', beforeBase);
 
   const back = restoreWeights();
   ok(back['aa-stt.accuracy'] > 0,
      'a factor added since is adopted at its default: ' + JSON.stringify(back));
   ok(back['aa-t2i.elo'] > 0, 'the image board too');
-  eq(back['aa4.scicode'], 0.3, 'and what the reader set is untouched');
+  eq(back['aa4.scicode'], 0.3, 'and what the reader customized is untouched');
+  eq('community.*' in back, false, 'a removed default key the reader never changed is dropped');
+  eq(back['lmarena.rating'], D.weights['lmarena.rating'],
+     'a changed default weight the reader never customized migrates to the new default');
 
   // a factor they turned OFF is a decision, not an absence: it is missing from
   // the stored map and present in the snapshot beside it, which is how the two
@@ -5828,6 +5832,40 @@ test('derived.perf and derived.evidence are weightable without breaking evidence
   const d1 = score(highCov).value - score(lowCov).value;
   ok(d1 > d0, `weighting derived.evidence boosts higher-coverage model (${d0.toFixed(1)} -> ${d1.toFixed(1)})`);
   near(score(highCov).cover, cHigh, 1e-6, 'derived.evidence does not change reported evidence%');
+  RESET();
+});
+
+test('drawFactors is fast and toggling a group folds in place without rebuilding', () => {
+  RESET();
+  // fast coverage() agrees with exact facetPct() across static, wildcard, and derived facets
+  for (const k of ['aa5.terminalbench_v41', 'community.*', 'community.elo', 'reviews.elo', 'derived.perf', 'derived.evidence']) {
+    const exact = D.models.filter(m => facetPct(m, k) !== null).length;
+    eq(coverage(k), exact, `cached coverage(${k}) matches exact facetPct count`);
+  }
+  const t0 = performance.now();
+  drawFactors();
+  const dt = performance.now() - t0;
+  ok(dt < 150, `drawFactors() completes under 150ms (was ${dt.toFixed(1)}ms)`);
+  const beforeHtml = html('#factors');
+  const m = beforeHtml.match(/data-group="([^"]+)"/);
+  ok(m, 'rendered factors panel has collapsible group headers');
+  ok(beforeHtml.includes('class="fold-mark"'), 'group headers render a fold-mark span');
+  const g = m[1];
+  const wasShut = folded.has(g);
+  const mark = {textContent: wasShut ? '+' : '-'};
+  let shutState = wasShut;
+  const mockHeader = {
+    parentElement: {classList: {toggle(cls, val) { if (cls === 'shut') shutState = val; }}},
+    querySelector(sel) { return sel === '.fold-mark' ? mark : null; },
+  };
+  const tClick = performance.now();
+  toggleFactorGroup(g, mockHeader);
+  const dtClick = performance.now() - tClick;
+  eq(folded.has(g), !wasShut, 'toggling group flips folded state');
+  eq(shutState, !wasShut, 'toggling group updates .shut class on group container');
+  eq(mark.textContent, !wasShut ? '+' : '-', 'toggling group updates fold indicator text');
+  eq(html('#factors'), beforeHtml, 'toggling group updates in place without rebuilding #factors DOM');
+  ok(dtClick < 20, `toggling a group completes under 20ms (was ${dtClick.toFixed(1)}ms)`);
   RESET();
 });
 """
