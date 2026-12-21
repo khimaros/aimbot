@@ -132,6 +132,7 @@ llm:
 	cd research && ./propose --check
 	cd research && ./propose
 	cd research && ./score-sentiment
+	cd research && ./score-youtube-reviews
 .PHONY: llm
 
 # decide the proposals: shows the evidence for each and records the answer, so

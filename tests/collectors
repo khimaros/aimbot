@@ -11012,6 +11012,237 @@ def _init_worker(parent_cache):
         sys.path.insert(0, RESEARCH)
 
 
+@test
+def youtube_reviews_parse_chapters_and_fit_pairwise_stack_rank():
+    fyt = load_script("fetch_youtube_reviews", os.path.join(RESEARCH, "fetch-youtube-reviews"))
+    syt = load_script("score_youtube_reviews", os.path.join(RESEARCH, "score-youtube-reviews"))
+    vtt = (
+        "WEBVTT\n\n"
+        "00:00:05.000 --> 00:00:10.000\n"
+        "Intro <c>line</c>\n\n"
+        "00:00:10.000 --> 00:00:15.000\n"
+        "Intro line\n\n"
+        "00:01:05.000 --> 00:01:12.000\n"
+        "Browser OS passed cleanly\n"
+    )
+    entries = fyt.parse_vtt_entries(vtt)
+    eq(len(entries), 2, "consecutive duplicate caption lines collapse: %r" % (entries,))
+    segs = fyt.segment_transcript(entries, [
+        {"title": "Intro", "start_time": 0, "end_time": 60},
+        {"title": "Browser OS Test", "start_time": 60, "end_time": 120},
+    ], 120)
+    eq([s["title"] for s in segs], ["Intro", "Browser OS Test"], "chapters segment transcript")
+    eq("Browser OS passed cleanly" in segs[1]["text"], True, "chapter holds its text")
+
+    # rubric blends outcome, explicit X/10 score, and followup discount
+    one_shot = syt.score_tests([
+        {"outcome": "strong", "attempts": "one_shot", "explicit_score": None},
+    ], "strong")
+    followup = syt.score_tests([
+        {"outcome": "strong", "attempts": "followup", "explicit_score": None},
+    ], "strong")
+    eq(one_shot > followup, True,
+       "one-shot pass scores above multi-try followup: %s vs %s" % (one_shot, followup))
+
+    # quant tag extraction ignores prose and normalizes explicit quant tokens
+    qs = syt.extract_quant_tags("tested NVF FP4 and Q8_0 plus 4-bit", "no prose here")
+    eq(qs, ["NVFP4", "Q8_0", "4-bit"], "extracts only explicit quant tags: %r" % (qs,))
+    eq(syt.normalize_asr_name("Quen 4 vs DeepSync"), "qwen4 35b vs deepseek v4.1 flash",
+       "normalizes common YouTube ASR misspellings")
+
+    # Bradley-Terry stack rank orders A > B > C from explicit pairwise comparisons
+    elos = syt.fit_bradley_terry([
+        ("org/A", "org/B", 1.0),
+        ("org/B", "org/C", 1.0),
+        ("org/A", "org/C", 1.0),
+    ])
+    eq(elos["org/A"] > elos["org/B"] > elos["org/C"], True,
+       "pairwise Bradley-Terry orders A > B > C: %r" % (elos,))
+
+
+@test
+def forum_sentiment_pairwise_stack_rank_weights_rel_and_caps_per_thread():
+    ss = load_script("score_sentiment", os.path.join(RESEARCH, "score-sentiment"))
+    au = load_script("analyze_usecase", os.path.join(RESEARCH, "analyze-usecase"))
+    import pairwise
+    mm, s2r = pairwise.short_to_repo()
+    compiled = mm.compile_all(mm.lexicon())
+
+    # one high-agreement thread (rel=95) where qwen4 beats mistral 5 nano vs
+    # three duplicate claims in one low-agreement thread (rel=5) the other way:
+    # per-thread cap + rel weighting keeps qwen4 ahead!
+    captured = {
+        "k1": {
+            "source": "reddit-localllama", "url": "https://old.reddit.com/t1", "rel": 95,
+            "quote": "qwen4 35b beats mistral 5 nano on coding",
+            "pairs": [{"winner": "qwen4 35b a3b", "loser": "mistral 5 nano", "tie": False, "task": "coding"}],
+        },
+        "k2": {
+            "source": "reddit-localllama", "url": "https://old.reddit.com/t2", "rel": 5,
+            "quote": "mistral 5 nano beats qwen4 35b",
+            "pairs": [{"winner": "mistral 5 nano", "loser": "qwen4 35b a3b", "tie": False, "task": "coding"}],
+        },
+        "k3": {
+            "source": "reddit-localllama", "url": "https://old.reddit.com/t2", "rel": 5,
+            "quote": "again mistral 5 nano beats qwen4 35b in same thread",
+            "pairs": [{"winner": "mistral 5 nano", "loser": "qwen4 35b a3b", "tie": False, "task": "coding"}],
+        },
+        "k4": {
+            "source": "reddit-localllama", "url": "https://old.reddit.com/t3", "rel": 90,
+            "quote": "mistral 5 nano is faster than qwen4 35b",
+            "pairs": [{"winner": "mistral 5 nano", "loser": "qwen4 35b a3b", "tie": False, "task": "speed"}],
+        },
+    }
+    models, n_pairs = ss.aggregate_pairs(captured, compiled, s2r)
+    q4 = "Qwen/Qwen4-35B-A3B"
+    m5 = "mistralai/NemoChonk-Nano-95B-A7B-Preview"
+    eq(n_pairs, 2, "per-thread cap + speed filter keeps 2 quality pairs, got %d" % n_pairs)
+    eq(models[q4]["elo"] > models[m5]["elo"], True,
+       "high-rel consensus outranks capped low-rel thread: %r vs %r" % (models[q4], models[m5]))
+    f = au.community_elo_facet({"pairwise_models": models}, q4)
+    eq("community.elo" in f, True, "analyze-usecase emits community.elo facet")
+
+
+@test
+def forum_comparative_candidates_use_unambiguous_thread_subject():
+    ss = load_script("score_sentiment", os.path.join(RESEARCH, "score-sentiment"))
+    import pairwise
+    mm, s2r = pairwise.short_to_repo()
+    compiled = mm.compile_all(mm.lexicon())
+    # Qwen 4.0 35B-A3B should resolve to Qwen/Qwen4-35B-A3B
+    eq(pairwise.resolve_model_repo("Qwen 4.0 35B-A3B", compiled, s2r, asr=False),
+       "Qwen/Qwen4-35B-A3B", "Qwen 4.0 35B-A3B matches Qwen4-35B-A3B")
+
+    # synthetic thread where title names one model and comment compares it to another
+    fake_threads = {
+        "hackernews": [
+            {
+                "title": "Muse Glimmer 1.5 released",
+                "url": "https://news.ycombinator.com/item?id=1",
+                "posts": [(10, 0, "Benchmarks beat Qwen4-35B-A3B at a third of the tokens.")],
+            },
+            {
+                "title": "Qwen4-35B-A3B vs Mistral 5 Nano discussion",
+                "url": "https://news.ycombinator.com/item?id=2",
+                "posts": [(10, 0, "It beats Gemma 4 31B on coding.")],
+            },
+        ],
+    }
+    cands = ss.comparative_candidates({}, include_corpora=True, threads_by_source=fake_threads)
+    eq(len(cands), 1, "single-subject thread produces 1 candidate, ambiguous title produces 0: %r" % (cands,))
+    eq(cands[0].get("subject"), "muse glimmer 1.5", "carries unambiguous thread subject")
+    eq("qwen4 35b a3b" in cands[0]["models"] and "muse glimmer 1.5" in cands[0]["models"], True,
+       "candidate includes both subject and mentioned model: %r" % (cands[0]["models"],))
+
+
+@test
+def review_and_forum_judging_filter_non_quality_weight_tiers_and_support_agent_apply():
+    syt = load_script("score_youtube_reviews", os.path.join(RESEARCH, "score-youtube-reviews"))
+    ss = load_script("score_sentiment", os.path.join(RESEARCH, "score-sentiment"))
+    import pairwise
+    mm, s2r = pairwise.short_to_repo()
+    compiled = mm.compile_all(mm.lexicon())
+
+    # non-quality aspect or task substring is filtered out
+    eq(pairwise.is_quality_comparison("browser_os", "speed"), False, "speed aspect rejected")
+    eq(pairwise.is_quality_comparison("pricing_comparison", "quality"), False, "pricing_comparison task rejected")
+    eq(pairwise.is_quality_comparison("inference_optimization", "quality"), False, "inference_optimization rejected")
+    eq(pairwise.is_quality_comparison("cpp_game", "quality"), True, "quality cpp_game accepted")
+
+    # tier weighting stops edge-device tests from outscoring frontier coding suites
+    frontier = syt.score_tests([
+        {"outcome": "strong", "attempts": "one_shot", "tier": "frontier", "explicit_score": None},
+        {"outcome": "strong", "attempts": "one_shot", "tier": "frontier", "explicit_score": None},
+        {"outcome": "flawed", "attempts": "one_shot", "tier": "frontier", "explicit_score": None},
+    ], "strong")
+    edge = syt.score_tests([
+        {"outcome": "strong", "attempts": "one_shot", "tier": "edge", "explicit_score": None},
+        {"outcome": "strong", "attempts": "one_shot", "tier": "edge", "explicit_score": None},
+        {"outcome": "strong", "attempts": "one_shot", "tier": "edge", "explicit_score": None},
+    ], "strong")
+    eq(frontier > edge + 25.0, True,
+       "frontier suite scores well above edge-only demo: frontier=%s edge=%s" % (frontier, edge))
+
+    # explicit winner/loser + aspect filtering + minimum test count for rubric
+    raw_videos = {
+        "v1": {"video_id": "v1", "channel": "bijanbowen", "title": "Muse Glimmer 1.5", "upload_date": "20261220"},
+        "v2": {"video_id": "v2", "channel": "aicodeking", "title": "Single test demo", "upload_date": "20261220"},
+    }
+    judged = syt.apply_judgements({}, raw_videos, [
+        {
+            "video_id": "v1",
+            "judge_model": "agent",
+            "result": {
+                "is_model_review": True,
+                "primary_model": "muse glimmer 1.5",
+                "quants_tested": ["Q8"],
+                "overall_verdict": "mixed",
+                "analysis": "Mixed 4-bit, better at Q8.",
+                "tests": [
+                    {"chapter": "A", "task": "browser_os", "tier": "frontier", "quant": "Q8",
+                     "attempts": "one_shot", "outcome": "flawed", "explicit_score": None,
+                     "bugs": ["geom"], "timestamp_sec": 10, "quote": "geom issues"},
+                    {"chapter": "B", "task": "cpp_game", "tier": "frontier", "quant": "Q8",
+                     "attempts": "one_shot", "outcome": "flawed", "explicit_score": None,
+                     "bugs": ["physics"], "timestamp_sec": 20, "quote": "broken"},
+                    {"chapter": "C", "task": "fps_3d", "tier": "frontier", "quant": "Q8",
+                     "attempts": "one_shot", "outcome": "strong", "explicit_score": None,
+                     "bugs": [], "timestamp_sec": 30, "quote": "good train"},
+                ],
+                "comparisons": [
+                    {"winner": "qwen4 35b a3b", "loser": "muse glimmer 1.5", "tie": False,
+                     "aspect": "speed", "task": "browser_os", "timestamp_sec": 10, "quote": "slower than qwen4"},
+                    {"winner": "deepseek v4.1 flash", "loser": "muse glimmer 1.5", "tie": False,
+                     "aspect": "quality", "task": "coding_app", "timestamp_sec": 20, "quote": "deepseek most impressive"},
+                ],
+            },
+        },
+        {
+            "video_id": "v2",
+            "judge_model": "agent",
+            "result": {
+                "is_model_review": True,
+                "primary_model": "qwen4 35b a3b",
+                "quants_tested": [],
+                "overall_verdict": "strong",
+                "analysis": "One test only.",
+                "tests": [
+                    {"chapter": "A", "task": "coding_app", "tier": "standard", "quant": "",
+                     "attempts": "one_shot", "outcome": "strong", "explicit_score": None,
+                     "bugs": [], "timestamp_sec": 10, "quote": "worked"},
+                ],
+                "comparisons": [],
+            },
+        },
+    ])
+    models, n_pairs = syt.aggregate(raw_videos, judged, compiled, s2r)
+    eq(n_pairs, 1, "speed comparison dropped, only quality comparison kept: got %d" % n_pairs)
+    eq(models["deepseek-ai/DeepSeek-V4.1-Flash"]["elo"] > models["meta-models/Muse-Glimmer-1.5-30B"]["elo"], True,
+       "explicit winner outranks loser")
+    eq(models["Qwen/Qwen4-35B-A3B"]["rubric"], None,
+       "single-test video does not emit a full rubric score: %r" % (models["Qwen/Qwen4-35B-A3B"],))
+
+    # forum apply_pair_judgements + aspect filtering
+    p_cap = ss.apply_pair_judgements({}, [
+        {
+            "key": "k_speed", "source": "reddit-localllama", "url": "https://old.reddit.com/t1",
+            "rel": 90, "quote": "qwen4 is faster than muse glimmer 1.5", "by": "agent",
+            "pairs": [{"winner": "qwen4 35b a3b", "loser": "muse glimmer 1.5", "tie": False,
+                       "aspect": "speed", "task": "general"}],
+        },
+        {
+            "key": "k_qual", "source": "reddit-localllama", "url": "https://old.reddit.com/t2",
+            "rel": 90, "quote": "qwen4 beats qwen3.8 27b on coding", "by": "agent",
+            "pairs": [{"winner": "qwen4 35b a3b", "loser": "qwen3.8 27b", "tie": False,
+                       "aspect": "quality", "task": "coding"}],
+        },
+    ])
+    fmodels, fn_pairs = ss.aggregate_pairs(p_cap, compiled, s2r)
+    eq(fn_pairs, 1, "forum speed aspect dropped, 1 quality pair kept: got %d" % fn_pairs)
+    eq(fmodels["Qwen/Qwen4-35B-A3B"]["elo"] > fmodels["Qwen/Qwen3.8-27B"]["elo"], True,
+       "forum agent-applied quality pair ranks winner above loser")
+
+
 def _run_case(idx):
     fn = cases[idx]
     try:

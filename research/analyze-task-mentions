@@ -173,11 +173,32 @@ def threads_hf_discussions(d):
                    "posts": posts}
 
 
+def threads_youtube_reviews(d):
+    """One thread per chapter of an archived YouTube review transcript, linked
+    straight to its timestamp so every community quote opens at that exact test."""
+    for vid, v in sorted((d.get("videos") or {}).items()):
+        base = v.get("url") or ("https://www.youtube.com/watch?v=%s" % vid)
+        label = v.get("channel_label") or v.get("channel") or "youtube"
+        title = v.get("title") or vid
+        for ch in (v.get("chapters") or []):
+            t0 = int(ch.get("start_time") or 0)
+            ct = (ch.get("title") or "").strip()
+            text = (ch.get("text") or "").strip()
+            if not text:
+                continue
+            yield {
+                "title": "%s: %s (%s)" % (label, title, ct) if ct else "%s: %s" % (label, title),
+                "url": "%s&t=%ds" % (base, t0),
+                "posts": [(None, 0, text)],
+            }
+
+
 CORPORA = {
     "reddit-localllama": ("data/reddit-localllama.json", threads_reddit),
     "hackernews": ("data/hackernews.json", threads_hackernews),
     "level1techs": ("data/level1techs.json", threads_level1techs),
     "hf-discussions": ("data/hf-discussions.json", threads_hf_discussions),
+    "youtube-reviews": ("data/youtube-reviews.json", threads_youtube_reviews),
 }
 
 

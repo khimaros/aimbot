@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+
+"""Collect chapter-segmented English transcripts of hands-on local-LLM YouTube reviews.
+
+    ./fetch-youtube-reviews                       # all configured channels
+    ./fetch-youtube-reviews --channel bijanbowen  # one creator
+    ./fetch-youtube-reviews --limit 30            # latest N videos per channel
+    ./fetch-youtube-reviews --refresh             # re-fetch already cached video IDs
+
+Only videos whose title matches a model on the registry (`match-models`) have
+their captions downloaded. Already-captured videos are carried forward from
+`data/youtube-reviews.json` without touching YouTube again.
+"""
+
+import argparse
+import glob
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import capture  # noqa: E402
+
+OUT = "data/youtube-reviews.json"
+DEFAULT_LIMIT = 35
+SLEEP_BETWEEN_VIDEOS = 4.0
+MAX_DESC_CHARS = 4000
+FALLBACK_CHUNK_SEC = 240
+
+# creator id -> (display name, videos tab URL)
+CHANNELS = {
+    "bijanbowen": ("Bijan Bowen", "https://www.youtube.com/@bijanbowen/videos"),
+    "donatocapitella": ("Donato Capitella", "https://www.youtube.com/@donatocapitella/videos"),
+    "aicodeking": ("AI Code King", "https://www.youtube.com/@AICodeKing/videos"),
+    "fahdmirza": ("Fahd Mirza", "https://www.youtube.com/@fahdmirza/videos"),
+}
+
+VTT_TS_RE = re.compile(r"(\d+):(\d+):(\d+(?:\.\d+)?)\s*-->")
+TAG_RE = re.compile(r"<[^>]+>")
+WHITESPACE_RE = re.compile(r"\s+")
+
+
+def load_match_models():
+    spec = importlib.util.spec_from_loader(
+        "match_models",
+        importlib.machinery.SourceFileLoader("match_models", os.path.join(HERE, "match-models")),
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def parse_vtt_entries(text):
+    """Return [(start_sec, clean_line)] with consecutive duplicates collapsed."""
+    entries = []
+    t_start = 0.0
+    for raw in (text or "").splitlines():
+        m = VTT_TS_RE.match(raw)
+        if m:
+            h, mi, s = int(m.group(1)), int(m.group(2)), float(m.group(3))
+            t_start = h * 3600 + mi * 60 + s
+            continue
+        clean = WHITESPACE_RE.sub(" ", TAG_RE.sub("", raw)).strip()
+        if not clean or clean.startswith(("WEBVTT", "Kind:", "Language:", "NOTE")):
+            continue
+        if not entries or entries[-1][1] != clean:
+            entries.append((t_start, clean))
+    return entries
+
+
+def segment_transcript(entries, chapters, duration):
+    """Group VTT entries into chapter dicts; fall back to fixed time windows."""
+    if not entries:
+        return []
+    out = []
+    if chapters:
+        for ch in chapters:
+            t0 = float(ch.get("start_time") or 0)
+            t1 = float(ch.get("end_time") or duration or 1e9)
+            body = " ".join(s for t, s in entries if t0 <= t < t1)
+            body = WHITESPACE_RE.sub(" ", body).strip()
+            if body:
+                out.append({
+                    "title": (ch.get("title") or "").strip() or ("segment %ds" % int(t0)),
+                    "start_time": int(t0),
+                    "end_time": int(t1),
+                    "text": body,
+                })
+        return out
+    total = int(duration or (entries[-1][0] + 1))
+    t0 = 0
+    idx = 1
+    while t0 < total:
+        t1 = min(total, t0 + FALLBACK_CHUNK_SEC)
+        body = " ".join(s for t, s in entries if t0 <= t < t1)
+        body = WHITESPACE_RE.sub(" ", body).strip()
+        if body:
+            out.append({
+                "title": "part %d (%dm-%dm)" % (idx, t0 // 60, t1 // 60),
+                "start_time": t0,
+                "end_time": t1,
+                "text": body,
+            })
+            idx += 1
+        t0 = t1
+    return out
+
+
+def match_title_models(title, compiled):
+    """Return registry short names matched in a video title (longest match first)."""
+    hits = []
+    for short, rx in compiled.items():
+        m = rx.search(title)
+        if m:
+            hits.append((len(m.group(0)), short))
+    hits.sort(key=lambda x: (-x[0], x[1]))
+    return [short for _, short in hits]
+
+
+def list_channel_videos(url, limit):
+    """Return [(video_id, title)] for the latest `limit` uploads on a channel."""
+    r = subprocess.run(
+        ["yt-dlp", "--flat-playlist", "--playlist-end", str(limit),
+         "--print", "%(id)s\t%(title)s", url],
+        capture_output=True, text=True, timeout=60,
+    )
+    if r.returncode != 0:
+        print("  warn: yt-dlp listing failed for %s: %s" % (url, r.stderr.strip()),
+              file=sys.stderr)
+        return []
+    out = []
+    for line in r.stdout.splitlines():
+        vid, sep, title = line.partition("\t")
+        if sep and vid.strip() and title.strip():
+            out.append((vid.strip(), title.strip()))
+    return out
+
+
+def fetch_video_record(vid, channel_id, channel_label, matched_models):
+    """Download info.json and English VTT captions for one video into a temp dir."""
+    url = "https://www.youtube.com/watch?v=%s" % vid
+    with tempfile.TemporaryDirectory(prefix="aimbot-yt-") as tmp:
+        tpl = os.path.join(tmp, "%(id)s")
+        r = subprocess.run(
+            ["yt-dlp", "--skip-download", "--write-auto-sub", "--write-sub",
+             "--sub-lang", "en", "--sub-format", "vtt", "--write-info-json",
+             "-o", tpl, url],
+            capture_output=True, text=True, timeout=90,
+        )
+        info_path = os.path.join(tmp, "%s.info.json" % vid)
+        if r.returncode != 0 or not os.path.exists(info_path):
+            print("  skip %s: yt-dlp exit=%d" % (vid, r.returncode), file=sys.stderr)
+            return None
+        info = json.load(open(info_path))
+        vtts = sorted(glob.glob(os.path.join(tmp, "%s*.vtt" % vid)))
+        entries = parse_vtt_entries(open(vtts[0], errors="replace").read()) if vtts else []
+        duration = int(info.get("duration") or 0)
+        chapters = segment_transcript(entries, info.get("chapters") or [], duration)
+        if not chapters:
+            print("  skip %s: no English captions available" % vid, file=sys.stderr)
+            return None
+        return {
+            "video_id": vid,
+            "channel": channel_id,
+            "channel_label": channel_label,
+            "title": info.get("title") or "",
+            "upload_date": info.get("upload_date") or "",
+            "duration": duration,
+            "url": url,
+            "models": matched_models,
+            "primary_model": matched_models[0] if matched_models else "",
+            "description": (info.get("description") or "")[:MAX_DESC_CHARS],
+            "has_chapters": bool(info.get("chapters")),
+            "chapters": chapters,
+        }
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--channel", action="append", choices=sorted(CHANNELS),
+                    help="collect only the named channel(s)")
+    ap.add_argument("--limit", type=int, default=DEFAULT_LIMIT,
+                    help="latest videos to inspect per channel (default %d)" % DEFAULT_LIMIT)
+    ap.add_argument("--refresh", action="store_true",
+                    help="re-fetch already-captured video IDs")
+    ap.add_argument("--out", default=os.path.join(HERE, OUT),
+                    help="output json path")
+    args = ap.parse_args()
+
+    if not shutil.which("yt-dlp"):
+        print("yt-dlp not installed; keeping existing %s" % args.out, file=sys.stderr)
+        return
+
+    mm = load_match_models()
+    compiled = mm.compile_all(mm.lexicon())
+
+    prev = capture.previous(args.out) or {}
+    videos = dict(prev.get("videos") or {})
+
+    selected = args.channel or list(CHANNELS)
+    fetched = 0
+    matched_total = 0
+    for cid in selected:
+        label, url = CHANNELS[cid]
+        listing = list_channel_videos(url, args.limit)
+        print("%s (%d recent uploads)" % (label, len(listing)), file=sys.stderr)
+        for vid, title in listing:
+            hits = match_title_models(title, compiled)
+            if not hits:
+                continue
+            matched_total += 1
+            if not args.refresh and vid in videos and videos[vid].get("chapters"):
+                # keep cached transcript; refresh model match list if aliases grew
+                videos[vid]["models"] = hits
+                videos[vid]["primary_model"] = hits[0]
+                continue
+            rec = fetch_video_record(vid, cid, label, hits)
+            if rec:
+                videos[vid] = rec
+                fetched += 1
+                print("  + %s [%s] (%d chapters) %s"
+                      % (vid, hits[0], len(rec["chapters"]), title[:60]),
+                      file=sys.stderr)
+                if fetched % 5 == 0:
+                    capture.write(args.out, {
+                        "source": "youtube-reviews",
+                        "channels": {k: {"label": v[0], "url": v[1]} for k, v in CHANNELS.items()},
+                        "videos": videos,
+                    }, count=lambda d: len(d.get("videos") or {}),
+                        label="youtube reviews", sort_keys=True)
+                time.sleep(SLEEP_BETWEEN_VIDEOS)
+
+    payload = {
+        "source": "youtube-reviews",
+        "channels": {k: {"label": v[0], "url": v[1]} for k, v in CHANNELS.items()},
+        "videos": videos,
+    }
+    written, now, before = capture.write(
+        args.out, payload, count=lambda d: len(d.get("videos") or {}),
+        label="youtube reviews", sort_keys=True,
+    )
+    if not written:
+        print(capture.refused(args.out, now, before, "youtube reviews"), file=sys.stderr)
+        sys.exit(1)
+    print("youtube reviews: %d total videos (%d matched this pass, %d newly fetched)"
+          % (len(videos), matched_total, fetched), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

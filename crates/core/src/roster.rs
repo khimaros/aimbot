@@ -27,6 +27,14 @@ pub const KLD_RETENTION_C: f64 = 3.0;
 pub const KLD_RETENTION_P: f64 = 1.15;
 pub const KLD_REF_BPW_FLOOR: f64 = 8.0;
 pub const KLD_MAX_REF_FLOOR: f64 = 0.01;
+// dynamic mixed-precision protection uplift on the fitted curve (<4 bpw)
+// and low-bit agentic token-inflation tax in effective perf, calibrated from
+// multi-trial terminal-bench-mini / hard-3 sweeps
+pub const DYNAMIC_MIX_CEIL: f64 = 4.0;
+pub const DYNAMIC_MIX_BPW_MAX: f64 = 0.35;
+pub const TOKEN_TAX_CEIL: f64 = 4.0;
+pub const TOKEN_TAX_K: f64 = 2.5;
+pub const TOKEN_TAX_MAX: f64 = 2.0;
 pub const ARCH_NEFF_RATIO: f64 = 2.0;
 
 #[derive(Clone, Debug)]
@@ -389,6 +397,7 @@ pub struct Rung {
     pub real_bpw: Option<f64>,
     pub core_bpw: Option<f64>,
     pub lookup: Option<f64>,
+    pub dynamic_mix: bool,
     pub native_lossless: bool,
     pub has_mmproj: bool,
     pub native_readout: bool,
@@ -595,6 +604,7 @@ pub struct PerfEstimate {
     pub pp_prompt: Option<f64>,
     pub prompt_tok: f64,
     pub work_ctx: f64,
+    pub token_tax: f64,
     pub tier: &'static str,
 }
 
@@ -1212,6 +1222,10 @@ fn parse_model(idx: usize, v: &Value) -> Model {
                 real_bpw: a.get("real_bpw").and_then(Value::as_f64),
                 core_bpw: a.get("core_bpw").and_then(Value::as_f64),
                 lookup: a.get("lookup").and_then(Value::as_f64),
+                dynamic_mix: is_dynamic_protected(
+                    a.get("types"),
+                    a.get("lookup").and_then(Value::as_f64),
+                ),
                 native_lossless: a
                     .get("native_lossless")
                     .and_then(Value::as_bool)
@@ -2851,6 +2865,8 @@ impl Roster {
             "native"
         } else if self.arch_donor_for(m, q).is_some() {
             "arch"
+        } else if q.is_some_and(|r| r.dynamic_mix) {
+            "fitted-dynamic"
         } else {
             "fitted"
         }
@@ -2934,13 +2950,18 @@ impl Roster {
                 self.read_kld(&sib.points, n_eff, bpw)
             };
         }
-        self.read_fit(self.fit_of(m), n_eff, bpw)
+        let eff_bpw = if q.is_some_and(|r| r.dynamic_mix) {
+            dynamic_eff_bpw(bpw)
+        } else {
+            bpw
+        };
+        self.read_fit(self.fit_of(m), n_eff, eff_bpw)
     }
 
     pub fn retention_bpw(&self, m: &Model, q: &Rung) -> Option<f64> {
         if let Some(cb) = q.core_bpw
             && cb != 0.0
-            && self.curve_kind(m, Some(q)) == "fitted"
+            && matches!(self.curve_kind(m, Some(q)), "fitted" | "fitted-dynamic")
         {
             return Some(cb);
         }
@@ -3483,13 +3504,14 @@ impl Roster {
         let work_ctx = PERF_WORK_CTX.min(if want > 0.0 { want } else { cap_ctx });
         let tg_work = q.and_then(|rq| self.tg_at_with_bpw(m, rq, work_ctx, opts, bpw_override));
         let pp_prompt = self.pp_at_with(m, q, prompt_tok, opts);
+        let tax = self.token_tax(m, q, bpw_override);
         let (tps, ttft, gen_sec) = match (tg_work, pp_prompt) {
             (Some(tg), Some(pp)) => {
                 let tt = prompt_tok / pp;
-                let gn = PERF_GEN / tg;
+                let gn = (PERF_GEN * tax) / tg;
                 (PERF_GEN / (tt + gn), tt, gn)
             }
-            (Some(tg), None) => (tg, 0.0, PERF_GEN / tg),
+            (Some(tg), None) => (tg / tax, 0.0, (PERF_GEN * tax) / tg),
             (None, Some(pp)) => (pp / 16.0, prompt_tok / pp, 0.0),
             (None, None) => return None,
         };
@@ -3504,8 +3526,26 @@ impl Roster {
             pp_prompt,
             prompt_tok,
             work_ctx,
+            token_tax: tax,
             tier,
         })
+    }
+
+    fn token_tax(&self, m: &Model, q: Option<&Rung>, bpw_override: Option<f64>) -> f64 {
+        if m.native_low_bpw {
+            return 1.0;
+        }
+        let Some(rq) = q else {
+            return 1.0;
+        };
+        let bpw = bpw_override
+            .or_else(|| self.retention_bpw(m, rq))
+            .unwrap_or(16.0);
+        if bpw >= TOKEN_TAX_CEIL {
+            return 1.0;
+        }
+        let r = self.retention(bpw, m, Some(rq));
+        (1.0 + TOKEN_TAX_K * (1.0 - r).max(0.0)).min(TOKEN_TAX_MAX)
     }
 
     pub fn rung_keeps(&self, m: &Model, exp: Option<&Rung>) -> Option<f64> {
@@ -4834,6 +4874,7 @@ impl Roster {
             real_bpw: None,
             core_bpw: None,
             lookup: None,
+            dynamic_mix: false,
             native_lossless: false,
             has_mmproj: false,
             native_readout: false,
@@ -5118,6 +5159,7 @@ impl Roster {
                             "ppPrompt": p.pp_prompt,
                             "promptTok": p.prompt_tok,
                             "workCtx": p.work_ctx,
+                            "tokenTax": p.token_tax,
                             "tier": p.tier,
                         })
                     })
@@ -5199,6 +5241,19 @@ impl Roster {
                 "srcKind": if sib.donor_kind == "measured" { "measured" } else { "proxy" },
                 "srcRepo": sib.donor_repo,
                 "srcIdx": sib.src_idx,
+            });
+        }
+        if q.is_some_and(|r| r.dynamic_mix) {
+            let pts: Vec<(f64, f64)> = self
+                .fit_of(m)
+                .iter()
+                .map(|&(b, _)| (b, self.read_fit(self.fit_of(m), n_eff, dynamic_eff_bpw(b))))
+                .collect();
+            return json!({
+                "kind": "fitted-dynamic",
+                "points": pts,
+                "nEff": n_eff,
+                "srcKind": "fitted-dynamic",
             });
         }
         json!({
@@ -5325,4 +5380,65 @@ impl Roster {
 
 pub fn col_def(k: &str) -> Option<&'static ColumnDef> {
     COLUMNS.iter().find(|c| c.k == k)
+}
+
+/// effective bpw uplift for dynamically protected mixed-precision rungs (<4 bpw).
+fn dynamic_eff_bpw(bpw: f64) -> f64 {
+    if bpw < DYNAMIC_MIX_CEIL {
+        bpw + DYNAMIC_MIX_BPW_MAX * ((DYNAMIC_MIX_CEIL - bpw) / 2.0).clamp(0.0, 1.0)
+    } else {
+        bpw
+    }
+}
+
+/// true when the tensor table shows genuine multi-tier dynamic mixed-precision
+/// quantization with protected high-bit (>= Q5) tensors rather than a uniform
+/// low-bit quant plus lookup/norm layers.
+fn is_dynamic_protected(types: Option<&Value>, lookup: Option<f64>) -> bool {
+    let Some(map) = types.and_then(Value::as_object) else {
+        return false;
+    };
+    let mut entries: Vec<(&str, f64)> = map
+        .iter()
+        .filter_map(|(k, v)| v.as_f64().map(|s| (k.as_str(), s)))
+        .collect();
+    if let Some(lk) = lookup.filter(|&v| v > 0.05)
+        && let Some((idx, _)) = entries
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, s))| *s >= lk - 0.005 && (*s - lk) <= 0.15)
+            .min_by(|(_, a), (_, b)| (a.1 - lk).abs().total_cmp(&(b.1 - lk).abs()))
+    {
+        entries[idx].1 = (entries[idx].1 - lk).max(0.0);
+    }
+    let mut tiers = 0usize;
+    let mut total_core = 0.0;
+    let mut max_core = 0.0_f64;
+    let mut high_share = 0.0;
+    for (k, share) in entries {
+        if matches!(k, "F32" | "F64" | "I8" | "I16" | "I32" | "I64") || share < 0.0005 {
+            continue;
+        }
+        tiers += 1;
+        total_core += share;
+        if share > max_core {
+            max_core = share;
+        }
+        if matches!(
+            k,
+            "BF16"
+                | "F16"
+                | "Q8_0"
+                | "Q8_1"
+                | "Q8_K"
+                | "F8_E4M3"
+                | "Q6_K"
+                | "Q5_K"
+                | "Q5_0"
+                | "Q5_1"
+        ) {
+            high_share += share;
+        }
+    }
+    tiers >= 3 && total_core > 0.0 && (max_core / total_core) <= 0.75 && high_share >= 0.005
 }

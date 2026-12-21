@@ -51,7 +51,7 @@ prebuilt binaries (`aimbot-vX.Y.Z-<target>.tar.gz`), `data.json`, `runtime.json`
 
 calling `aimbot` with no subcommand (or with query flags) runs the same fit, KV cache, retention, and scoring engine as the web dashboard.
 
-- **defaults**: match the dashboard (128 GiB memory, 12 GiB reserve, 128k context, 4 slots, `max q8` cap, language models that fit on default runtimes, all license tiers).
+- **defaults**: match the dashboard (128 GiB memory, 12 GiB reserve, 128k context, 2 slots, `max q8` cap, language models that fit on default runtimes, all license tiers).
 - **overrides**: passing `--modality`, `--flag`, `--engine`, or `--license` replaces that default; `--all` clears all filters; `--ram 0` removes memory limits.
 - **parameter bounds**: `--min-params` and `--max-params` filter by model parameter class (excluding entries with no published parameter count).
 - **filter accounting**: the footer lists each active filter and how many models it hides on its own.

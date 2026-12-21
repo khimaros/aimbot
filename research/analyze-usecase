@@ -228,6 +228,8 @@ SOURCES = {
     "verdict": {"label": "verdict, measured here",
                 "file": "data/verdict.json",
                 "url": "https://github.com/khimaros/verdict"},
+    "reviews": {"label": "hands-on video reviews",
+                "file": "data/youtube-review-scores.json"},
 }
 
 # what a strong facet implies the model is FOR. only the axes where a high
@@ -1000,6 +1002,73 @@ def image_facets(board, lm, ids, lm_edit=None, showdown=None):
     return out
 
 
+def community_elo_facet(sent_llm, repo):
+    """Thread-weighted pairwise forum comparison elo from score-sentiment."""
+    out = {}
+    m = (sent_llm.get("pairwise_models") or {}).get(repo)
+    if not m or m.get("elo") is None:
+        return out
+    rcpts = m.get("receipts") or []
+    note = "%d forum comparison(s) (%dW/%dL/%dT)" % (
+        m.get("comparisons") or 0, m.get("wins") or 0,
+        m.get("losses") or 0, m.get("ties") or 0,
+    )
+    r = ref("community", repo, note)
+    r["file"] = "data/sentiment-llm.json"
+    if rcpts and rcpts[0].get("url"):
+        r["url"] = rcpts[0]["url"]
+    out["community.elo"] = {
+        "value": float(m["elo"]),
+        "label": "forum comparison elo",
+        "unit": "elo",
+        "group": "community",
+        "ref": r,
+    }
+    return out
+
+
+def review_facets(reviews_doc, repo):
+    """Qualitative hands-on video review rubric and cross-model comparison elo."""
+    out = {}
+    m = (reviews_doc.get("models") or {}).get(repo)
+    if not m:
+        return out
+    receipts = m.get("receipts") or []
+    latest_url = receipts[0].get("url") if receipts else None
+    creators = ", ".join(m.get("creators") or [])
+    note = "%d video(s), %d test(s)%s" % (
+        m.get("videos") or 0, m.get("tests") or 0,
+        (" (%s)" % creators) if creators else "",
+    )
+    r = ref("reviews", repo, note)
+    if latest_url:
+        r["url"] = latest_url
+    if m.get("rubric") is not None:
+        out["reviews.rubric"] = {
+            "value": float(m["rubric"]),
+            "label": "hands-on review rubric (0-100)",
+            "unit": "score",
+            "group": "hands-on reviews",
+            "ref": r,
+        }
+    if m.get("elo") is not None:
+        elo_note = "%d pairwise comparison(s)%s" % (
+            m.get("comparisons") or 0,
+            (" (%s)" % creators) if creators else "",
+        )
+        relo = ref("reviews", repo, elo_note)
+        if latest_url:
+            relo["url"] = latest_url
+        out["reviews.elo"] = {
+            "value": float(m["elo"]),
+            "label": "hands-on comparison elo",
+            "unit": "elo",
+            "group": "hands-on reviews",
+            "ref": relo,
+        }
+    return out
+
+
 def build(bt, registry):
     """One record per registry model, plus the cohort percentiles across them."""
     aa, epoch = load("artificial-analysis"), load("epoch")
@@ -1017,6 +1086,8 @@ def build(bt, registry):
     livebench2 = load("livebench2")
     seal = load("seal")
     measured = load("verdict")
+    reviews_doc = load("youtube-review-scores")
+    sent_llm = load("sentiment-llm")
 
     lm_doc = load("lmarena")
 
@@ -1056,6 +1127,8 @@ def build(bt, registry):
         facets.update(livebench2_facets(livebench2, ids))
         facets.update(seal_facets(seal, ids))
         facets.update(verdict_facets(measured, m))
+        facets.update(review_facets(reviews_doc, repo))
+        facets.update(community_elo_facet(sent_llm, repo))
         rating = bt.lmarena_score(ids)
         if rating is not None:
             facets["lmarena.rating"] = {
@@ -1099,10 +1172,12 @@ def build(bt, registry):
                    ("advertised_active_b",
                     entry.get("activeParameters") or cparams.get("params_active_b")))
                   if v is not None}
+        rev = (reviews_doc.get("models") or {}).get(repo)
         models[repo] = {"name": short, "kind": m.get("kind", "text"),
                         "params": params,
                         "facets": facets, "languages": langs,
                         "community": (sent.get(short) or {}).get("by_source") or {},
+                        "reviews": rev,
                         "tasks": (sent.get(short) or {}).get("tasks_all") or {}}
     add_percentiles(models)
     for rec in models.values():

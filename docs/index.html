@@ -1198,6 +1198,8 @@ let bestPerf = false;              // pick fastest fitting rung instead of highe
 const PERF_GEN = 512;
 const NATIVE_LOSSLESS_SRC = {source: 'native checkpoint precision (lossless MXFP4/BF16 weights)',
                              file: 'scripts/build-viewer'};
+const DYNAMIC_FITTED_SRC = {source: 'fitted dynamic mixed-precision curve (protected >=Q5 tensors)',
+                            file: 'crates/core/src/roster.rs'};
 
 // decode, prefill, and aggregate interactive turn performance (computed in rust/wasm).
 function tgAt(m, q, ctx, opts) {
@@ -1254,6 +1256,7 @@ function curveFor(m, q) {
   const src = c.srcKind === 'measured' ? ((r.measured || {})[c.srcRepo] || [])[c.srcIdx]
     : c.srcKind === 'proxy' ? ((r.proxies || {})[c.srcRepo] || [])[c.srcIdx]
     : c.srcKind === 'native' ? NATIVE_LOSSLESS_SRC
+    : c.srcKind === 'fitted-dynamic' ? DYNAMIC_FITTED_SRC
     : r.fitted;
   const out = {points: c.points, kind: c.kind, src, fit: fitOf(m), nEff: c.nEff,
                _m: m, _q: rq, _hasRung: hasRung};
@@ -1741,6 +1744,7 @@ const COLUMNS = [
        + ` + ${PERF_GEN} reply ${num(p.gen, 1)}s @ ${ctxLabel(p.workCtx)} ctx`
        + (p.tgWork ? `; decode ${tps(p.tgWork)} t/s` : '')
        + (p.ppPrompt ? `, prefill ${tps(p.ppPrompt)} t/s` : '')
+       + (p.tokenTax && p.tokenTax > 1.01 ? `; x${num(p.tokenTax, 2)} low-bit token tax` : '')
        + `; ${p.tier})`;
      return `<td class="n dim" title="${esc(tip)}">~${tps(p.tps)}`
        + (badge ? `<span class="sub">${badge}</span>` : '') + '</td>';
@@ -2582,7 +2586,7 @@ const factorApplies = k => relevant(k)
 // over a roster of synthesis models -- ranking them by chatter under a heading
 // that says code. the community preset weights nothing else and is unaffected:
 // it falls through to the empty case below.
-const CROSSCUTTING = /^(?:community|card)\./;
+const CROSSCUTTING = /^(?:community|card|reviews)\./;
 
 function presetFits(key) {
   const w = PRESETS[key].w();
@@ -3762,10 +3766,38 @@ function evidenceTable(m, evidence) {
     }).join('') + '</tbody></table>';
 }
 
+function reviewsSection(m) {
+  const rv = m.reviews;
+  if (!rv || !(rv.receipts || []).length) return '';
+  const quants = (rv.quants_tested || []).length
+    ? ` &middot; quants: ${esc(rv.quants_tested.join(', '))}` : '';
+  const head = `<h3>hands-on video reviews <span class="faint">`
+    + (rv.rubric != null ? `rubric ${num(rv.rubric, 1)}/100` : '')
+    + (rv.elo != null ? `${rv.rubric != null ? ' &middot; ' : ''}comparison elo ${Math.round(rv.elo)}` : '')
+    + ` (${rv.videos} video${rv.videos === 1 ? '' : 's'}, ${rv.tests || 0} test${rv.tests === 1 ? '' : 's'}${quants})</span></h3>`;
+  const clsOf = o => o === 'strong' ? 'ok' : o === 'fail' ? 'bad' : 'dim';
+  return head + rv.receipts.map(r => {
+    const tests = (r.tests || []).map(t => `<a class="chip ${clsOf(t.outcome)}" href="${esc(t.url)}"`
+      + ` target="_blank" rel="noopener" data-help="${esc((t.quote || t.chapter) + (t.quant ? ' (' + t.quant + ')' : ''))}">`
+      + `${esc(t.chapter || t.task)}: ${esc(t.outcome)}`
+      + (t.quant ? ` <span class="faint">${esc(t.quant)}</span>` : '')
+      + (t.explicit_score != null ? ` ${num(t.explicit_score, 1)}/10` : '')
+      + '</a>').join(' ');
+    const rQuants = (r.quants_tested || []).length
+      ? ` &middot; quants: ${esc(r.quants_tested.join(', '))}` : '';
+    return `<div class="quote">${esc(r.analysis || r.title)}`
+      + (tests ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px">${tests}</div>` : '')
+      + `<span class="src"><a href="${esc(r.url)}" target="_blank" rel="noopener">`
+      + `${esc(r.channel_label || r.channel)}: ${esc(r.title)}</a>`
+      + rQuants
+      + ` &middot; verdict ${esc(r.verdict || '-')} (${num(r.rubric, 1)})</span></div>`;
+  }).join('');
+}
+
 // every forum in one place: the counts, then the sentences behind them
 function tabCommunity(m) {
   // the numbers, then what people use it for, then the sentences behind both
-  let out = communitySection(m);
+  let out = reviewsSection(m) + communitySection(m);
   const tasks = Object.entries(m.tasks || {}).sort((a, b) => b[1].n - a[1].n);
   if (tasks.length) {
     const forums = Object.keys(m.community);
@@ -4043,6 +4075,9 @@ const curveLabel = (c, m) => c.kind === 'measured'
   ? '<b>native lossless checkpoint</b> &middot; bit-exact against base weights'
   : c.kind === 'arch'
   ? `<b>same-architecture sibling</b> &middot; ${esc(c.donorRepo || '')} (${esc(c.donorKind || 'measured')})`
+  : c.kind === 'fitted-dynamic'
+  ? `<b>fitted dynamic mixed-precision</b> &middot; protected &gt;=Q5 tensors (${m.n_eff && m.facts.params_total_b
+      ? `${num(m.n_eff, 1)}b effective` : '32b curve'})`
   : c.kind === 'median' ? 'the median of every measured sweep'
   : `fitted for ${m.n_eff && m.facts.params_total_b
       ? (Math.abs(m.n_eff - m.facts.params_total_b) > 0.5
@@ -4069,7 +4104,7 @@ const CURVE_TICKS = [1, 2, 4, 8, 16];
 // on every rung the model publishes. below the lowest bits the curve measured
 // the line is dashed, because there it holds a value rather than predicting one
 const curveInk = c => c.kind === 'measured' ? 'var(--live)'
-  : (c.kind === 'kld' || c.kind === 'native' || c.kind === 'arch') ? 'var(--accent)' : 'var(--dim)';
+  : (c.kind === 'kld' || c.kind === 'native' || c.kind === 'arch' || c.kind === 'fitted-dynamic') ? 'var(--accent)' : 'var(--dim)';
 const curveFloor = c => (c.kind === 'measured' || c.kind === 'kld' || c.kind === 'arch'
   ? c.fit : c.points)[0][0];
 
@@ -5642,7 +5677,7 @@ const NUM_BOXES = [
    opts: () => CTX_PRESETS.map(c => ({v: c ? ctxLabel(c) : 'any', sub: c ? c.toLocaleString() + ' tokens' : 'no limit'}))},
   {sel: '#slots', key: 'slots', fmt: () => String(slots),
    parse: parseSlots,
-   opts: () => SLOTS_PRESETS.map(n => ({v: String(n), sub: n === 1 ? '1 slot' : n + ' parallel slots' + (n === (DEFAULT_HARDWARE.slots || 4) ? ' (default)' : '')}))},
+   opts: () => SLOTS_PRESETS.map(n => ({v: String(n), sub: n === 1 ? '1 slot' : n + ' parallel slots' + (n === (DEFAULT_HARDWARE.slots || 2) ? ' (default)' : '')}))},
   {sel: '#floor', key: 'floor', fmt: () => fmtBpwInput(floor, FLOORS),
    parse: s => parseBpwInput(s, FLOORS),
    opts: () => FLOORS.map(([k, bpw, label]) => ({v: k === 'none' ? 'any' : String(bpw), sub: label}))},

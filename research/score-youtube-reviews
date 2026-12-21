@@ -1,0 +1,628 @@
+#!/usr/bin/env python3
+
+"""Score captured YouTube hands-on review transcripts into a qualitative leaderboard.
+
+    ./score-youtube-reviews                     # score unscored videos + aggregate
+    ./score-youtube-reviews --channel bijanbowen
+    ./score-youtube-reviews --model mistral-5-nano:MXFP4
+    ./score-youtube-reviews --pending out.json  # export unscored videos for agent judging
+    ./score-youtube-reviews --apply out.json    # validate + merge agent judgements
+    ./score-youtube-reviews --verify            # print every extracted comparison + quote
+    ./score-youtube-reviews --aggregate         # re-aggregate without LLM calls
+    ./score-youtube-reviews --report            # print qualitative leaderboard
+
+Each video is judged once through `llm.py` with a strict JSON schema extracting
+per-chapter hands-on test outcomes, quant tested, one-shot vs follow-up status,
+narrated bugs, verbatim timestamped quotes, and explicit pairwise comparisons.
+Results are cached by video ID and prompt hash in `data/youtube-review-scores.json`.
+"""
+
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import capture  # noqa: E402
+import llm  # noqa: E402
+import pairwise  # noqa: E402
+
+IN = os.path.join(HERE, "data/youtube-reviews.json")
+OUT = os.path.join(HERE, "data/youtube-review-scores.json")
+# full 45-minute transcripts fit comfortably inside modern 128k contexts;
+# truncating at 18k dropped the back half of Bijan's tests and Results Overview
+MAX_TRANSCRIPT_CHARS = 80000
+ANSWER_TOKENS = 4096
+DEFAULT_WORKERS = 4
+
+OUTCOME_SCORE = {"strong": 100.0, "flawed": 65.0, "partial": 35.0, "fail": 0.0}
+VERDICT_SCORE = {"strong": 90.0, "good": 72.0, "mixed": 50.0, "weak": 25.0}
+TIER_WEIGHT = {"frontier": 1.0, "standard": 0.75, "edge": 0.35}
+FOLLOWUP_MULT = 0.85
+MIN_RUBRIC_TESTS = 3
+DEFAULT_JUDGE_MODEL = "mistral-5-nano:MXFP4"
+DEFAULT_THINKING_EFFORT = "low"
+
+# re-exported from pairwise for callers/tests
+NON_QUALITY_CMP_TASKS = pairwise.NON_QUALITY_CMP_TASKS
+normalize_asr_name = pairwise.normalize_asr_name
+short_to_repo = pairwise.short_to_repo
+fit_bradley_terry = pairwise.fit_bradley_terry
+
+# explicit quant tags mentioned in transcripts, chapter titles, or LLM quant fields
+QUANT_TAG_RE = re.compile(
+    r"\b(?:(?:UD|AD|AP)-)?(?:I?Q\d(?:_[A-Z0-9]+)*|MXFP4(?:_MOE)?|NVFP4|FP8|BF16|F16|INT4|INT8)\b"
+    r"|\b([2468])[\s-]?bit\b",
+    re.I,
+)
+# normalize ASR variants like "NVF FP4" -> "NVFP4" before quant scanning
+QUANT_ASR_FIXES = [
+    (r"\bnvf\s*fp4\b", "NVFP4"),
+    (r"\bmxf\s*p4\b", "MXFP4"),
+    (r"\bi[\s-]*matrix\b", "imatrix"),
+]
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "is_model_review": {"type": "boolean"},
+        "primary_model": {"type": "string"},
+        "quants_tested": {"type": "array", "items": {"type": "string"}},
+        "overall_verdict": {"type": "string", "enum": ["strong", "good", "mixed", "weak"]},
+        "analysis": {"type": "string"},
+        "tests": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "chapter": {"type": "string"},
+                    "task": {
+                        "type": "string",
+                        "enum": [
+                            "browser_os", "cpp_game", "fps_3d", "robot_arm",
+                            "ml_opt", "coding_app", "blender_godot", "racing_sim",
+                            "hardware_bench", "agentic_cli", "vision_multimodal", "other",
+                        ],
+                    },
+                    "tier": {"type": "string", "enum": ["frontier", "standard", "edge"]},
+                    "quant": {"type": "string"},
+                    "attempts": {"type": "string", "enum": ["one_shot", "followup", "unknown"]},
+                    "outcome": {"type": "string", "enum": ["strong", "flawed", "partial", "fail"]},
+                    "explicit_score": {"type": ["number", "null"]},
+                    "bugs": {"type": "array", "items": {"type": "string"}},
+                    "timestamp_sec": {"type": "integer"},
+                    "quote": {"type": "string"},
+                },
+                "required": [
+                    "chapter", "task", "tier", "quant", "attempts", "outcome",
+                    "explicit_score", "bugs", "timestamp_sec", "quote",
+                ],
+                "additionalProperties": False,
+            },
+        },
+        "comparisons": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "winner": {"type": "string"},
+                    "loser": {"type": "string"},
+                    "tie": {"type": "boolean"},
+                    "aspect": {"type": "string", "enum": ["quality", "speed", "cost", "other"]},
+                    "task": {"type": "string"},
+                    "timestamp_sec": {"type": "integer"},
+                    "quote": {"type": "string"},
+                },
+                "required": ["winner", "loser", "tie", "aspect", "task", "timestamp_sec", "quote"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": [
+        "is_model_review", "primary_model", "quants_tested",
+        "overall_verdict", "analysis", "tests", "comparisons",
+    ],
+    "additionalProperties": False,
+}
+
+SYSTEM = (
+    "You extract factual, hands-on evaluation outcomes from a complete YouTube "
+    "local-LLM review transcript. Answer ONLY with the requested JSON object in ASCII.\n"
+    "- Ignore clickbait titles (e.g. 'INSANE') and judge strictly from what worked "
+    "or failed during the actual tests.\n"
+    "- Set `is_model_review` to false if the video is news commentary, hardware or "
+    "quantization setup/benchmark tutorial (e.g. Strix Halo toolbox guide), workflow "
+    "tutorial (e.g. reverse engineering app guide), or sponsored app demo (e.g. Oxylabs) "
+    "rather than a hands-on quality evaluation of the model.\n"
+    "- `quants_tested` must contain ONLY explicit quantization tags spoken or named "
+    "(e.g. 'Q4_K_M', 'UD-Q4_K_XL', 'Q8_0', 'Q4', 'Q8', 'NVFP4', 'MXFP4', 'FP8', '4-bit'), "
+    "never prose sentences; use [] if none are mentioned.\n"
+    "- `analysis` is a concise 1-2 sentence factual summary covering the whole video, "
+    "including late chapters and closing thoughts.\n"
+    "- For `tests`, extract EVERY hands-on evaluation chapter from start to finish "
+    "(skip intros, sponsors, setup, benchmark chart recaps, and outros). Rate `outcome` "
+    "on an ABSOLUTE capability bar, NOT 'good for a tiny model' or 'good for 4-bit': "
+    "`strong` only when it worked cleanly; `flawed` when it worked with notable bugs, "
+    "inverted controls, or geometry/UI glitches; `partial` when half-working; `fail` "
+    "when broken/stuck/unusable. Tag each test's difficulty `tier`: `frontier` for "
+    "complex multi-file apps, 3D games, Blender/Godot, Browser OS, robotics, or ML opt; "
+    "`standard` for single-file coding, vision, reasoning, or office tasks; `edge` for "
+    "tiny-model demos (Arduino, simple voice/file search).\n"
+    "- Record `attempts` as `followup` when the reviewer mentions a 2nd/3rd try or "
+    "follow-up prompt; `one_shot` for first-try results; else `unknown`.\n"
+    "- Fill `explicit_score` ONLY when the reviewer speaks a 0..10 score (e.g. '7 out "
+    "of 10' -> 7.0); never put 0-100 benchmark percentages there (use null instead).\n"
+    "- For `comparisons`, record ONLY explicit, substantiated head-to-head comparisons "
+    "spoken by the reviewer (never invent comparisons from lists, questions, or vague "
+    "mentions). Put the STRONGER/PREFERRED model in `winner` and the WEAKER model in "
+    "`loser` (set `tie: true` ONLY when explicitly equated). DOUBLE-CHECK polarity: "
+    "'Qwen 3.8 27B may have edged this out' => winner='Qwen 3.8 27B', loser=primary_model; "
+    "'only saw this with DeepSeek, by far the most impressive' => winner='DeepSeek', "
+    "loser=primary_model. Classify `aspect` strictly: `quality` for output/capability, "
+    "`speed` for tok/s or coding duration, `cost` for API pricing, `other` for size/VRAM.\n"
+    "- Keep `quote` short (<140 chars), verbatim from the transcript, with the "
+    "chapter's `timestamp_sec`."
+)
+
+
+def resolve_model_repo(name, compiled, s2r, allow_anchors=False):
+    return pairwise.resolve_model_repo(name, compiled, s2r, asr=True, allow_anchors=allow_anchors)
+
+
+def extract_quant_tags(*texts):
+    """Return sorted unique explicit quant tags mentioned across texts."""
+    found = []
+    seen = set()
+    for raw in texts:
+        if not raw:
+            continue
+        s = str(raw)
+        for pat, repl in QUANT_ASR_FIXES:
+            s = re.sub(pat, repl, s, flags=re.I)
+        for m in QUANT_TAG_RE.finditer(s):
+            if m.group(1):
+                tag = "%s-bit" % m.group(1)
+            else:
+                tag = m.group(0).upper()
+            if tag not in seen:
+                seen.add(tag)
+                found.append(tag)
+    return found
+
+
+def build_prompt(video):
+    """Format a video's chapters and transcript for structured extraction."""
+    lines = [
+        "Channel: %s" % video.get("channel_label", ""),
+        "Title: %s" % video.get("title", ""),
+        "Upload date: %s" % video.get("upload_date", ""),
+        "Candidate registry model(s) from title: %s" % ", ".join(video.get("models") or []),
+        "",
+        "Chapters and transcript:",
+    ]
+    used = 0
+    for ch in video.get("chapters") or []:
+        head = "[t=%ds] %s" % (int(ch.get("start_time") or 0), ch.get("title") or "")
+        body = (ch.get("text") or "").strip()
+        if used + len(body) > MAX_TRANSCRIPT_CHARS:
+            rem = max(0, MAX_TRANSCRIPT_CHARS - used)
+            if rem < 200:
+                break
+            body = body[:rem]
+        lines.append(head)
+        lines.append(body)
+        lines.append("")
+        used += len(body)
+    return "\n".join(lines)
+
+
+def prompt_hash(prompt):
+    key = json.dumps({"s": SYSTEM, "p": prompt, "schema": SCHEMA}, sort_keys=True)
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+
+
+def score_tests(tests, overall_verdict):
+    """Compute a 0..100 frontier-calibrated hands-on rubric from test chapters."""
+    vals = []
+    for t in tests or []:
+        base = OUTCOME_SCORE.get(t.get("outcome"), 50.0)
+        exp = t.get("explicit_score")
+        if isinstance(exp, (int, float)) and 0.0 <= exp <= 10.0:
+            base = 0.5 * base + 0.5 * (float(exp) * 10.0)
+        if t.get("attempts") == "followup":
+            base *= FOLLOWUP_MULT
+        tier_mult = TIER_WEIGHT.get(t.get("tier") or "frontier", 1.0)
+        vals.append(base * tier_mult)
+    if vals:
+        return round(sum(vals) / len(vals), 1)
+    return VERDICT_SCORE.get(overall_verdict, 50.0)
+
+
+def apply_judgements(judged, videos, entries):
+    """Validate and merge agent-authored (or imported) video judgements."""
+    out = dict(judged or {})
+    for item in entries or []:
+        vid = item.get("video_id")
+        res = item.get("result")
+        if not vid or not isinstance(res, dict):
+            raise ValueError("judgement item missing video_id or result dict: %r" % (item,))
+        if "is_model_review" not in res or "comparisons" not in res or "tests" not in res:
+            raise ValueError("judgement %s missing required schema fields" % vid)
+        video = (videos or {}).get(vid) or {}
+        ph = item.get("prompt_hash") or (prompt_hash(build_prompt(video)) if video else "")
+        out[vid] = {
+            "video_id": vid,
+            "channel": item.get("channel") or video.get("channel") or "",
+            "prompt_hash": ph,
+            "judge_model": item.get("judge_model") or "agent",
+            "result": res,
+        }
+    return out
+
+
+def refine_checkpoint_repo(repo, video, compiled, s2r):
+    """Disambiguate a base-family match using description + intro chapters.
+
+    A video titled "The New DeepSeek V4.1 Flash" often names the specific point
+    release ("1214") in its intro or description rather than its title.
+    """
+    if not repo or not video:
+        return repo
+    short = next((s for s, r in s2r.items() if r == repo), None)
+    if not short:
+        return repo
+    siblings = [
+        (s, r, s[len(short) + 1:].strip())
+        for s, r in s2r.items()
+        if s.startswith(short + " ") and len(s[len(short) + 1:].strip()) >= 2
+    ]
+    if not siblings:
+        return repo
+    intro = " ".join(
+        [video.get("title") or "", video.get("description") or ""]
+        + [(ch.get("text") or "") for ch in (video.get("chapters") or [])[:2]]
+    )
+    for sib_short, sib_repo, suffix in sorted(siblings, key=lambda x: -len(x[0])):
+        rx = compiled.get(sib_short)
+        if rx and rx.search(intro):
+            return sib_repo
+        if re.search(r"\b%s\b" % re.escape(suffix), intro, re.I):
+            return sib_repo
+    return repo
+
+
+def aggregate(videos, judged, compiled, s2r):
+    """Aggregate per-video extractions into per-model rubric + pairwise Elo."""
+    by_model = {}
+    pairs = []
+    for vid, entry in sorted(judged.items()):
+        v = videos.get(vid) or {}
+        res = entry.get("result") or {}
+        if not res.get("is_model_review"):
+            continue
+        repo = (resolve_model_repo(res.get("primary_model"), compiled, s2r)
+                or resolve_model_repo(v.get("primary_model"), compiled, s2r))
+        repo = refine_checkpoint_repo(repo, v, compiled, s2r)
+        if not repo:
+            continue
+        tests = res.get("tests") or []
+        rubric = score_tests(tests, res.get("overall_verdict")) if len(tests) >= MIN_RUBRIC_TESTS else None
+        rec = by_model.setdefault(repo, {
+            "scores": [], "creators": set(), "tests": 0, "receipts": [],
+            "comparisons_count": 0,
+        })
+        if rubric is not None:
+            rec["scores"].append(rubric)
+        if v.get("channel"):
+            rec["creators"].add(v["channel"])
+        rec["tests"] += len(tests)
+        base_url = v.get("url") or ("https://www.youtube.com/watch?v=%s" % vid)
+        chapter_texts = [
+            (ch.get("title") or "") + " " + (ch.get("text") or "")
+            for ch in (v.get("chapters") or [])
+        ]
+        quants_tested = extract_quant_tags(
+            " ".join(res.get("quants_tested") or []),
+            res.get("quant_summary") or "",
+            " ".join(t.get("quant") or "" for t in tests),
+            v.get("title") or "",
+            v.get("description") or "",
+            *chapter_texts,
+        )
+        analysis = (res.get("analysis") or res.get("overall_summary") or "").strip()
+        rec["receipts"].append({
+            "video_id": vid,
+            "channel": v.get("channel") or "",
+            "channel_label": v.get("channel_label") or "",
+            "title": v.get("title") or "",
+            "upload_date": v.get("upload_date") or "",
+            "url": base_url,
+            "quants_tested": quants_tested,
+            "verdict": res.get("overall_verdict") or "",
+            "rubric": rubric,
+            "analysis": analysis,
+            "tests": [
+                {
+                    "chapter": t.get("chapter") or "",
+                    "task": t.get("task") or "other",
+                    "tier": t.get("tier") or "frontier",
+                    "quant": (extract_quant_tags(t.get("quant") or "", t.get("chapter") or "") or [""])[0],
+                    "attempts": t.get("attempts") or "unknown",
+                    "outcome": t.get("outcome") or "partial",
+                    "explicit_score": t.get("explicit_score"),
+                    "bugs": t.get("bugs") or [],
+                    "url": "%s&t=%ds" % (base_url, int(t.get("timestamp_sec") or 0)),
+                    "quote": t.get("quote") or "",
+                }
+                for t in tests
+            ],
+        })
+        for cmp in res.get("comparisons") or []:
+            if not pairwise.is_quality_comparison(cmp.get("task"), cmp.get("aspect")):
+                continue
+            if "winner" in cmp or "loser" in cmp:
+                a = resolve_model_repo(cmp.get("winner"), compiled, s2r, allow_anchors=True)
+                b = resolve_model_repo(cmp.get("loser"), compiled, s2r, allow_anchors=True)
+                if not a or not b or a == b:
+                    continue
+                if cmp.get("tie"):
+                    pairs.append((a, b, 0.5))
+                    pairs.append((b, a, 0.5))
+                else:
+                    pairs.append((a, b, 1.0))
+            else:
+                other = resolve_model_repo(cmp.get("other_model"), compiled, s2r, allow_anchors=True)
+                if not other or other == repo:
+                    continue
+                d = cmp.get("direction")
+                if d == "better":
+                    pairs.append((repo, other, 1.0))
+                elif d == "worse":
+                    pairs.append((other, repo, 1.0))
+                elif d == "tie":
+                    pairs.append((repo, other, 0.5))
+                    pairs.append((other, repo, 0.5))
+            rec["comparisons_count"] += 1
+
+    elos = fit_bradley_terry(pairs, drop_anchors=True)
+    models = {}
+    for repo in sorted(set(by_model) | set(elos)):
+        if repo.startswith(pairwise.ANCHOR_PREFIX):
+            continue
+        rec = by_model.get(repo)
+        if not rec:
+            # model appeared only as the comparator in another model's video:
+            # still record its pairwise comparison elo in the stack rank!
+            models[repo] = {
+                "rubric": None,
+                "elo": elos.get(repo),
+                "videos": 0,
+                "tests": 0,
+                "creators": [],
+                "quants_tested": [],
+                "comparisons": sum(1 for a, b, _ in pairs if a == repo or b == repo),
+                "receipts": [],
+            }
+            continue
+        quants_all = []
+        seen_q = set()
+        for r in rec["receipts"]:
+            for qt in r.get("quants_tested") or []:
+                if qt not in seen_q:
+                    seen_q.add(qt)
+                    quants_all.append(qt)
+        models[repo] = {
+            "rubric": round(sum(rec["scores"]) / len(rec["scores"]), 1) if rec["scores"] else None,
+            "elo": elos.get(repo),
+            "videos": len(rec["receipts"]),
+            "tests": rec["tests"],
+            "creators": sorted(rec["creators"]),
+            "quants_tested": quants_all,
+            "comparisons": sum(1 for a, b, _ in pairs if a == repo or b == repo),
+            "receipts": sorted(rec["receipts"], key=lambda r: r["upload_date"], reverse=True),
+        }
+    return models, len(pairs)
+
+
+def verify_judgements(videos, judged, compiled, s2r):
+    """Print every extracted comparison side by side with its quote for audit."""
+    for vid, entry in sorted(judged.items()):
+        v = videos.get(vid) or {}
+        res = entry.get("result") or {}
+        if not res.get("is_model_review"):
+            print("[%s] NON-REVIEW (%s) %s" % (vid, entry.get("judge_model"), v.get("title", "")[:65]))
+            continue
+        print("[%s] %s (%s, verdict=%s, tests=%d)"
+              % (vid, res.get("primary_model"), entry.get("judge_model"),
+                 res.get("overall_verdict"), len(res.get("tests") or [])))
+        for c in res.get("comparisons") or []:
+            ok = pairwise.is_quality_comparison(c.get("task"), c.get("aspect"))
+            a = resolve_model_repo(c.get("winner"), compiled, s2r, allow_anchors=True)
+            b = resolve_model_repo(c.get("loser"), compiled, s2r, allow_anchors=True)
+            tag = "KEEP" if (ok and a and b and a != b) else "DROP"
+            op = "=" if c.get("tie") else ">"
+            print("  %s [%s/%s] %s %s %s  :: %s"
+                  % (tag, c.get("aspect", "?"), c.get("task", "?"),
+                     a or c.get("winner"), op, b or c.get("loser"), c.get("quote", "")))
+
+
+def print_report(models):
+    rows = sorted(
+        models.items(),
+        key=lambda kv: (-(kv[1].get("elo") or 0), -(kv[1].get("rubric") or 0), kv[0]),
+    )
+    print("%-42s %6s %6s %4s %5s  %-22s  %s"
+          % ("model", "rubric", "elo", "vids", "tests", "quants_tested", "creators"))
+    print("-" * 106)
+    for repo, m in rows:
+        rub = ("%6.1f" % m["rubric"]) if m.get("rubric") is not None else "     -"
+        elo = ("%6.0f" % m["elo"]) if m.get("elo") is not None else "     -"
+        qs = ",".join((m.get("quants_tested") or [])[:4]) or "-"
+        print("%-42s %s %s %4d %5d  %-22s  %s"
+              % (repo[:42], rub, elo, m["videos"], m["tests"], qs[:22], ",".join(m["creators"])))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--channel", action="append", help="score only videos from named channel(s)")
+    ap.add_argument("--limit", type=int, default=40, help="max LLM calls this run")
+    ap.add_argument("--jobs", type=int, default=DEFAULT_WORKERS,
+                    help="concurrent LLM calls (default %d)" % DEFAULT_WORKERS)
+    ap.add_argument("--model", help="override AIMBOT_LLM_MODEL (e.g. %s)" % DEFAULT_JUDGE_MODEL)
+    ap.add_argument("--no-thinking", action="store_true", help="disable thinking budget for non-thinking models")
+    ap.add_argument("--pending", metavar="PATH",
+                    help="export unscored videos as a JSON packet for agent judging ('-' for stdout)")
+    ap.add_argument("--apply", metavar="PATH",
+                    help="validate and merge agent-authored judgements JSON, then aggregate")
+    ap.add_argument("--verify", action="store_true",
+                    help="audit every extracted comparison side by side with its quote")
+    ap.add_argument("--refresh", action="store_true", help="re-score already-judged videos")
+    ap.add_argument("--aggregate", action="store_true", help="only recompute aggregates, no LLM calls")
+    ap.add_argument("--report", action="store_true", help="print qualitative leaderboard and exit")
+    ap.add_argument("--in", dest="inp", default=IN)
+    ap.add_argument("--out", default=OUT)
+    args = ap.parse_args()
+
+    if args.model:
+        os.environ["AIMBOT_LLM_MODEL"] = args.model
+    if not args.no_thinking:
+        os.environ.setdefault("AIMBOT_LLM_EFFORT", DEFAULT_THINKING_EFFORT)
+
+    raw = capture.previous(args.inp) or {}
+    videos = raw.get("videos") or {}
+    prev = capture.previous(args.out) or {}
+    judged = dict(prev.get("videos") or {})
+
+    mm, s2r = short_to_repo()
+    compiled = mm.compile_all(mm.lexicon())
+
+    if args.report:
+        print_report(prev.get("models") or {})
+        return
+
+    if args.verify:
+        verify_judgements(videos, judged, compiled, s2r)
+        return
+
+    if args.pending:
+        packet = []
+        for vid, video in sorted(videos.items(), key=lambda kv: kv[1].get("upload_date") or "", reverse=True):
+            if args.channel and video.get("channel") not in args.channel:
+                continue
+            prompt = build_prompt(video)
+            ph = prompt_hash(prompt)
+            if not args.refresh and vid in judged and judged[vid].get("prompt_hash") == ph:
+                continue
+            packet.append({
+                "video_id": vid,
+                "channel": video.get("channel"),
+                "title": video.get("title"),
+                "upload_date": video.get("upload_date"),
+                "prompt_hash": ph,
+                "prompt": prompt,
+            })
+        text = json.dumps({"system": SYSTEM, "schema": SCHEMA, "pending": packet}, indent=2)
+        if args.pending == "-":
+            print(text)
+        else:
+            with open(args.pending, "w") as f:
+                f.write(text + "\n")
+            print("wrote %d pending video(s) to %s" % (len(packet), args.pending), file=sys.stderr)
+        return
+
+    scored_now = 0
+    if args.apply:
+        incoming = json.load(open(args.apply))
+        entries = incoming.get("judgements") if isinstance(incoming, dict) else incoming
+        before_n = len(judged)
+        judged = apply_judgements(judged, videos, entries)
+        scored_now = len(entries or [])
+        print("applied %d judgement(s) (%d -> %d total)" % (scored_now, before_n, len(judged)), file=sys.stderr)
+    elif not args.aggregate:
+        cfg = llm.configured()
+        if not cfg:
+            print("no AIMBOT_LLM_MODEL configured; skipping LLM scoring", file=sys.stderr)
+        else:
+            _, model_name, _ = cfg
+            candidates = sorted(
+                videos.items(),
+                key=lambda kv: kv[1].get("upload_date") or "",
+                reverse=True,
+            )
+            todo = []
+            for vid, video in candidates:
+                if args.channel and video.get("channel") not in args.channel:
+                    continue
+                if len(todo) >= args.limit:
+                    break
+                prompt = build_prompt(video)
+                ph = prompt_hash(prompt)
+                if not args.refresh and vid in judged and judged[vid].get("prompt_hash") == ph:
+                    continue
+                todo.append((vid, video, prompt, ph))
+
+            def score_one(item):
+                vid, video, prompt, ph = item
+                print("scoring %s (%s): %s"
+                      % (vid, video.get("primary_model"), video.get("title", "")[:55]),
+                      file=sys.stderr)
+                raw_reply = llm.chat(
+                    [{"role": "system", "content": SYSTEM},
+                     {"role": "user", "content": prompt}],
+                    temperature=0.0,
+                    max_tokens=ANSWER_TOKENS,
+                    schema=SCHEMA,
+                    thinking=not args.no_thinking,
+                )
+                return vid, video, ph, llm.as_json(raw_reply)
+
+            workers = max(1, min(args.jobs, len(todo) or 1))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                for vid, video, ph, res in pool.map(score_one, todo):
+                    if not isinstance(res, dict):
+                        print("  warn %s: unparseable or empty LLM reply" % vid, file=sys.stderr)
+                        continue
+                    judged[vid] = {
+                        "video_id": vid,
+                        "channel": video.get("channel"),
+                        "prompt_hash": ph,
+                        "judge_model": model_name,
+                        "result": res,
+                    }
+                    scored_now += 1
+                    if scored_now % 4 == 0:
+                        models, n_pairs = aggregate(videos, judged, compiled, s2r)
+                        capture.write(args.out, {
+                            "source": "youtube-review-scores",
+                            "videos": judged,
+                            "models": models,
+                            "pairwise_comparisons": n_pairs,
+                        }, count=lambda d: len(d.get("videos") or {}),
+                            label="youtube review scores", sort_keys=True)
+
+    models, n_pairs = aggregate(videos, judged, compiled, s2r)
+    payload = {
+        "source": "youtube-review-scores",
+        "videos": judged,
+        "models": models,
+        "pairwise_comparisons": n_pairs,
+    }
+    written, now, before = capture.write(
+        args.out, payload, count=lambda d: len(d.get("videos") or {}),
+        label="youtube review scores", sort_keys=True,
+    )
+    if not written:
+        print(capture.refused(args.out, now, before, "youtube review scores"), file=sys.stderr)
+        sys.exit(1)
+    print("youtube review scores: %d models (%d videos judged, %d newly scored, %d comparisons)"
+          % (len(models), len(judged), scored_now, n_pairs), file=sys.stderr)
+    print_report(models)
+
+
+if __name__ == "__main__":
+    main()

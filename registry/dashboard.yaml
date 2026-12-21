@@ -278,7 +278,7 @@ presets:
 - k: measured
   title: third-party measurement only
   base: true
-  drop_prefixes: [card, community]
+  drop_prefixes: [card, community, reviews]
 - k: aa5
   title: artificial analysis v5
   weights:
@@ -286,10 +286,15 @@ presets:
 - k: community
   title: what people report
   weights:
-    community.reddit-localllama: 0.5
-    community.hackernews: 0.2
-    community.hf-discussions: 0.2
-    community.level1techs: 0.1
+    community.elo: 0.35
+    community.reddit-localllama: 0.35
+    community.hackernews: 0.12
+    community.hf-discussions: 0.13
+    community.level1techs: 0.05
+- k: reviews
+  title: hands-on video reviews
+  weights:
+    reviews.elo: 1.0
 - k: clear
   title: nothing weighted
   weights: {}
@@ -302,7 +307,7 @@ hardware:
   reserve: 12
   sram: 0
   minCtx: 131072
-  slots: 4
+  slots: 2
   cap: q8
   floor: none
   fitMode: vram

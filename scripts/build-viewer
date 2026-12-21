@@ -309,8 +309,9 @@ QUANT_EVIDENCE = [
 
     ("opinion", False, 0.0,
      "people talking, not a score",
-     ["community.hackernews", "community.hf-discussions",
-      "community.level1techs", "community.reddit-localllama"]),
+     ["community.elo", "community.hackernews", "community.hf-discussions",
+      "community.level1techs", "community.reddit-localllama",
+      "community.youtube-reviews"]),
 
     ("faster", False, 0.0,
      "decode speed goes UP when you quantize, not down",
@@ -357,6 +358,11 @@ QUANT_EVIDENCE = [
      "verdict client on the host that serves it, at the model's own readout "
      "layout. measured at one quant per model, so the curve has nothing to add",
      ["verdict.accuracy", "verdict.hard", "verdict.calibration"]),
+
+    ("reviews", False, 0.0,
+     "qualitative hands-on video review rubrics and pairwise comparison elo "
+     "extracted from transcripts; evaluated on whichever quant each reviewer ran",
+     ["reviews.rubric", "reviews.elo"]),
 ]
 
 SIGNED_100_FACETS = {"aa4.omniscience_index", "aa5.omniscience_index"}
@@ -1963,6 +1969,7 @@ def build_model(repo, model, ctx):
         "facets": use.get("facets") or {},
         "languages": use.get("languages") or [],
         "community": use.get("community") or {},
+        "reviews": use.get("reviews") or None,
         "tasks": use.get("tasks") or {},
         "derived": use.get("derived") or {},
         "assessed": rendered_verdict(

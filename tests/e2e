@@ -5129,8 +5129,8 @@ test('operate tab defaults offload and context to registry list config and lets 
   ok(op1.includes('data-op-offload="layers"'), 'operate tab shows layers offload chip');
   ok(op1.includes('data-op-num="nCpuMoe"'), 'operate tab shows --n-cpu-moe tuner when active');
   const cmd1 = snippets(glm).find(s => s.label.startsWith('llama-server')).text;
-  ok(cmd1.includes('--parallel 4') && cmd1.includes('-c 131072'),
-     'operate command scales list minCtx (32768) by default 4 slots (-c 131072): ' + cmd1);
+  ok(cmd1.includes('--parallel 2') && cmd1.includes('-c 65536'),
+     'operate command scales list minCtx (32768) by default 2 slots (-c 65536): ' + cmd1);
   ok(cmd1.includes('--cpu-moe') || cmd1.includes('--n-cpu-moe'),
      'operate command defaults to list experts offload flag: ' + cmd1);
   // tune --n-cpu-moe directly on operate tab
@@ -5588,7 +5588,7 @@ test('single-profile models still display a selectable samplers row on operate',
 test('slots on the limit row scales kv gib, fit context per slot, and server flags', () => {
   RESET();
   ok(document.querySelector('#slots'), '#slots input exists on the limit row');
-  eq(DEFAULT_HARDWARE.slots, 4, 'default slots is 4');
+  eq(DEFAULT_HARDWARE.slots, 2, 'default slots is 2');
   ok(LIMIT_KEYS.includes('slots'), 'slots belongs to the limit row reset group');
 
   setHardware({budget: 48, reserve: 8, minCtx: 32768, slots: 1});
@@ -5623,10 +5623,10 @@ test('slots on the limit row scales kv gib, fit context per slot, and server fla
      'llama-server command scales -c by slots and adds --parallel 4');
   ok(opHtml.includes('4 slots'), 'opFitLine displays slot multiplier');
 
-  // reset-limit restores slots to default 4
-  setHardware({slots: 2});
+  // reset-limit restores slots to default 2
+  setHardware({slots: 4});
   SECTIONS.limit.back();
-  eq(slots, 4, 'reset-limit restores slots to default 4');
+  eq(slots, 2, 'reset-limit restores slots to default 2');
   RESET();
 });
 
@@ -5695,6 +5695,80 @@ test('what drafts for it and draftGib resolve per rung across multi-repo models'
   eq(draftGib(q38, q38Ista), 0, 'qwen3.8 ISTA-DASLab -mtp rung has 0 extra draft gib');
 
   ops = resetOps();
+  RESET();
+});
+
+test('dynamic mixed-precision protection uplifts fitted low-bit retention and perf models low-bit token tax', () => {
+  RESET();
+  const ds = model('deepseek v4.1 flash 1214');
+  const adIq1 = quantChoices(ds).find(c => c.repo === 'AtomicChat/DeepSeek-V4.1-Flash-1214-GGUF' && c.quant === 'AD-IQ1_M');
+  const unifIq2 = quantChoices(ds).find(c => c.repo === 'AtomicChat/DeepSeek-V4.1-Flash-1214-GGUF' && c.quant === 'IQ2_XXS');
+  ok(adIq1 && unifIq2, 'deepseek v4.1 flash 1214 has AtomicChat AD-IQ1_M and uniform IQ2_XXS');
+  eq(curveFor(ds, adIq1).kind, 'fitted-dynamic', 'AtomicChat AD-IQ1_M uses fitted-dynamic curve');
+  eq(curveFor(ds, unifIq2).kind, 'fitted', 'AtomicChat IQ2_XXS uses uniform fitted curve');
+  const rAd = keeps(ds, adIq1);
+  const rUnif = keeps(ds, unifIq2);
+  const rRaw = retentionParam(retentionBpw(ds, adIq1), nEffOf(ds));
+  ok(rAd > rRaw + 0.08,
+     'dynamic mixed-precision AD-IQ1_M (' + (rAd * 100).toFixed(1)
+     + '%) keeps >8 pts above raw uniform curve (' + (rRaw * 100).toFixed(1) + '%)');
+  ok(rAd > rUnif + 0.08,
+     'dynamic AD-IQ1_M (' + (rAd * 100).toFixed(1) + '%) beats uniform IQ2_XXS ('
+     + (rUnif * 100).toFixed(1) + '%) at similar core_bpw');
+
+  // low-bit rungs carry a token-inflation tax in perfEstimate, while >=4 bpw rungs stay at 1.0
+  setHardware({...DEFAULT_HARDWARE, budget: 256, reserve: 16, minCtx: 32768});
+  const peLow = perfEstimate(ds, unifIq2);
+  ok(peLow && peLow.tokenTax > 1.15 && peLow.tokenTax <= 2.0,
+     'low-bit IQ2_XXS carries token-inflation tax in perfEstimate: got ' + (peLow && peLow.tokenTax));
+  const rawTps = PERF_GEN / (peLow.ttft + PERF_GEN / peLow.tgWork);
+  ok(peLow.tps < rawTps * 0.9,
+     'low-bit effective perf (' + peLow.tps.toFixed(1) + ') is discounted below untaxed perf (' + rawTps.toFixed(1) + ')');
+
+  const g15 = model('muse glimmer 1.5');
+  const q8 = quantChoices(g15).find(c => c.quant === 'Q8_0');
+  const peHigh = perfEstimate(g15, q8);
+  ok(peHigh && Math.abs(peHigh.tokenTax - 1.0) < 1e-9,
+     'Q8_0 (>= 4 bpw) carries no token tax: got ' + (peHigh && peHigh.tokenTax));
+
+  // native_low_bpw models are exempt from low-bit token tax
+  const nat = D.models.find(m => m.native_low_bpw && activeB(m) > 0 && quantChoices(m).length);
+  if (nat) {
+    const peNat = perfEstimate(nat, quantChoices(nat)[0]);
+    ok(peNat && Math.abs(peNat.tokenTax - 1.0) < 1e-9,
+       'native_low_bpw model carries no low-bit token tax: got ' + (peNat && peNat.tokenTax));
+  }
+  RESET();
+});
+
+test('reviews preset ranks hands-on video reviews without touching default or quant discounting', () => {
+  RESET();
+  ok(PRESETS.reviews, 'reviews preset is registered');
+  const rw = PRESETS.reviews.w();
+  ok(rw['reviews.elo'] > 0 && !rw['reviews.rubric'], 'reviews preset ranks strictly by pairwise elo');
+  eq(scaledFacet('reviews.rubric'), false, 'reviews.rubric stays unscaled');
+  eq(scaledFacet('reviews.elo'), false, 'reviews.elo stays unscaled');
+  const dw = PRESETS.default.w();
+  ok(!dw['reviews.rubric'] && !dw['reviews.elo'], 'default preset leaves hands-on reviews at zero');
+  const g15 = model('muse glimmer 1.5');
+  ok(g15.reviews && (g15.reviews.receipts || []).length >= 1, 'muse glimmer 1.5 carries video review receipts');
+  ok((g15.reviews.quants_tested || []).length >= 1, 'muse glimmer 1.5 records explicit quants_tested metadata');
+  const comm = tabCommunity(g15);
+  ok(comm.includes('hands-on video reviews') && comm.includes('youtube.com/watch?v='),
+     'community tab renders timestamped hands-on video reviews');
+  W = rw;
+  setHardware({...DEFAULT_HARDWARE, budget: 0, reserve: 0, sram: 0, minCtx: 0});
+  clearScores();
+  const ranked = visible().filter(m => score(m).value != null);
+  ok(ranked.length >= 10, 'reviews preset ranks at least 10 reviewed models, got ' + ranked.length);
+
+  // forum pairwise stack rank (community.elo) is unscaled, weighted in community, and off in default
+  eq(scaledFacet('community.elo'), false, 'community.elo stays unscaled');
+  const cw = PRESETS.community.w();
+  ok(cw['community.elo'] > 0, 'community preset weights community.elo');
+  ok(!dw['community.elo'], 'default preset leaves community.elo off');
+  const withForumElo = D.models.filter(m => m.facets && m.facets['community.elo']);
+  ok(withForumElo.length >= 20, 'at least 20 roster models carry forum community.elo, got ' + withForumElo.length);
   RESET();
 });
 """

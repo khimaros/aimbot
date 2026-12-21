@@ -580,6 +580,8 @@ let bestPerf = false;              // pick fastest fitting rung instead of highe
 const PERF_GEN = 512;
 const NATIVE_LOSSLESS_SRC = {source: 'native checkpoint precision (lossless MXFP4/BF16 weights)',
                              file: 'scripts/build-viewer'};
+const DYNAMIC_FITTED_SRC = {source: 'fitted dynamic mixed-precision curve (protected >=Q5 tensors)',
+                            file: 'crates/core/src/roster.rs'};
 
 // decode, prefill, and aggregate interactive turn performance (computed in rust/wasm).
 function tgAt(m, q, ctx, opts) {
@@ -636,6 +638,7 @@ function curveFor(m, q) {
   const src = c.srcKind === 'measured' ? ((r.measured || {})[c.srcRepo] || [])[c.srcIdx]
     : c.srcKind === 'proxy' ? ((r.proxies || {})[c.srcRepo] || [])[c.srcIdx]
     : c.srcKind === 'native' ? NATIVE_LOSSLESS_SRC
+    : c.srcKind === 'fitted-dynamic' ? DYNAMIC_FITTED_SRC
     : r.fitted;
   const out = {points: c.points, kind: c.kind, src, fit: fitOf(m), nEff: c.nEff,
                _m: m, _q: rq, _hasRung: hasRung};
@@ -1123,6 +1126,7 @@ const COLUMNS = [
        + ` + ${PERF_GEN} reply ${num(p.gen, 1)}s @ ${ctxLabel(p.workCtx)} ctx`
        + (p.tgWork ? `; decode ${tps(p.tgWork)} t/s` : '')
        + (p.ppPrompt ? `, prefill ${tps(p.ppPrompt)} t/s` : '')
+       + (p.tokenTax && p.tokenTax > 1.01 ? `; x${num(p.tokenTax, 2)} low-bit token tax` : '')
        + `; ${p.tier})`;
      return `<td class="n dim" title="${esc(tip)}">~${tps(p.tps)}`
        + (badge ? `<span class="sub">${badge}</span>` : '') + '</td>';

@@ -30,17 +30,32 @@ rather than an argument. `--report` prints it.
 """
 
 import argparse
+import concurrent.futures
+import importlib.machinery
+import importlib.util
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import capture  # noqa: E402  the keep-what-we-have writer
 import llm  # noqa: E402
+import pairwise  # noqa: E402
 
-IN = "data/sentiment.json"
-OUT = "data/sentiment-llm.json"
+HERE = os.path.dirname(os.path.abspath(__file__))
+IN = os.path.join(HERE, "data/sentiment.json")
+OUT = os.path.join(HERE, "data/sentiment-llm.json")
 LIMIT = 60
+PAIR_LIMIT = 400
+DEFAULT_WORKERS = 4
+PAIR_SOURCES = ("reddit-localllama", "hackernews", "hf-discussions")
+CMP_CUE_RE = re.compile(
+    r"\b(better than|worse than|beats?|crushes?|outperforms?|prefer\w*|"
+    r"switched from|replaced|over|vs\.?|versus|compared to|instead of|"
+    r"weaker than|stronger than|smarter than)\b",
+    re.I,
+)
 
 SCHEMA = {
     "type": "object",
@@ -68,6 +83,46 @@ SYSTEM = (
 # over critical workloads" and "24gb VRAM", 8 sentences for 1 real one
 COMPARATIVE = (" better than ", " worse than ", " beats ", " instead of ",
                " compared to ", " vs ", " versus ")
+
+PAIR_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "pairs": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "winner": {"type": "string"},
+                    "loser": {"type": "string"},
+                    "tie": {"type": "boolean"},
+                    "aspect": {"type": "string", "enum": ["quality", "speed", "cost", "other"]},
+                    "task": {"type": "string"},
+                },
+                "required": ["winner", "loser", "tie", "aspect", "task"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["pairs"],
+    "additionalProperties": False,
+}
+
+PAIR_SYSTEM = (
+    "You extract explicit, substantiated model-vs-model comparisons from one forum "
+    "sentence. Answer ONLY with the requested JSON object.\n"
+    "- Return `pairs: []` if the sentence does NOT make a concrete directional claim "
+    "between two named models: ALWAYS return `[]` for questions, hypotheticals "
+    "('if X can beat Y...'), anticipation ('can't wait to see how it compares'), "
+    "disclaimers ('not saying it's better'), or lists ('X and Y both beat bigger models').\n"
+    "- Put the preferred/stronger model in `winner` and the weaker model in `loser` "
+    "(set `tie: true` ONLY when explicitly equated). Double-check numbers and negation: "
+    "'27 vs 28' means 28 won; 'worse than X' means X won.\n"
+    "- Classify `aspect` strictly: `quality` for capability/output/intelligence, "
+    "`speed` for tok/s/latency, `cost` for pricing, `other` for VRAM/size/setup.\n"
+    "- Set `task` to the domain being compared (e.g. `coding`, `agentic`, `chat`, "
+    "`writing`, `general`, `speed`, `pricing`).\n"
+    "- Use the model names from the candidate list where they match."
+)
 
 
 def quotes(data):
@@ -137,60 +192,399 @@ def report(captured, rows):
         print("  %-26s %s" % (m[:26], " ".join(q.split())[:96]))
 
 
+def load_atm():
+    spec = importlib.util.spec_from_loader(
+        "analyze_task_mentions",
+        importlib.machinery.SourceFileLoader(
+            "analyze_task_mentions", os.path.join(HERE, "analyze-task-mentions")),
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def comparative_candidates(sentiment_data, include_corpora=True, threads_by_source=None):
+    """Deduplicated forum sentences naming 2+ models for pairwise extraction.
+
+    Reads multi-model quotes from `sentiment.json` plus comparative sentences
+    from the raw forum corpora (excluding `youtube-reviews`, which owns
+    `reviews.elo`). When a thread title unambiguously names one subject model,
+    a comparative sentence naming one other model is also included with that
+    `subject` so pronoun comparisons ("it beats X") are captured.
+    """
+    by_key = {}
+    for model, v in sorted((sentiment_data or {}).items()):
+        for src, s in sorted((v.get("by_source") or {}).items()):
+            if src not in PAIR_SOURCES:
+                continue
+            for r in s.get("refs") or []:
+                q = (r.get("quote") or "").strip()
+                if not q:
+                    continue
+                k = (src, r.get("url") or "", q)
+                rec = by_key.setdefault(k, {
+                    "source": src, "url": r.get("url") or "",
+                    "rel": r.get("rel"), "quote": q, "models": set(),
+                    "subject": None,
+                })
+                rec["models"].add(model)
+                if rec["rel"] is None and r.get("rel") is not None:
+                    rec["rel"] = r.get("rel")
+    out = [
+        dict(v, models=sorted(v["models"]))
+        for v in by_key.values()
+        if len(v["models"]) >= 2 and CMP_CUE_RE.search(v["quote"])
+    ]
+    seen_q = {(r["source"], r["url"], r["quote"]) for r in out}
+
+    if include_corpora:
+        atm = load_atm()
+        mre = {m: re.compile(p, re.I) for m, p in atm.MODELS.items()}
+        for src in PAIR_SOURCES:
+            threads = (threads_by_source.get(src, []) if threads_by_source is not None
+                       else atm.load_threads(src, HERE))
+            for th in threads:
+                url = th.get("url") or ""
+                title = th.get("title") or ""
+                subj_ms = sorted(m for m, rx in mre.items() if rx.search(title))
+                subj = subj_ms[0] if len(subj_ms) == 1 else None
+                # compute thread percentile per post depth when scores exist
+                by_depth = {}
+                for sc, dp, _ in th.get("posts") or []:
+                    if sc is not None:
+                        by_depth.setdefault(dp, []).append(sc)
+                for sc, dp, text in th.get("posts") or []:
+                    rel = None
+                    if sc is not None and len(by_depth.get(dp) or []) >= 2:
+                        arr = by_depth[dp]
+                        below = sum(1 for x in arr if x < sc)
+                        rel = round(100.0 * below / (len(arr) - 1))
+                    for sent in atm.SENT.split(text or ""):
+                        s = " ".join(sent.split()).strip()
+                        if len(s) < 25 or len(s) > 400 or atm.CODE_LIKE.search(s):
+                            continue
+                        if not CMP_CUE_RE.search(s):
+                            continue
+                        ms = sorted(m for m, rx in mre.items() if rx.search(s))
+                        cand_subj = None
+                        if len(ms) >= 2:
+                            cand_models = ms
+                        elif len(ms) == 1 and subj and ms[0] != subj:
+                            cand_models = sorted({subj, ms[0]})
+                            cand_subj = subj
+                        else:
+                            continue
+                        k = (src, url, s)
+                        if k in seen_q:
+                            continue
+                        seen_q.add(k)
+                        out.append({
+                            "source": src, "url": url, "rel": rel,
+                            "quote": s, "models": cand_models,
+                            "subject": cand_subj,
+                        })
+    out.sort(key=lambda r: (-(r["rel"] if r["rel"] is not None else 50), r["source"], r["url"], r["quote"]))
+    return out
+
+
+def pair_key_for(cand):
+    subj = cand.get("subject") or ""
+    return (llm.prompt_key(PAIR_SYSTEM, subj, cand["quote"]) if subj
+            else llm.prompt_key(PAIR_SYSTEM, cand["quote"]))
+
+
+def ask_pairs(cand, refresh, captured, thinking=True):
+    subj = cand.get("subject") or ""
+    key = pair_key_for(cand)
+    if not refresh and captured.get(key):
+        return key, captured[key], True
+    parts = ["candidates: %s" % ", ".join(cand["models"])]
+    if subj:
+        parts.append("thread subject: %s (pronouns like 'it' or 'this model' refer to this model)" % subj)
+    parts.append("sentence: %s" % cand["quote"])
+    got = llm.as_json(llm.chat(
+        [{"role": "system", "content": PAIR_SYSTEM},
+         {"role": "user", "content": "\n\n".join(parts)}],
+        schema=PAIR_SCHEMA, max_tokens=512, thinking=thinking))
+    if not isinstance(got, dict) or not isinstance(got.get("pairs"), list):
+        return key, None, False
+    rec = {
+        "source": cand["source"],
+        "url": cand["url"],
+        "rel": cand["rel"],
+        "quote": cand["quote"][:400],
+        "pairs": got["pairs"],
+    }
+    if subj:
+        rec["subject"] = subj
+    return key, rec, False
+
+
+def apply_pair_judgements(pair_captured, entries, replace=False):
+    """Validate and merge agent-authored forum pairwise judgements."""
+    out = {} if replace else dict(pair_captured or {})
+    for item in entries or []:
+        key = item.get("key")
+        pairs = item.get("pairs")
+        if not key or not isinstance(pairs, list):
+            raise ValueError("forum pair item missing key or pairs list: %r" % (item,))
+        rec = {
+            "source": item.get("source") or "",
+            "url": item.get("url") or "",
+            "rel": item.get("rel"),
+            "quote": (item.get("quote") or "")[:400],
+            "pairs": pairs,
+            "by": item.get("by") or "agent",
+        }
+        if item.get("subject"):
+            rec["subject"] = item["subject"]
+        out[key] = rec
+    return out
+
+
+def aggregate_pairs(pairwise_captured, compiled, s2r):
+    """Aggregate thread-percentile-weighted forum pairs into Bradley-Terry Elo.
+
+    Caps at most one weighted vote per `(url, unordered model pair)` (keeping
+    the highest-rel post in that thread) and skips non-quality aspects/tasks
+    such as `speed` or `pricing`.
+    """
+    # (url, frozenset({a, b})) -> (weight, winner, loser, tie, receipt)
+    per_thread = {}
+    for entry in (pairwise_captured or {}).values():
+        url = entry.get("url") or ""
+        src = entry.get("source") or ""
+        rel = entry.get("rel")
+        w = pairwise.forum_pair_weight(rel)
+        quote = entry.get("quote") or ""
+        for p in entry.get("pairs") or []:
+            task = (p.get("task") or "").strip().lower()
+            aspect = p.get("aspect")
+            if not pairwise.is_quality_comparison(task, aspect):
+                continue
+            a = pairwise.resolve_model_repo(p.get("winner"), compiled, s2r, asr=False, allow_anchors=True)
+            b = pairwise.resolve_model_repo(p.get("loser"), compiled, s2r, asr=False, allow_anchors=True)
+            if not a or not b or a == b:
+                continue
+            tie = bool(p.get("tie"))
+            tk = (url, frozenset((a, b)))
+            prev = per_thread.get(tk)
+            if prev is None or w > prev[0]:
+                per_thread[tk] = (w, a, b, tie, {
+                    "source": src, "url": url, "rel": rel, "task": task, "quote": quote,
+                })
+
+    bt_pairs = []
+    stats = {}
+    for w, a, b, tie, rcpt in per_thread.values():
+        for repo in (a, b):
+            if repo.startswith(pairwise.ANCHOR_PREFIX):
+                continue
+            stats.setdefault(repo, {
+                "wins": 0, "losses": 0, "ties": 0, "sources": set(), "receipts": [],
+            })
+            if rcpt["source"]:
+                stats[repo]["sources"].add(rcpt["source"])
+        if tie:
+            bt_pairs.append((a, b, w * 0.5))
+            bt_pairs.append((b, a, w * 0.5))
+            if a in stats:
+                stats[a]["ties"] += 1
+            if b in stats:
+                stats[b]["ties"] += 1
+        else:
+            bt_pairs.append((a, b, w))
+            if a in stats:
+                stats[a]["wins"] += 1
+            if b in stats:
+                stats[b]["losses"] += 1
+        if a in stats:
+            stats[a]["receipts"].append(dict(rcpt, vs=b, outcome="tie" if tie else "win"))
+        if b in stats:
+            stats[b]["receipts"].append(dict(rcpt, vs=a, outcome="tie" if tie else "loss"))
+
+    elos = pairwise.fit_bradley_terry(bt_pairs, drop_anchors=True)
+    models = {}
+    for repo, elo in sorted(elos.items()):
+        if repo.startswith(pairwise.ANCHOR_PREFIX) or repo not in stats:
+            continue
+        st = stats[repo]
+        rcpts = sorted(st["receipts"], key=lambda r: -(r["rel"] if r["rel"] is not None else 50))[:8]
+        models[repo] = {
+            "elo": elo,
+            "comparisons": st["wins"] + st["losses"] + st["ties"],
+            "wins": st["wins"],
+            "losses": st["losses"],
+            "ties": st["ties"],
+            "sources": sorted(st["sources"]),
+            "receipts": rcpts,
+        }
+    return models, len(per_thread)
+
+
+def report_pairs(models):
+    if not models:
+        return
+    print("\nforum pairwise stack rank (%d models):" % len(models))
+    print("%-42s %6s %5s %4s %4s %4s  %s" % ("model", "elo", "cmps", "W", "L", "T", "sources"))
+    print("-" * 88)
+    for repo, m in sorted(models.items(), key=lambda kv: (-kv[1]["elo"], kv[0])):
+        print("%-42s %6.1f %5d %4d %4d %4d  %s"
+              % (repo[:42], m["elo"], m["comparisons"], m["wins"], m["losses"], m["ties"],
+                 ",".join(m["sources"])))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sentiment", default=IN)
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--limit", type=int, default=LIMIT)
+    ap.add_argument("--pair-limit", type=int, default=PAIR_LIMIT)
+    ap.add_argument("--workers", type=int, default=DEFAULT_WORKERS,
+                    help="concurrent LLM calls for pairwise extraction")
+    ap.add_argument("--model", help="override AIMBOT_LLM_MODEL for this run")
+    ap.add_argument("--no-thinking", action="store_true",
+                    help="disable thinking budget for non-thinking models")
+    ap.add_argument("--pending-pairs", metavar="PATH",
+                    help="export unscored forum comparative candidates JSON for agent judging")
+    ap.add_argument("--apply-pairs", metavar="PATH",
+                    help="validate and merge agent-authored forum pairs JSON")
+    ap.add_argument("--replace-pairs", action="store_true",
+                    help="replace existing pairwise cache when applying --apply-pairs")
     ap.add_argument("--all", action="store_true")
+    ap.add_argument("--pairs-only", action="store_true",
+                    help="extract and aggregate forum pairwise comparisons only")
+    ap.add_argument("--aggregate", action="store_true",
+                    help="re-aggregate captured pairwise comparisons without LLM calls")
     ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--report", action="store_true",
                     help="print the comparison from what is captured, ask nothing")
     args = ap.parse_args()
 
-    rows = comparative_first(quotes(json.load(open(args.sentiment))))
+    if args.model:
+        os.environ["AIMBOT_LLM_MODEL"] = args.model
+    if not args.no_thinking:
+        os.environ.setdefault("AIMBOT_LLM_EFFORT", "low")
+
+    sent_data = json.load(open(args.sentiment))
+    rows = comparative_first(quotes(sent_data))
     prev = capture.previous(args.out)
     # every answer says which model gave it: the top-level `model` is the last
     # run's, and rewriting it relabelled every older answer as that model's
     captured = {k: dict(v, by=v.get("by") or prev.get("model"))
                 for k, v in (prev.get("scored") or {}).items()}
+    pair_captured = dict(prev.get("pairwise") or {})
+
+    mm, s2r = pairwise.short_to_repo()
+    compiled = mm.compile_all(mm.lexicon())
 
     if args.report:
         report(captured, rows)
+        report_pairs(prev.get("pairwise_models") or {})
+        return
+
+    if args.pending_pairs:
+        cands = comparative_candidates(sent_data, include_corpora=True)
+        ptodo = cands if args.all else cands[:args.pair_limit]
+        out_cands = []
+        for cand in ptodo:
+            key = pair_key_for(cand)
+            if not args.refresh and pair_captured.get(key):
+                continue
+            out_cands.append(dict(cand, key=key))
+        text = json.dumps({"system": PAIR_SYSTEM, "schema": PAIR_SCHEMA, "pending": out_cands}, indent=2)
+        if args.pending_pairs == "-":
+            print(text)
+        else:
+            with open(args.pending_pairs, "w") as f:
+                f.write(text + "\n")
+            print("wrote %d pending forum candidate(s) to %s" % (len(out_cands), args.pending_pairs), file=sys.stderr)
         return
 
     cfg = llm.configured()
-    if not cfg:
-        print("no AIMBOT_LLM_MODEL set; skipping. see research/llm.py", file=sys.stderr)
-        return
-
-    todo = rows if args.all else rows[:args.limit]
     asked = reused = missed = 0
-    for model, source, quote, pol in todo:
-        got, from_cache = ask(model, quote, args.refresh, captured)
-        if not got:
-            missed += 1
-            continue
-        reused += from_cache
-        asked += not from_cache
-        captured[llm.prompt_key(SYSTEM, model, quote)] = dict(got, by=got.get("by") or cfg[1])
-        if not from_cache:
-            flag = "" if SIGN.get(got["stance"]) == pol else "  <- differs"
-            print("  %-24s lexicon=%s model=%-8s%s"
-                  % (model[:24], pol, got["stance"], flag), file=sys.stderr)
+    p_asked = p_reused = p_missed = 0
+    if args.apply_pairs:
+        incoming = json.load(open(args.apply_pairs))
+        entries = incoming.get("judgements") if isinstance(incoming, dict) else incoming
+        pair_captured = apply_pair_judgements(pair_captured, entries, replace=args.replace_pairs)
+        p_asked = len(entries or [])
+    elif not args.aggregate:
+        if not cfg:
+            print("no AIMBOT_LLM_MODEL set; skipping. see research/llm.py", file=sys.stderr)
+            return
+        if not args.pairs_only:
+            todo = rows if args.all else rows[:args.limit]
+            for model, source, quote, pol in todo:
+                got, from_cache = ask(model, quote, args.refresh, captured)
+                if not got:
+                    missed += 1
+                    continue
+                reused += from_cache
+                asked += not from_cache
+                captured[llm.prompt_key(SYSTEM, model, quote)] = dict(got, by=got.get("by") or cfg[1])
+                if not from_cache:
+                    flag = "" if SIGN.get(got["stance"]) == pol else "  <- differs"
+                    print("  %-24s lexicon=%s model=%-8s%s"
+                          % (model[:24], pol, got["stance"], flag), file=sys.stderr)
 
-    written, now, before = capture.write(args.out, {"_about": [
-        "A SECOND OPINION on the quotes in sentiment.json, from a model asked",
-        "about one named model at a time. Nothing in the dashboard reads this.",
-        "It exists so that replacing the polarity lexicon can be measured on",
-        "the same committed sentences instead of argued about.",
-    ], "model": cfg[1], "scored": captured}, lambda p: len(p["scored"]), label="answers")
+        cands = comparative_candidates(sent_data, include_corpora=True)
+        ptodo = cands if args.all else cands[:args.pair_limit]
+        # reuse cached entries immediately; fan out only uncached LLM calls
+        uncached = []
+        for cand in ptodo:
+            key = pair_key_for(cand)
+            if not args.refresh and pair_captured.get(key):
+                p_reused += 1
+            else:
+                uncached.append(cand)
+        workers = max(1, args.workers)
+        thinking = not args.no_thinking
+        if workers == 1 or len(uncached) <= 1:
+            for cand in uncached:
+                key, got, _ = ask_pairs(cand, args.refresh, pair_captured, thinking=thinking)
+                if not got:
+                    p_missed += 1
+                    continue
+                p_asked += 1
+                pair_captured[key] = dict(got, by=got.get("by") or cfg[1])
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                futs = [pool.submit(ask_pairs, c, args.refresh, {}, thinking) for c in uncached]
+                for fut in concurrent.futures.as_completed(futs):
+                    key, got, _ = fut.result()
+                    if not got:
+                        p_missed += 1
+                        continue
+                    p_asked += 1
+                    pair_captured[key] = dict(got, by=got.get("by") or cfg[1])
+
+    pair_models, n_pairs = aggregate_pairs(pair_captured, compiled, s2r)
+    payload = {
+        "_about": [
+            "Aspect-based second opinion and thread-weighted pairwise comparisons",
+            "extracted from forum quotes (reddit, hackernews, hf-discussions).",
+            "Pairwise comparisons feed `community.elo` via shared Bradley-Terry.",
+        ],
+        "model": (cfg[1] if cfg else prev.get("model")) or "",
+        "scored": captured,
+        "pairwise": pair_captured,
+        "pairwise_models": pair_models,
+        "pairwise_comparisons": n_pairs,
+    }
+    written, now, before = capture.write(
+        args.out, payload,
+        lambda p: len(p.get("scored") or {}) + len(p.get("pairwise") or {}),
+        label="answers",
+    )
     if not written:
         sys.exit(capture.refused(args.out, now, before, "answers"))
-    print("wrote %s: %d scored (%d asked, %d reused, %d unanswered)"
-          % (args.out, len(captured), asked, reused, missed))
+    print("wrote %s: %d stance (%d asked, %d reused), %d pairwise quotes (%d asked, %d reused) -> %d models (%d pairs)"
+          % (args.out, len(captured), asked, reused, len(pair_captured), p_asked, p_reused,
+             len(pair_models), n_pairs))
     report(captured, rows)
+    report_pairs(pair_models)
 
 
 if __name__ == "__main__":
