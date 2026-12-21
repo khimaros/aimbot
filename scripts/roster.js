@@ -747,6 +747,8 @@ function can(m) {
 
 let kindFacets = null;
 function asked(m, key) {
+  if (key === 'derived.perf') return perfEstimate(m) !== null;
+  if (key === 'derived.evidence') return true;
   const need = (D.board_needs || {})[key.split('.')[0]];
   if (need) return can(m).has(need);
   if (!kindFacets) {

@@ -1365,6 +1365,8 @@ function can(m) {
 
 let kindFacets = null;
 function asked(m, key) {
+  if (key === 'derived.perf') return perfEstimate(m) !== null;
+  if (key === 'derived.evidence') return true;
   const need = (D.board_needs || {})[key.split('.')[0]];
   if (need) return can(m).has(need);
   if (!kindFacets) {
@@ -2586,7 +2588,7 @@ const factorApplies = k => relevant(k)
 // over a roster of synthesis models -- ranking them by chatter under a heading
 // that says code. the community preset weights nothing else and is unaffected:
 // it falls through to the empty case below.
-const CROSSCUTTING = /^(?:community|card|reviews)\./;
+const CROSSCUTTING = /^(?:community|card|reviews|derived)\./;
 
 function presetFits(key) {
   const w = PRESETS[key].w();

@@ -92,6 +92,21 @@ fn parse_args(argv: &[String]) -> Result<QueryArgs, String> {
                 args.settings.max_params = Some(parse_billions(&val(flag)?, flag)?);
             }
             "--weights" => args.settings.weights = Some(val(flag)?),
+            "--weight" => {
+                let raw = val(flag)?;
+                let (k, v) = raw
+                    .split_once('=')
+                    .ok_or_else(|| format!("--weight '{}' must be KEY=VAL", raw))?;
+                let num = v
+                    .parse::<f64>()
+                    .map_err(|_| format!("--weight '{}' value is not a number", raw))?;
+                if !num.is_finite() || num < 0.0 {
+                    return Err(format!("--weight '{}' value must be >= 0", raw));
+                }
+                args.settings
+                    .weight_overrides
+                    .push((k.trim().to_string(), num));
+            }
             "--hardware" => args.settings.hardware = Some(val(flag)?),
             "--ram" => {
                 let raw = val(flag)?;

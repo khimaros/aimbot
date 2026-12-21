@@ -2588,11 +2588,16 @@ test('one thin factor cannot carry a whole composite', () => {
 
 test('a fully measured model is shrunk by nothing', () => {
   RESET();
+  // use the measured preset (third-party boards only) so several models carry
+  // every single factor asked of them
+  W = PRESETS.measured.w();
+  clearScores();
   const full = D.models.filter(m => scored(m).have === scored(m).want
     && scored(m).want > 4);
   ok(full.length >= 2, 'several models carry every factor asked of them');
   full.forEach(m => near(scored(m).value, rawScore(m), 1e-9,
     m.short + ' is measured on everything, so nothing is imputed for it'));
+  RESET();
 });
 
 test('evidence outranks a single forum percentile', () => {
@@ -2609,16 +2614,16 @@ test('evidence outranks a single forum percentile', () => {
 // `sentiment` weight. weighting a single forum let the composite of a
 // community-only model be whichever forum happened to be in the default set --
 // for bonsai 27b the highest of its three, on the fewest mentions.
-test('every forum a model carries enters the composite, not just one', () => {
+// community.* averages every forum a model carries, rather than letting one
+// single forum's high percentile on a few mentions carry the wildcard.
+test('every forum a model carries enters the community wildcard, not just one', () => {
   RESET();
   const m = model('bonsai 27b');
   const forums = Object.keys(m.facets).filter(k => k.startsWith('community.'));
   ok(forums.length >= 3, 'bonsai 27b is talked about on three forums');
-  ok(!Object.keys(W).some(k => k.startsWith('community.') && k !== 'community.*'
-    && W[k]), 'no single forum carries the default community weight');
   near(facetPct(m, 'community.*'),
        forums.reduce((a, k) => a + m.facets[k].pct, 0) / forums.length,
-       1e-9, 'the community factor is the mean of the forums it has');
+       1e-9, 'the community.* wildcard is the mean of the forums it has');
   const best = Math.max(...forums.map(k => m.facets[k].pct));
   ok(facetPct(m, 'community.*') < best,
      'which is below the one forum that used to be the whole of it (' + best + ')');
@@ -2632,10 +2637,12 @@ test('every forum a model carries enters the composite, not just one', () => {
 // below COVER_FLOOR of the asked weight there is no number worth printing.
 test('a score the prior would decide is not printed at all', () => {
   RESET();
-  const m = model('minicpm5 1b');
+  const m = D.models.find(x => x.kind === 'text' && coveredWeight(x) > 0
+    && coveredWeight(x) < COVER_FLOOR * askedWeight(x));
+  ok(m, 'some text model is measured on a non-zero sliver below COVER_FLOOR');
   const s = scored(m);
   ok(coveredWeight(m) < COVER_FLOOR * askedWeight(m),
-     'minicpm5 1b is measured on a sliver of the weight ('
+     m.short + ' is measured on a sliver of the weight ('
        + (coveredWeight(m) / askedWeight(m)).toFixed(3) + ')');
   eq(s.value, null, 'so it reports no quality rather than the prior wearing'
      + ' a model name');
@@ -5749,7 +5756,8 @@ test('reviews preset ranks hands-on video reviews without touching default or qu
   eq(scaledFacet('reviews.rubric'), false, 'reviews.rubric stays unscaled');
   eq(scaledFacet('reviews.elo'), false, 'reviews.elo stays unscaled');
   const dw = PRESETS.default.w();
-  ok(!dw['reviews.rubric'] && !dw['reviews.elo'], 'default preset leaves hands-on reviews at zero');
+  ok(!dw['reviews.rubric'] && Math.abs((dw['reviews.elo'] || 0) - 0.05) < 1e-9,
+     'default preset carries 5% reviews.elo and leaves reviews.rubric off');
   const g15 = model('muse glimmer 1.5');
   ok(g15.reviews && (g15.reviews.receipts || []).length >= 1, 'muse glimmer 1.5 carries video review receipts');
   ok((g15.reviews.quants_tested || []).length >= 1, 'muse glimmer 1.5 records explicit quants_tested metadata');
@@ -5762,13 +5770,64 @@ test('reviews preset ranks hands-on video reviews without touching default or qu
   const ranked = visible().filter(m => score(m).value != null);
   ok(ranked.length >= 10, 'reviews preset ranks at least 10 reviewed models, got ' + ranked.length);
 
-  // forum pairwise stack rank (community.elo) is unscaled, weighted in community, and off in default
+  // forum pairwise stack rank (community.elo) is unscaled, weighted in community and 5% in default
   eq(scaledFacet('community.elo'), false, 'community.elo stays unscaled');
   const cw = PRESETS.community.w();
   ok(cw['community.elo'] > 0, 'community preset weights community.elo');
-  ok(!dw['community.elo'], 'default preset leaves community.elo off');
+  ok(Math.abs((dw['community.elo'] || 0) - 0.05) < 1e-9 && !dw['community.*'],
+     'default preset carries 5% community.elo and drops broader community.*');
   const withForumElo = D.models.filter(m => m.facets && m.facets['community.elo']);
   ok(withForumElo.length >= 20, 'at least 20 roster models carry forum community.elo, got ' + withForumElo.length);
+  RESET();
+});
+
+test('derived.perf and derived.evidence are weightable without breaking evidence coverage', () => {
+  RESET();
+  ok(D.facet_meta['derived.perf'] && D.facet_meta['derived.evidence'],
+     'derived.perf and derived.evidence appear in facet_meta');
+  eq(scaledFacet('derived.perf'), false, 'derived.perf is not quant-discounted');
+  eq(scaledFacet('derived.evidence'), false, 'derived.evidence is not quant-discounted');
+  ok(WEIGHT_KEYS().includes('derived.perf') && WEIGHT_KEYS().includes('derived.evidence'),
+     'both derived sliders appear in custom ranking WEIGHT_KEYS');
+
+  const fast = model('inkling 2 mini');
+  const slow = model('muse glimmer 1.5');
+  const pFast = facetPct(fast, 'derived.perf');
+  const pSlow = facetPct(slow, 'derived.perf');
+  ok(pFast !== null && pSlow !== null && pFast > pSlow,
+     `faster model gets higher derived.perf percentile (${pFast} vs ${pSlow})`);
+
+  const sFast0 = score(fast).value;
+  const sSlow0 = score(slow).value;
+  const covFast0 = score(fast).cover;
+  W = {...D.weights, 'derived.perf': 0.5};
+  clearScores();
+  const sFastP = score(fast);
+  const sSlowP = score(slow);
+  ok((sFastP.value - sSlowP.value) > (sFast0 - sSlow0),
+     'weighting derived.perf closes gap in favor of faster model');
+  near(sFastP.cover, covFast0, 1e-6,
+       'weighting derived.perf beside benchmarks does not inflate benchmark evidence%');
+
+  // an unbenchmarked model still gets no quality score when derived.perf is blended with benchmarks
+  const unbench = D.models.find(m => m.kind === 'text' && perfEstimate(m) && score(m).cover === 0);
+  if (unbench) {
+    eq(score(unbench).value, null, '0%-evidence model stays hidden when derived.perf is added to benchmarks');
+  }
+
+  // weighting derived.evidence boosts high-coverage models over lower-coverage ones without changing cover
+  RESET();
+  const highCov = model('qwen3.8 27b');
+  const lowCov = model('muse glimmer 1.5');
+  const cHigh = score(highCov).cover;
+  const cLow = score(lowCov).cover;
+  ok(cHigh > cLow, `fixture has higher-evidence model (${cHigh} > ${cLow})`);
+  const d0 = score(highCov).value - score(lowCov).value;
+  W = {...D.weights, 'derived.evidence': 0.5};
+  clearScores();
+  const d1 = score(highCov).value - score(lowCov).value;
+  ok(d1 > d0, `weighting derived.evidence boosts higher-coverage model (${d0.toFixed(1)} -> ${d1.toFixed(1)})`);
+  near(score(highCov).cover, cHigh, 1e-6, 'derived.evidence does not change reported evidence%');
   RESET();
 });
 """

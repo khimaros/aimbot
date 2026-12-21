@@ -363,6 +363,11 @@ QUANT_EVIDENCE = [
      "qualitative hands-on video review rubrics and pairwise comparison elo "
      "extracted from transcripts; evaluated on whichever quant each reviewer ran",
      ["reviews.rubric", "reviews.elo"]),
+
+    ("derived", False, 0.0,
+     "live hardware-estimated speed and benchmark evidence coverage computed "
+     "from the active box and weights; never discounted by quant retention",
+     ["derived.perf", "derived.evidence"]),
 ]
 
 SIGNED_100_FACETS = {"aa4.omniscience_index", "aa5.omniscience_index"}
@@ -2002,6 +2007,18 @@ def facet_meta(models):
             # the per-model copies only need what varies
             for drop in ("label", "group", "unit"):
                 f.pop(drop, None)
+    meta["derived.perf"] = {
+        "label": "estimated speed (tok/s)",
+        "group": "ranking",
+        "unit": "t/s",
+        "vendor_reported": False,
+    }
+    meta["derived.evidence"] = {
+        "label": "evidence coverage (%)",
+        "group": "ranking",
+        "unit": "%",
+        "vendor_reported": False,
+    }
     return meta
 
 

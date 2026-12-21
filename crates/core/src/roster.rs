@@ -11,6 +11,8 @@ pub const FALLBACK_ENGINE: &str = "audio.cpp";
 pub const SHRINK_PRIOR: f64 = 50.0;
 pub const SHRINK_LAMBDA: f64 = 0.5;
 pub const COVER_FLOOR: f64 = 0.20;
+pub const DERIVED_PERF_KEY: &str = "derived.perf";
+pub const DERIVED_EVIDENCE_KEY: &str = "derived.evidence";
 pub const MIN_BRIDGES: usize = 8;
 pub const UNKNOWN_TIER: &str = "unknown";
 pub const PERF_PROMPT: f64 = 4096.0;
@@ -674,6 +676,7 @@ pub struct QuerySettings {
     pub max_params: Option<f64>,
     pub grep: Option<String>,
     pub weights: Option<String>,
+    pub weight_overrides: Vec<(String, f64)>,
     pub sort: Option<String>,
     pub asc: Option<bool>,
 }
@@ -746,6 +749,8 @@ pub struct Roster {
     ret_cache: Vec<Option<f64>>,
     pct_cache: HashMap<String, Vec<f64>>,
     pct_cache_ready: bool,
+    perf_pct_cache: HashMap<String, Vec<f64>>,
+    perf_pct_ready: bool,
     bridge_cache: HashMap<String, Option<Bridge>>,
     score_cache: Vec<Option<ScoreResult>>,
 }
@@ -1835,6 +1840,8 @@ impl Roster {
             ret_cache: vec![None; n_models],
             pct_cache: HashMap::new(),
             pct_cache_ready: false,
+            perf_pct_cache: HashMap::new(),
+            perf_pct_ready: false,
             bridge_cache: HashMap::new(),
             score_cache: vec![None; n_models],
         })
@@ -1904,6 +1911,8 @@ impl Roster {
         self.ret_cache.fill(None);
         self.pct_cache.clear();
         self.pct_cache_ready = false;
+        self.perf_pct_cache.clear();
+        self.perf_pct_ready = false;
         self.bridge_cache.clear();
         self.score_cache.fill(None);
     }
@@ -2061,6 +2070,9 @@ impl Roster {
                 w
             };
         }
+        for (k, v) in &o.weight_overrides {
+            self.weights.insert(k.clone(), *v);
+        }
         if let Some(sk) = &o.sort {
             let num = col_def(sk).is_some_and(|c| c.num);
             self.sort_k = sk.clone();
@@ -2157,33 +2169,25 @@ impl Roster {
             && v != self.bandwidth
         {
             self.bandwidth = v;
-            if self.best_perf {
-                cohort_dirty = true;
-            }
+            cohort_dirty = true;
         }
         if let Some(v) = s.get("sramBw").and_then(Value::as_f64)
             && v != self.sram_bw
         {
             self.sram_bw = v;
-            if self.best_perf {
-                cohort_dirty = true;
-            }
+            cohort_dirty = true;
         }
         if let Some(v) = s.get("nvmeBw").and_then(Value::as_f64)
             && v != self.nvme_bw
         {
             self.nvme_bw = v;
-            if self.best_perf {
-                cohort_dirty = true;
-            }
+            cohort_dirty = true;
         }
         if let Some(v) = s.get("flops").and_then(Value::as_f64)
             && v != self.flops
         {
             self.flops = v;
-            if self.best_perf {
-                cohort_dirty = true;
-            }
+            cohort_dirty = true;
         }
         if let Some(v) = s.get("effective").and_then(Value::as_bool)
             && v != self.effective
@@ -3651,7 +3655,70 @@ impl Roster {
         self.pct_cache_ready = true;
     }
 
+    fn ensure_perf_pct_cache(&mut self) {
+        if self.perf_pct_ready {
+            return;
+        }
+        self.perf_pct_cache.clear();
+        for m in &self.models {
+            if let Some(pe) = self.perf_estimate(m, None)
+                && pe.tps.is_finite()
+                && pe.tps > 0.0
+            {
+                self.perf_pct_cache
+                    .entry(m.kind.clone())
+                    .or_default()
+                    .push(pe.tps);
+            }
+        }
+        self.perf_pct_ready = true;
+    }
+
+    fn derived_perf_pct(&mut self, m_idx: usize, exp: Option<&Rung>) -> Option<f64> {
+        let pe = self.perf_estimate(&self.models[m_idx], exp)?;
+        if !pe.tps.is_finite() || pe.tps <= 0.0 {
+            return None;
+        }
+        self.ensure_perf_pct_cache();
+        let pop = self.perf_pct_cache.get(&self.models[m_idx].kind)?;
+        if pop.len() < 2 {
+            return None;
+        }
+        let below = pop.iter().filter(|&&x| x < pe.tps).count() as f64;
+        let eq_n = pop.iter().filter(|&&x| x == pe.tps).count() as f64;
+        Some(js_round(100.0 * (below + 0.5 * eq_n) / pop.len() as f64))
+    }
+
+    fn benchmark_cover(&mut self, m_idx: usize, exp: Option<&Rung>) -> f64 {
+        let factors: Vec<(String, f64)> = self
+            .weights
+            .iter()
+            .filter(|(k, w)| {
+                **w != 0.0
+                    && k.as_str() != DERIVED_PERF_KEY
+                    && k.as_str() != DERIVED_EVIDENCE_KEY
+                    && self.relevant(k)
+                    && self.asked(&self.models[m_idx], k)
+            })
+            .map(|(k, w)| (k.clone(), *w))
+            .collect();
+        let (mut den, mut den_max) = (0.0, 0.0);
+        for (key, w) in factors {
+            den_max += w;
+            if self.chain_pct(m_idx, exp, &key).is_some() {
+                den += w;
+            }
+        }
+        if den_max != 0.0 { den / den_max } else { 0.0 }
+    }
+
     fn facet_pct_raw(&mut self, m_idx: usize, exp: Option<&Rung>, key: &str) -> Option<f64> {
+        if key == DERIVED_PERF_KEY {
+            return self.derived_perf_pct(m_idx, exp);
+        }
+        if key == DERIVED_EVIDENCE_KEY {
+            return Some(js_round(self.benchmark_cover(m_idx, exp) * 100.0));
+        }
         let f_pct = self.models[m_idx].facets.get(key)?.pct;
         if !self.effective || !self.scaled_set.contains(key) {
             return f_pct;
@@ -3668,6 +3735,9 @@ impl Roster {
     }
 
     fn facet_pct(&mut self, m_idx: usize, exp: Option<&Rung>, key: &str) -> Option<f64> {
+        if key == DERIVED_PERF_KEY || key == DERIVED_EVIDENCE_KEY {
+            return self.facet_pct_raw(m_idx, exp, key);
+        }
         let keys: Vec<String> = if let Some(prefix) = key.strip_suffix(".*") {
             let dot = format!("{}.", prefix);
             self.models[m_idx]
@@ -3720,6 +3790,12 @@ impl Roster {
     }
 
     fn asked(&self, m: &Model, key: &str) -> bool {
+        if key == DERIVED_PERF_KEY {
+            return self.perf_estimate(m, None).is_some();
+        }
+        if key == DERIVED_EVIDENCE_KEY {
+            return true;
+        }
         let prefix = key.split('.').next().unwrap_or("");
         if let Some(need) = self.board_needs.get(prefix) {
             return self.can(m).contains(need.as_str());
@@ -3896,10 +3972,28 @@ impl Roster {
         {
             return cached.clone();
         }
+        let w_perf = self
+            .weights
+            .get(DERIVED_PERF_KEY)
+            .copied()
+            .filter(|&w| w > 0.0 && self.asked(&self.models[m_idx], DERIVED_PERF_KEY))
+            .unwrap_or(0.0);
+        let w_ev = self
+            .weights
+            .get(DERIVED_EVIDENCE_KEY)
+            .copied()
+            .filter(|&w| w > 0.0)
+            .unwrap_or(0.0);
         let factors: Vec<(String, f64)> = self
             .weights
             .iter()
-            .filter(|(k, w)| **w != 0.0 && self.relevant(k) && self.asked(&self.models[m_idx], k))
+            .filter(|(k, w)| {
+                **w != 0.0
+                    && k.as_str() != DERIVED_PERF_KEY
+                    && k.as_str() != DERIVED_EVIDENCE_KEY
+                    && self.relevant(k)
+                    && self.asked(&self.models[m_idx], k)
+            })
             .map(|(k, w)| (k.clone(), *w))
             .collect();
         let fill_val = self.coding_fill(m_idx, exp);
@@ -3934,7 +4028,27 @@ impl Roster {
             }
         }
         let cover = if den_max != 0.0 { den / den_max } else { 0.0 };
-        let res = if den == 0.0 || cover < COVER_FLOOR {
+        let res = if den_max == 0.0 && w_perf > 0.0 {
+            if let Some(pp) = self.facet_pct(m_idx, exp, DERIVED_PERF_KEY) {
+                ScoreResult {
+                    value: Some(pp),
+                    have: 1,
+                    want: 1,
+                    cover: 1.0,
+                    provisional: false,
+                    board: Vec::new(),
+                }
+            } else {
+                ScoreResult {
+                    value: None,
+                    have: 0,
+                    want: 1,
+                    cover: 0.0,
+                    provisional: false,
+                    board: Vec::new(),
+                }
+            }
+        } else if den == 0.0 || cover < COVER_FLOOR {
             ScoreResult {
                 value: None,
                 have,
@@ -3945,8 +4059,20 @@ impl Roster {
             }
         } else {
             let k = SHRINK_LAMBDA * (den_max - den - filled);
+            let mut total_num = num + k * SHRINK_PRIOR;
+            let mut total_den = den + filled + k;
+            if w_perf > 0.0
+                && let Some(pp) = self.facet_pct(m_idx, exp, DERIVED_PERF_KEY)
+            {
+                total_num += w_perf * pp;
+                total_den += w_perf;
+            }
+            if w_ev > 0.0 {
+                total_num += w_ev * (cover * 100.0);
+                total_den += w_ev;
+            }
             ScoreResult {
-                value: Some((num + k * SHRINK_PRIOR) / (den + filled + k)),
+                value: Some(total_num / total_den),
                 have,
                 want,
                 cover,
