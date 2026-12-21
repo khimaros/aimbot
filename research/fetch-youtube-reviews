@@ -31,7 +31,9 @@ import capture  # noqa: E402
 
 OUT = "data/youtube-reviews.json"
 DEFAULT_LIMIT = 35
-SLEEP_BETWEEN_VIDEOS = 4.0
+SLEEP_BETWEEN_VIDEOS = 10.0
+RATE_LIMIT_BACKOFF_SEC = (15.0, 30.0)
+MAX_CONSECUTIVE_429 = 2
 MAX_DESC_CHARS = 4000
 FALLBACK_CHUNK_SEC = 240
 
@@ -41,7 +43,20 @@ CHANNELS = {
     "donatocapitella": ("Donato Capitella", "https://www.youtube.com/@donatocapitella/videos"),
     "aicodeking": ("AI Code King", "https://www.youtube.com/@AICodeKing/videos"),
     "fahdmirza": ("Fahd Mirza", "https://www.youtube.com/@fahdmirza/videos"),
+    "lukesdevlab": ("Luke's Dev Lab", "https://www.youtube.com/@lukesdevlab/videos"),
+    "zerotomvp": ("Zero to MVP", "https://www.youtube.com/@ZeroToMVP/videos"),
+    "goventure": ("GoVenture", "https://www.youtube.com/@GoVenture-Live/videos"),
 }
+
+# third-party merges, fine-tunes, and experimental re-quants of a stock base
+# model should not be attributed to the base model unless the registry tracks
+# that derivative itself.
+DERIVATIVE_TITLE_RE = re.compile(
+    r"\b(?:davidau|byteshape|thinkingcap|escha\s*w\d|gsq[\s-]*rco|ista[\s-]*daslab"
+    r"|swift(?:\s+\d+(?:\.\d+)?)?\s+qwen|abliterat\w*|heretic|uncensored"
+    r"|finetun\w*|fine[\s-]tun\w*)\b",
+    re.I,
+)
 
 VTT_TS_RE = re.compile(r"(\d+):(\d+):(\d+(?:\.\d+)?)\s*-->")
 TAG_RE = re.compile(r"<[^>]+>")
@@ -114,6 +129,13 @@ def segment_transcript(entries, chapters, duration):
     return out
 
 
+def is_derivative_title(title, matched_models):
+    """Return True if a title reviews an untracked fine-tune/merge of a base model."""
+    if not DERIVATIVE_TITLE_RE.search(title or ""):
+        return False
+    return not any(DERIVATIVE_TITLE_RE.search(m) for m in (matched_models or []))
+
+
 def match_title_models(title, compiled):
     """Return registry short names matched in a video title (longest match first)."""
     hits = []
@@ -145,20 +167,37 @@ def list_channel_videos(url, limit):
 
 
 def fetch_video_record(vid, channel_id, channel_label, matched_models):
-    """Download info.json and English VTT captions for one video into a temp dir."""
+    """Download info.json and English VTT captions for one video into a temp dir.
+
+    Returns (record_or_None, rate_limited_bool).
+    """
     url = "https://www.youtube.com/watch?v=%s" % vid
+    cmd = ["yt-dlp"]
+    if shutil.which("node"):
+        cmd += ["--js-runtimes", "node"]
+    cmd += ["--skip-download", "--write-auto-sub", "--write-sub",
+            "--sub-lang", "en", "--sub-format", "vtt", "--write-info-json"]
     with tempfile.TemporaryDirectory(prefix="aimbot-yt-") as tmp:
         tpl = os.path.join(tmp, "%(id)s")
-        r = subprocess.run(
-            ["yt-dlp", "--skip-download", "--write-auto-sub", "--write-sub",
-             "--sub-lang", "en", "--sub-format", "vtt", "--write-info-json",
-             "-o", tpl, url],
-            capture_output=True, text=True, timeout=90,
-        )
-        info_path = os.path.join(tmp, "%s.info.json" % vid)
-        if r.returncode != 0 or not os.path.exists(info_path):
-            print("  skip %s: yt-dlp exit=%d" % (vid, r.returncode), file=sys.stderr)
-            return None
+        r = None
+        for attempt in range(len(RATE_LIMIT_BACKOFF_SEC) + 1):
+            r = subprocess.run(
+                cmd + ["-o", tpl, url],
+                capture_output=True, text=True, timeout=90,
+            )
+            info_path = os.path.join(tmp, "%s.info.json" % vid)
+            if r.returncode == 0 and os.path.exists(info_path):
+                break
+            is_429 = "HTTP Error 429" in (r.stderr or "")
+            if not is_429 or attempt >= len(RATE_LIMIT_BACKOFF_SEC):
+                if is_429:
+                    print("  skip %s: rate-limited (HTTP 429)" % vid, file=sys.stderr)
+                else:
+                    print("  skip %s: yt-dlp exit=%d" % (vid, r.returncode), file=sys.stderr)
+                return None, is_429
+            wait = RATE_LIMIT_BACKOFF_SEC[attempt]
+            print("  retry %s after %.0fs (HTTP 429)" % (vid, wait), file=sys.stderr)
+            time.sleep(wait)
         info = json.load(open(info_path))
         vtts = sorted(glob.glob(os.path.join(tmp, "%s*.vtt" % vid)))
         entries = parse_vtt_entries(open(vtts[0], errors="replace").read()) if vtts else []
@@ -166,7 +205,7 @@ def fetch_video_record(vid, channel_id, channel_label, matched_models):
         chapters = segment_transcript(entries, info.get("chapters") or [], duration)
         if not chapters:
             print("  skip %s: no English captions available" % vid, file=sys.stderr)
-            return None
+            return None, False
         return {
             "video_id": vid,
             "channel": channel_id,
@@ -180,7 +219,7 @@ def fetch_video_record(vid, channel_id, channel_label, matched_models):
             "description": (info.get("description") or "")[:MAX_DESC_CHARS],
             "has_chapters": bool(info.get("chapters")),
             "chapters": chapters,
-        }
+        }, False
 
 
 def main():
@@ -192,6 +231,8 @@ def main():
                     help="latest videos to inspect per channel (default %d)" % DEFAULT_LIMIT)
     ap.add_argument("--refresh", action="store_true",
                     help="re-fetch already-captured video IDs")
+    ap.add_argument("--sleep", type=float, default=SLEEP_BETWEEN_VIDEOS,
+                    help="seconds between video fetches (default %.0f)" % SLEEP_BETWEEN_VIDEOS)
     ap.add_argument("--out", default=os.path.join(HERE, OUT),
                     help="output json path")
     args = ap.parse_args()
@@ -209,13 +250,17 @@ def main():
     selected = args.channel or list(CHANNELS)
     fetched = 0
     matched_total = 0
+    consec_429 = 0
+    stopped_early = False
     for cid in selected:
+        if stopped_early:
+            break
         label, url = CHANNELS[cid]
         listing = list_channel_videos(url, args.limit)
         print("%s (%d recent uploads)" % (label, len(listing)), file=sys.stderr)
         for vid, title in listing:
             hits = match_title_models(title, compiled)
-            if not hits:
+            if not hits or is_derivative_title(title, hits):
                 continue
             matched_total += 1
             if not args.refresh and vid in videos and videos[vid].get("chapters"):
@@ -223,8 +268,9 @@ def main():
                 videos[vid]["models"] = hits
                 videos[vid]["primary_model"] = hits[0]
                 continue
-            rec = fetch_video_record(vid, cid, label, hits)
+            rec, rate_limited = fetch_video_record(vid, cid, label, hits)
             if rec:
+                consec_429 = 0
                 videos[vid] = rec
                 fetched += 1
                 print("  + %s [%s] (%d chapters) %s"
@@ -237,7 +283,14 @@ def main():
                         "videos": videos,
                     }, count=lambda d: len(d.get("videos") or {}),
                         label="youtube reviews", sort_keys=True)
-                time.sleep(SLEEP_BETWEEN_VIDEOS)
+            elif rate_limited:
+                consec_429 += 1
+                if consec_429 >= MAX_CONSECUTIVE_429:
+                    print("  stopping pass after %d consecutive HTTP 429s; keeping %d fetched"
+                          % (consec_429, fetched), file=sys.stderr)
+                    stopped_early = True
+                    break
+            time.sleep(args.sleep)
 
     payload = {
         "source": "youtube-reviews",

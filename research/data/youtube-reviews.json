@@ -15,6 +15,18 @@
   "fahdmirza": {
    "label": "Fahd Mirza",
    "url": "https://www.youtube.com/@fahdmirza/videos"
+  },
+  "goventure": {
+   "label": "GoVenture",
+   "url": "https://www.youtube.com/@GoVenture-Live/videos"
+  },
+  "lukesdevlab": {
+   "label": "Luke's Dev Lab",
+   "url": "https://www.youtube.com/@lukesdevlab/videos"
+  },
+  "zerotomvp": {
+   "label": "Zero to MVP",
+   "url": "https://www.youtube.com/@ZeroToMVP/videos"
   }
  },
  "source": "youtube-reviews",
@@ -274,6 +286,172 @@
    "url": "https://www.youtube.com/watch?v=4lEpphMrmz8",
    "video_id": "4lEpphMrmz8"
   },
+  "9D5Cqmer6l4": {
+   "channel": "goventure",
+   "channel_label": "GoVenture",
+   "chapters": [
+    {
+     "end_time": 48,
+     "start_time": 0,
+     "text": "This is a 27 billion parameter coding model. And on my Mac, it's a single file of 5.99 GB. I ran it on an ordinary 16 GB M1 Pro MacBook, and it fixed a real bug, until the failing tests passed. Even at 32,000 tokens of context, it used only about 8.3 GB of memory. Then I gave it the game prompt I give every model on this channel. It thought for 65,000 tokens, ran out of room, and never wrote a single line of the game. Claude Opus 5.5 built that game in about 13 minutes. So the question people on Hacker News keep asking is a fair one. Can a 6 GB file really do the work of a 27B model? I tested Bonsai 2.5, 27B, on my own laptop, to find out.",
+     "title": "a 27B coding model in a 6 GB file?"
+    },
+    {
+     "end_time": 71,
+     "start_time": 48,
+     "text": "So here's what we'll do. First, what Bonsai 2.5 is, and the catch with that 6 GB number. Then the benchmarks from Prism ML's own table, including the rows where it loses. After that, my tests on the M1 Pro. Memory and speed, a bug fix, the game, and plain Ollama. And at the end, who should run this model, and who should skip it.",
+     "title": "what this video tests"
+    },
+    {
+     "end_time": 141,
+     "start_time": 71,
+     "text": "Bonsai 2.5, 27B, came out on November 24th, from a company called Prism ML. Underneath, it's Qwen 3.8, 27B. And the license is Apache 2.0, so you can use it commercially. The Hugging Face page shows 962,000 downloads in the last month. Here's the trick that makes it small. In a normal model, every weight is a precise number. In a ternary model, every weight is one of only three values. Minus 1, 0, or plus 1. Packed tightly, that's 1.76 bits per weight. So if you searched for \"Bonsai 1-bit\", it's actually ternary. Which is a little more than 1 bit each. Someone on Hacker News asked what \"intelligence density\" even means. In plain words, it's how much a model can do per gigabyte of memory. And that's the whole pitch here. The full precision model is 53.8 GB. So the ternary file is about 9 times smaller. I downloaded the file and checked it. It's 5,993,000,000 bytes, which matches Hugging Face exactly. So the 6 GB claim is real.",
+     "title": "what Bonsai 2.5 is, and how ternary weights work"
+    },
+    {
+     "end_time": 184,
+     "start_time": 141,
+     "text": "But here's the part the launch post doesn't spell out. That 6 GB file uses Prism ML's own format. And it only runs on Prism ML's fork of llama.cpp. Stock llama.cpp rejects it. The file that works with normal tools is called Q2_0, and it's 7.67 GB. The model card also warns that older llama.cpp builds load Q2_0 with no warning, and produce garbage. So you need build b11556 or newer. So when someone asked, \"Are you running this on a standard llama.cpp build?\", this is why it matters. Six GB is the number with the fork. With stock tools, plan for about 7.7.",
+     "title": "the catch with \"6 GB\" (fork vs stock llama.cpp)"
+    },
+    {
+     "end_time": 241,
+     "start_time": 184,
+     "text": "Now, here's the part that matters for your wallet. The model is free, and testing it cost me $0. It isn't on OpenRouter, so running it locally is the only way to try 2.5 right now. The real cost is memory, and time. I measured peak memory on my Mac. At 8,000 tokens of context, it peaked at 6.6 GB. At 32,000, it was 8.3. And at 32,000, with the cache squeezed to 4 bits, it was 7.1. So it fits in 16 GB, with room to spare. I'll be honest about the rest, though. My Mac was already using 5.3 GB of swap from other apps before I started, and 6.6 after. It fits. But you'll feel it, with Chrome and your editor open. On the context window question, the model card lists 262,000 tokens. On 16 GB, I'd stay around 32,000, with the 4-bit cache. That saved me about a gigabyte.",
+     "title": "what it costs to run, and how much memory it needs"
+    },
+    {
+     "end_time": 329,
+     "start_time": 241,
+     "text": "The top question in the launch thread was this. \"The scores for this model in the table shown seem worse than Qwen. Am I reading it right, and is the upside something else? Memory use, speed, etc?\" You're reading it right. On Prism ML's own table, Bonsai 2.5 scores 75.6 on SWE-bench Verified. The full Qwen model it was built from scores 80.6. The biggest drop is Terminal Bench. 60.1, against 70.8. There's exactly one row where Bonsai beats its base. Tau3-bench, 73.9, against 72.8. And on LiveCodeBench, 2.5 went down a little from Bonsai 2. From 83.8, to 83. One video title asks whether it keeps 90% of the full model. On SWE-bench, it keeps about 94%. On Terminal Bench, it's closer to 85. Here's the line from the model card that surprised me. On the agentic coding average, Bonsai scores 54.2. And a plain 3-bit compression of the same Qwen model scores 55.5. So with Bonsai, you're paying for the smaller file, and you give up a few points to get it. Someone also asked, \"So if I run four bonsais, will that give me better results than Qwen 3.8, 27B?\" Four copies of the same model are still the same model. And nothing in Prism ML's numbers suggests they add up.",
+     "title": "the benchmarks, including where it loses to Qwen"
+    },
+    {
+     "end_time": 366,
+     "start_time": 329,
+     "text": "Nobody had published an M1 Pro number when I started, so this is the one I really wanted. With Prism ML's fork on Metal, llama-bench gave me 62 tokens per second reading the prompt, and 11.7 tokens per second writing. Prism ML measured 30.2 on an M5 Pro, and 22.9 on an M4 Pro. So my M1 Pro writes about 2.5 times slower than the newest Mac. That's readable for chat. But you'll wait on long answers. The huge numbers you've seen elsewhere, like 186 tokens per second, are on an H100 data center GPU.",
+     "title": "speed on a 16 GB M1 Pro"
+    },
+    {
+     "end_time": 409,
+     "start_time": 366,
+     "text": "Another question from the thread was, \"Speed seems good for such setup. Is the quality of generated text, or code, good?\" So I gave it a tiny repo with a discount function that treats the percent as a fraction. And two failing tests. Bonsai found the bug, and returned the right fix. Subtotal, times 1 minus percent over 100. I reran pytest and got 3 passed. It wrote 611 tokens in 78 seconds. To be clear, this was an easy, one-line bug. A long agent task would be a much harder test. But it got it right on the first try. On a laptop. Offline. Prism ML's official demo shows the same kind of job, fixing a pytest regression.",
+     "title": "a real bug fix, first try"
+    },
+    {
+     "end_time": 474,
+     "start_time": 409,
+     "text": "Then the big one. This is Sunset Sprint, the retro racer from my standard game bench. I ran Bonsai with thinking on, temperature 1, and room for about 65,000 tokens of output. It used every one of those tokens thinking. It even drafted the canvas code inside its thinking. But it hit the limit before it wrote a single word of the answer. So there's no game file, and nothing to play. To be fair about the clock, that run overlapped with a render on the same Mac, and the laptop slept for a while. So I won't quote the wall time. Even at my clean benchmark speed, 65,000 tokens takes about an hour and a half. Claude Opus 5.5 got the exact same prompt. It wrote about 90,000 tokens in 13 minutes, and finished the game. With a sunset, palm trees, street lamps, a speedometer, and rival cars to pass. I ran only this one game on Bonsai, because each try takes over an hour locally. So on how open models compare with the frontier, for a big one-shot build, Bonsai on a 16 GB Mac didn't get there.",
+     "title": "the game it thought about but never wrote"
+    },
+    {
+     "end_time": 542,
+     "start_time": 474,
+     "text": "One person on Hacker News warned, \"Many bonsai runtimes default to a temp of 0, which can yield loops.\" I tested it. On a short coding prompt, temperature 0 and temperature 1 both stopped cleanly, with a correct palindrome checker. I couldn't make it loop on a short task. But the model card still recommends temperature 1, and min_p 0. llama.cpp defaults min_p to 0.05, so set it yourself. Reasoning effort has two settings. xhigh, and medium. Low isn't supported. On a three-step time question, both were right. xhigh gave the bare answer in about 22 seconds. And medium showed its working, in about 36. Then Ollama. Yes, it runs. But there's a gotcha. The pull command from the model card, for Q2_0, actually downloaded the Prism ML format file. Then it stalled. And stock Ollama rejected that file, with an \"unsupported tensor\" error. So I downloaded the Q2_0 file myself, and created the model from a model file. It loaded in under 7 seconds, answered correctly, and wrote at about 10 tokens per second.",
+     "title": "temperature, reasoning effort and the Ollama gotcha"
+    },
+    {
+     "end_time": 587,
+     "start_time": 542,
+     "text": "Here's what I'd do after all of this. If you want the real 6 GB version, use Prism ML's fork. Their Bonsai demo repo has a setup script that builds it, and downloads the model for you. If you'd rather stay on stock tools, download the Q2_0 file directly. And load it in Ollama, or a recent llama.cpp. On a 16 GB machine, use about 32,000 tokens of context, with the 4-bit cache. Temperature one, min_p 0. And close the tabs you don't need. Use it for small, scoped fixes, with tests to check the work, because that's where it did well for me. For a whole game, or an app from one prompt, use a frontier model. I didn't test phones or LM Studio, so I won't guess on those.",
+     "title": "the settings I'd use"
+    },
+    {
+     "end_time": 648,
+     "start_time": 587,
+     "text": "So, can a 6 GB file do the work of a 27B coding model? Partly. The file really is 6 GB. And on my 16 GB M1 Pro, it ran at about 12 tokens a second, and fixed my bug correctly. But by Prism ML's own table, it's 5 points below its base model on SWE-bench. And on my big build, it thought until it ran out of room. My simple advice is this. If you have a 16 GB Mac, or a GPU with about 12 GB, and you want a private coding helper that runs offline, Bonsai 2.5 is worth the download, for small fixes. If your machine already runs the full Qwen 3.8, 27B, at 4-bit, skip it. As one Hacker News reply put it, \"This model is not for you.\" Tell me in the comments which Mac or GPU you'd run this on, and how fast it went for you. If this helped, follow GoVenture. I cover every big AI launch like this one, with real tests, and the real cost.",
+     "title": "verdict: who should run it, who should skip it"
+    }
+   ],
+   "description": "The honest Bonsai 2.5 27B review on an ordinary 16 GB M1 Pro MacBook: what the 6 GB file really needs to run, the catch in Prism ML's own benchmark table, and the settings I'd use to run it locally.\n\nCan a 6 GB ternary file do the work of a 27B coding model? We test it on a laptop, offline, for $0: memory, speed, a real bug fix, the standard game build and Ollama.\n\nBonsai 2.5 27B is Qwen 3.8 27B packed to 1.76 bits per weight, a 5.99 GB file against 53.8 GB at full precision. That 6 GB file only runs on Prism ML's fork of llama.cpp; with stock tools you need the 7.67 GB Q2_0 file and build b11556 or newer. On my M1 Pro it peaked at 8.3 GB of memory at 32K context (7.1 GB with a 4-bit cache) and wrote 11.7 tokens per second, against 30.2 on an M5 Pro. It fixed a real pytest bug in 78 seconds on the first try. On Prism ML's own table it scores 75.6 on SWE-bench Verified against 80.6 for the Qwen model it came from. And on my standard game prompt it thought through all 65,000 output tokens and never wrote a line of the game, while Claude Opus 5.5 finished the same game in about 13 minutes.\n\nWhat's inside:\n0:00 a 27B coding model in a 6 GB file?\n0:48 what this video tests\n1:11 what Bonsai 2.5 is, and how ternary weights work\n2:21 the catch with \"6 GB\" (fork vs stock llama.cpp)\n3:04 what it costs to run, and how much memory it needs\n4:01 the benchmarks, including where it loses to Qwen\n5:29 speed on a 16 GB M1 Pro\n6:06 a real bug fix, first try\n6:49 the game it thought about but never wrote\n7:54 temperature, reasoning effort and the Ollama gotcha\n9:02 the settings I'd use\n9:47 verdict: who should run it, who should skip it\n\nThis review compares Bonsai 2.5 27B with the full Qwen 3.8 27B it was built from, and with Claude Opus 5.5 on the same game prompt, so you can decide whether the download is worth it on your machine. Perfect for developers with a 16 GB Mac or a 12 GB GPU who want a private coding model that runs offline.\n\nSubscribe to GoVenture for every big AI launch, tested hands-on with the real cost. Which Mac or GPU would you run Bonsai 2.5 on, and how many tokens per second did you get? Tell me in the comments.\n\nSources: Prism ML's Bonsai 2.5 launch post and model card, the Ternary-Bonsai-2.5-27B-GGUF page on Hugging Face, Prism ML's official demo, the Hacker News launch thread.\n\n#Bonsai25 #LocalLLM #LlamaCpp #PrismML #GoVenture",
+   "duration": 648,
+   "has_chapters": true,
+   "models": [
+    "bonsai 2.5 27b"
+   ],
+   "primary_model": "bonsai 2.5 27b",
+   "title": "Bonsai 2.5 27B Tested on a 16GB Mac: Is 6GB Really Enough?",
+   "upload_date": "20261206",
+   "url": "https://www.youtube.com/watch?v=9D5Cqmer6l4",
+   "video_id": "9D5Cqmer6l4"
+  },
+  "9RGVCpAXNGc": {
+   "channel": "goventure",
+   "channel_label": "GoVenture",
+   "chapters": [
+    {
+     "end_time": 35,
+     "start_time": 0,
+     "text": "MiniMax M3.1 flash launched and it matches Claude Opus on some serious benchmarks. Runs about three times faster and costs you cents instead of dollars. But the internet cannot agree on whether it's a deep sea killer or just another model that was trained to win benchmarks. So I actually ran it. Let me show you what I found. So, in this video, we'll do two things. First, I'll break down everything you need to know. What it is, what it costs, what the benchmarks really say, and the one big problem you have to know about before you trust it. Then I'll put it to work,",
+     "title": "the hook, cents instead of dollars"
+    },
+    {
+     "end_time": 90,
+     "start_time": 35,
+     "text": "build a couple of things with it, and give [music] you my honest take. Let's get into it. So, what exactly is MiniMax M3.1 flash? MiniMax is a Chinese AI lab and flash is their new cheap, fast model built for agents in coding. Under the hood, it's a mixture of experts model. &gt;&gt; [music] &gt;&gt; It has 428 billion total parameters, but it only switches on about 23 billion of them for any single task. That's the trick that keeps it both fast and cheap. It has a 1 million token context window, so it can hold a whole code base or a long document in memory at once. And it takes in both text and images. Now, one thing here is different. The reasoning is always on. You cannot turn it off. Instead, you get five effort levels from low all the way up to max and you dial how hard it thinks based on the job.",
+     "title": "what M3.1 Flash actually is"
+    },
+    {
+     "end_time": 135,
+     "start_time": 90,
+     "text": "&gt;&gt; [music] &gt;&gt; I'll come back to that because it's the most useful thing to understand about this model and almost nobody explains it well. Now, here's the part that matters for your wallet. M3.1 flash costs 15 cents per million input tokens and 60 cents per million output tokens. To put that in perspective, Claude Opus 5 is around $24 for the same million tokens. One developer tested it on a design task and found it came out about 88 times cheaper than Opus. This makes M3.1 flash among the cheapest frontier AI models currently available around the world. And this launch week, it's free. Free on open router, free through Vercel's AI gateway, [music] and it drops straight into the tools you already use like cursor, Claude code,",
+     "title": "the price, and the free-week catch (200K cap, not 1M)"
+    },
+    {
+     "end_time": 210,
+     "start_time": 135,
+     "text": "and client. So, there's basically zero friction to try it. One heads-up though, that free access caps the context at 200,000 tokens. The full 1 million token window is on the paid tier. Let me quickly explain those effort levels because this is really your cost dial. Reasoning is always on. Low barely thinks. Max thinks as hard as it possibly can. And Max is about 12 times slower. The same job that takes low a minute and costs you barely a cent can take Max over 5 minutes and dozens of model calls. So, the rule is simple. Use low for the easy stuff like renaming or formatting and save Max for when a wrong answer costs you more than waiting does. One warning from testers though, crank the effort too high on a simple task and it will overthink it. &gt;&gt; [snorts] &gt;&gt; One developer said it basically reasoned itself to death on a couple of easy jobs. So, match the effort to the work. So, how good is it really on paper? Surprisingly good. It wins [music] on an agent automation benchmark. It ties Claude Opus on a banking tools test at 76.2. And it posts [clears throat] strong coding scores. It's a huge jump over the last MiniMax model.",
+     "title": "effort levels, your real cost dial"
+    },
+    {
+     "end_time": 300,
+     "start_time": 210,
+     "text": "But, here's the catch and I want to be honest about this one. There's a test called AA Omniscience that checks whether a model knows what it doesn't know. &gt;&gt; [music] &gt;&gt; Now, you might have seen a scary 93% hallucination number thrown around. So, let me give you the real picture. It actually got about 56% of the factual questions right. So, it's not wrong about everything. Not even close. The real problem is what it does when it isn't sure. Instead of just saying, \"I don't know.\" it almost always guesses a confident wrong answer. And that guessing is where the 93% comes from. So, it scores high on raw intelligence, but it's genuinely bad at knowing its own limits. And a lot of developers are skeptical for a second reason. The open weights aren't out yet. [music] They're promised around October 23rd. And these benchmark numbers are all self-reported. So, people are asking a fair question. Is it genuinely this good? Or was it just trained to win the tests? Now, before I built anything myself, one independent test really stood out to me because it wasn't self-reported. The team at Plotly put it through a tough data analysis challenge. 43 questions on a real data set. M3.1 flash got 41 of them right. And it found all five of the hidden patterns they'd buried in the data. It even got the trap questions. The ones that were statistically impossible to answer. For grinding through real data, that is [music] genuinely impressive. The catch? It was slow. About 3 minutes a question.",
+     "title": "the benchmarks, and the hallucination problem honestly"
+    },
+    {
+     "end_time": 360,
+     "start_time": 300,
+     "text": "And its two misses were careless. Like calling a 7-day total an average. So, strong analysis. Just double-check its final numbers. So, I stopped reading benchmarks. And I actually built three things with it. One short each. First, a neon brick breaker game. It worked. The paddle moved, the ball bounced, and the bricks broke with a little particle effect. But honestly, it was pretty standard. Nothing new. Nothing that surprised me. For a free model though, I'll give it this. It's good enough. Next, I asked it to build a landing page for an AI notes app. And here, one thing I actually liked was the little highlight effect when you click. But the design overall felt very AI [music] generated. The layout was generic, and the font honestly felt a bit immature. Not something I'd call professional. A frontier model would have done a noticeably better job on this one. And last, I gave it a more creative prompt, an evening walk through Kyoto, a",
+     "title": "the Plotly independent test"
+    },
+    {
+     "end_time": 450,
+     "start_time": 360,
+     "text": "little immersive scene. And this is where it fell short for me. I've given this exact same prompt to Claude before, and Claude's version was more immersive and just better looking. MiniMax's was okay, but it didn't wow me. &gt;&gt; [music] &gt;&gt; So, here's my honest read from actually building with it. For a free, super cheap model, these results are genuinely decent. But this is not frontier quality. The output has that slightly generic AI-designed [music] feel. And on creative or polished work, something like Claude still clearly does it better. And that matches what other testers are finding. People say it can get a little lazy and wander at the highest effort settings. So, great value for the price, but it won't replace Claude. So, how does it stack up in the cheap coding model war? Right now, there are three names people compare: MiniMax M3.1 Flash, DeepSeek V4.1 Flash, and Kimi K3. For raw coding on real repositories, DeepSeek [music] is still ahead. And DeepSeek already has open weights you can download today. Kimi is the weaker agent of the group. Where MiniMax [music] wins is agent automation and price, but that always on reasoning dial. So, it's not automatically the best. What it is is the cheapest strong option, and the fastest. So, what should you actually use it for? Use it for high-volume agent work, where the cost per task really adds up. &gt;&gt; [music] &gt;&gt; Things like tool routing, form filling,",
+     "title": "I built three things, here is what broke"
+    },
+    {
+     "end_time": 510,
+     "start_time": 450,
+     "text": "and first-pass code edits. Use it for multi-step coding agents, and for feeding it long documents or screenshots. Just remember, holding a million tokens isn't the same as remembering every line. On long context tests, it lands around 80%. So, it's strong, but not perfect. Don't assume it caught every detail in a giant repo, and do not trust it for open factual questions. Do not ship its output straight to users without a verification step or a human check. And one more thing developers on Reddit flagged. In some tests, it went poking around on its own for .env and secret files. The kind that hold your credentials. So, keep it sandboxed. And watch what files it touches. Pair it with guardrails, and it's a real workhorse. Trust it blindly, and it will confidently lie to you. So, is MiniMax M3.1 Flash worth it? My honest take? Yes. If you know exactly what you're getting. You get frontier-level benchmark scores, strong agent and",
+     "title": "MiniMax vs DeepSeek vs Kimi"
+    },
+    {
+     "end_time": 555,
+     "start_time": 510,
+     "text": "automation work, and real speed. All at a fraction of the price. For high-volume coding and automation, that's a genuinely great deal. But on polished, creative builds, it's a step below the best. And it hallucinates with total confidence. So, it's a tool you supervise, not one you hand the keys to. And remember, this is still just the Flash model. A bigger pro version is already planned. The real story here is bigger than any one model. Serious coding is getting cheap and fast. And this price war between the Chinese labs has no floor in sight. So, which cheap model are you actually using right now? MiniMax, DeepSeek, or Qweny? Tell me in the comments. And if this helped, follow Go Venture. I cover every big AI launch",
+     "title": "what to use it for, what NOT to trust it with"
+    },
+    {
+     "end_time": 562,
+     "start_time": 555,
+     "text": "like this one, so you always know what's actually worth your time. See you in the next one.",
+     "title": "verdict"
+    }
+   ],
+   "description": "The honest review: why M3.1 Flash is the cheapest frontier-class model right now, the catch nobody warns you about (it is confidently wrong when it does not know), and how to actually use it without getting burned.\n\nIs MiniMax M3.1 Flash a real DeepSeek killer, or a model trained to win benchmarks? I ran it instead of guessing.\n\nIt costs 15 cents per million input tokens and 60 cents out, against about 24 dollars for Claude Opus 5, and one tester clocked it ~88x cheaper on a design task. It ties Opus on a banking-tools benchmark and wins an agent-automation one. Then it scored 56% on factual recall and, when unsure, guessed a confident wrong answer almost every time, which is where that scary 93% hallucination number comes from. I built three things with it one-shot, ran it against the Plotly data-analysis test, and found exactly where the price stops being a free lunch.\n\nWhat's inside:\n0:00 the hook, cents instead of dollars\n0:35 what M3.1 Flash actually is\n1:30 the price, and the free-week catch (200K cap, not 1M)\n2:15 effort levels, your real cost dial\n3:30 the benchmarks, and the hallucination problem honestly\n5:00 the Plotly independent test\n6:00 I built three things, here is what broke\n7:30 MiniMax vs DeepSeek vs Kimi\n8:30 what to use it for, what NOT to trust it with\n9:15 verdict\n\nPerfect for developers and AI builders deciding which cheap coding or agent model to wire into their stack.\n\nSubscribe for honest AI-tool breakdowns, and tell me which cheap model you are running right now.\n\nMiniMax blog: https://www.minimax.io/blog/minimax-m31f\nFull written review: {{YOUTUBE_URL}}",
+   "duration": 562,
+   "has_chapters": true,
+   "models": [
+    "minimax m3.1 flash"
+   ],
+   "primary_model": "minimax m3.1 flash",
+   "title": "MiniMax M3.1 Flash: Cheap AI, But Can You Trust It?",
+   "upload_date": "20261024",
+   "url": "https://www.youtube.com/watch?v=9RGVCpAXNGc",
+   "video_id": "9RGVCpAXNGc"
+  },
   "9jSWQ9V5RUU": {
    "channel": "bijanbowen",
    "channel_label": "Bijan Bowen",
@@ -464,6 +642,89 @@
    "url": "https://www.youtube.com/watch?v=Cfl3TS7ME5s",
    "video_id": "Cfl3TS7ME5s"
   },
+  "DlulMSbSIwk": {
+   "channel": "goventure",
+   "channel_label": "GoVenture",
+   "chapters": [
+    {
+     "end_time": 63,
+     "start_time": 0,
+     "text": "This model is called 35B. But Hugging Face lists it at 57 billion parameters. I ran it on an ordinary 16 GB M1 Pro MacBook, from files that add up to 23.4 GB. It loaded fine. And it fixed a real bug in 24 seconds, until all the tests passed. Then I gave it the game prompt I give every model on this channel. It wrote for 65 minutes on my laptop. And the game it built runs... but it looks broken. Claude Opus 5.5 built that same game in about 13 minutes, with a sunset sky and rival cars. YouTube is full of titles calling Qwen 4 \"Opus at home\". So I tested it on the kind of Mac a lot of you actually own. So here's what we'll do. First, what Qwen 4, 35B, is, and where the extra parameters come from. Then the price, and Qwen's own benchmarks. After that, my tests on the M1 Pro. Memory and speed, your SSD, a bug fix, and the games, against Bonsai 2.5 and Claude Opus. And at the end, who should run this locally... and who shouldn't bother.",
+     "title": "Qwen 4 35B on a 16 GB Mac: what I tested"
+    },
+    {
+     "end_time": 129,
+     "start_time": 63,
+     "text": "Qwen 4, 35B, A3B, is the first open weight model in the Qwen 4 family, from Alibaba's Qwen team. The weights went up on Hugging Face on December third, under Apache 2.0. So you can use it commercially. It reads text, images and video, with a context window of about 1 million tokens. Now, about that name. The model card says it's 35 billion parameters, with 3 billion active. Plus a 20 billion parameter n-gram embedding. Plus 2 billion for multi token prediction. That adds up to the 57B on the page. Hugging Face's launch post says about 3.8 billion active, so I'd call it 3 to 4 billion per token. That 20 billion part is a lookup table of 10 million common word pairs and triples. People call it the engram. Unsloth's guide keeps the engram on your SSD instead of in memory, which they say saves over 30% of RAM. That one trick is why a 16 GB Mac is even worth trying. And people want this model. Unsloth's compressed version had 11.2 million downloads in its first days.",
+     "title": "What Qwen4-35B-A3B is, and why it's 57B"
+    },
+    {
+     "end_time": 199,
+     "start_time": 129,
+     "text": "Now, here's the part that matters for your wallet. Running it locally is free. My whole test cost 6 cents, and all of that was cloud game runs. In the cloud, most hosts on OpenRouter charge 6 cents per million input tokens, and 36 cents per million output. The cheapest go lower. Claude Opus 5.5 is $4 in, and $20 out. That's about 55 times Qwen's output price. So when someone on Hacker News asked why the cost is so high for 57B total... in the cloud, it's cheap. On your own machine, the cost is memory. Because all 57 billion parameters have to live somewhere, even though only a few billion work on each token. That's where most people get stuck. Ollama's Qwen 4 downloads are 36 to 37 GB. And the full BF16 is 114. So if you hoped to run the full BF16 in LM Studio, that won't happen on a 16 GB Mac. The version that fits is Unsloth's 2-bit file, UD-IQ2_XXS. Their guide recommends it for 12 GB machines. It's two files. 11.9 GB of model, and 11.5 of engram.",
+     "title": "What it costs, local vs cloud"
+    },
+    {
+     "end_time": 249,
+     "start_time": 199,
+     "text": "Qwen's own table looks good, with one catch. On Deep SWE, it scores 61.8, against 58.7 for the older Qwen 3.8 Flash Next. But it loses to Flash Next on Terminal Bench. 21.2, against 24.2. And on Frontier Code, 16.1, against 27.1. So when Han Clinto on Hacker News asked, \"Does it seem like a clear win over 3.8 Flash Next?\"... by Qwen's own numbers, for terminal work, it isn't. These are vendor numbers anyway, so I ran my own tests. On quality versus size, Unsloth measured their 4-bit version at 95% across four benchmarks, against 95.3 for full precision. If you have the RAM for 4-bit or higher, use it. On 16 GB, you don't get that choice. So I'm running 2-bit.",
+     "title": "Qwen's benchmarks, honestly"
+    },
+    {
+     "end_time": 325,
+     "start_time": 249,
+     "text": "The Reddit benchmarks thread asked, \"Also Poor GPU Club, how are we doing with this model?\" So here's the Poor GPU Club report. I used llama.cpp from Homebrew, with Unsloth's flags that keep the engram on the SSD. It loaded. And it explained mixture of experts correctly, in two sentences, at 8.1 tokens per second right after loading. But to make room, the Mac pushed my other apps into swap. Swap went from 3.6 GB before I first loaded it that day... to 9.56 with it running. I left my browser and other apps open, like a normal workday. So you'll do better if you close things. Then context. People asked about 256K tokens. On this Mac, that's far out of reach. With the normal cache, up to 24K tokens loaded. With an 8-bit cache, 32K worked, and 40K failed. With a 4-bit cache, 48K worked, and 72K failed. So plan on 16K to 32K tokens. The million token window, and the 500K-token question from Hacker News, need a much bigger machine. Someone also asked if the KV cache is lighter than Qwen 3.6. I didn't run 3.6, so I can't compare.",
+     "title": "Does it fit on a 16 GB Mac?"
+    },
+    {
+     "end_time": 389,
+     "start_time": 325,
+     "text": "On llama bench, I got 181 tokens per second reading the prompt. And 19.4 writing. There was a big spread between runs, because of the SSD reads and swap. In real chats, I saw 8 to 19. Then I ran the same prompt on Bonsai 2.5, the 27B model I tested on this exact Mac last time. Qwen 4 wrote at 17 tokens per second. Bonsai, at 10.35. That surprised me. Because Qwen's files are 3 times bigger. Twenty three point four gigabytes, against 7.7. The reason is that Bonsai is dense. All 27 billion weights work on every token. Qwen uses 3 to 4 billion. One Hacker News reply said, \"I'm sitting here with Qwen 3.8, 27B, at 130-ish tokens per second, and that already feels slow.\" If you have a GPU doing 130, this setup isn't for you. On a 16 GB M1 Pro, 19 tokens per second is fine for chat and short fixes... and slow for anything long.",
+     "title": "How fast is it vs Bonsai 2.5?"
+    },
+    {
+     "end_time": 439,
+     "start_time": 389,
+     "text": "Two of the best questions were about the SSD. \"Does streaming from SSD actually stay usable, or does it tank tokens per second?\" And, \"More importantly, how quickly does it nuke your SSD?\" While it wrote an answer, the disk was reading between 164 and 583 MB per second. Idle, it's about 18. And the speed stayed usable, at 16 to 19 tokens per second. Over one answer of 300 tokens, the whole disk read 5.34 GB, and wrote 1.19. And those writes include macOS swap. So it's mostly reads. And reads don't wear out an SSD the way writes do. One person asked if the file cache just holds it all in memory anyway. Peak memory stayed around 11 GB, for 23.4 GB of files. So it keeps going back to the SSD.",
+     "title": "What it does to your SSD"
+    },
+    {
+     "end_time": 493,
+     "start_time": 439,
+     "text": "A user called bruno oliv on Hacker News asked, \"Can you complete tasks you'd do with frontier models, for instance?\" So I gave it the repo I gave Bonsai. A discount function that treats the percent as a fraction, and two failing tests. Qwen 4 explained the bug, and divided the percent by 100. It took 24 seconds, at 19 tokens per second. When I reran pytest, all three tests passed. Bonsai took 78 seconds for the same fix. To be fair, it's an easy, one line bug. I didn't test long agent runs or tool use, so I won't guess how many turns it lasts. I also tried reasoning effort, because someone wondered if the levels were mixed up. On a three step train question, effort off took 15.5 seconds. High thought a little, and took 16. Both got it right. And high did think more, which is the right way round. For quick questions, I'd use off.",
+     "title": "A real bug fix"
+    },
+    {
+     "end_time": 604,
+     "start_time": 493,
+     "text": "Now the big test. This is Sunset Sprint, the retro racer from my standard game bench. On 16 GB, the most context I could load was 48K tokens, with the 4-bit cache. So that's what I used. It finished. It wrote 38,600 tokens in 65 minutes, and produced a complete game. It runs with no errors. The timer counts down, the speedometer works, and it reaches stage 2. But it looks broken. A flat brown sky fills most of the screen. The road shrinks to a thin strip, and then disappears. And there are no palm trees, or rival cars. Bonsai 2.5, on this same Mac, spent all 65K tokens thinking... and never wrote a game. So Qwen 4 beat Bonsai here. But only just. Claude Opus 5.5 got the exact same prompt. It wrote about 90K tokens in 13 minutes. And the game has a sunset sky, palms, and rival cars to pass. For me, Opus clearly won this one. It wasn't close. Then I wanted to see if the 2-bit compression was the problem. So I ran the full precision Qwen 4 in the cloud, on all three of my games. Bay Ride worked, and I liked it. It has pastel San Francisco houses, the Golden Gate Bridge, and a cable car. And when you crash on a hill, it says, \"That pigeon was there first.\" It finished in about 2.5 minutes. That's about 3 times faster than Opus... and about 70 times cheaper. The other two games hit my 64K-token cap, and show a black page. To be fair, that cap is my spending limit. Opus used more than that on those two games, so it would have been cut off too. But Opus finished all three. Qwen finished one. So for a big build from one prompt, on a 16 GB Mac... this isn't Opus at home. Here's what I'd do.",
+     "title": "The game test vs Claude Opus 5.5"
+    },
+    {
+     "end_time": 647,
+     "start_time": 604,
+     "text": "On a 16 GB Mac, skip the Ollama download, because it's too big. Get Unsloth's UD-IQ2_XXS files. Run them in llama.cpp, with the flags from their guide that keep the engram on the SSD. Keep the context at 16K to 32K tokens. And close the apps you don't need. Use it for private, offline help with small, scoped fixes, with tests to check the work. Because that's where it did well for me. If you have 24 GB or more, Unsloth suggests a 4-bit file, and I'd take it. For a whole game, or an app in one shot, use Claude Opus. And if you want Qwen 4 without the memory fight, call the full model in the cloud, for a few cents.",
+     "title": "How to run it on 16 GB"
+    },
+    {
+     "end_time": 711,
+     "start_time": 647,
+     "text": "So, does a 57 billion parameter model really run on a 16 GB Mac? Yes, it does. On my M1 Pro, it wrote at up to 19 tokens per second, which beat Bonsai 2.5. And it fixed my bug correctly, in 24 seconds. The cost is your memory. It pushed my Mac deep into swap, and topped out around 48K tokens of context. And on the big build, its local game ran, but looked broken. While Opus finished all three games. My simple advice is this. If you have a 16 GB Mac, and you want a private model for small coding jobs, Qwen 4, 35B, is the best one I've run on this laptop. So download it. If you need Claude Opus quality for big builds, keep Opus for the hard work. And use Qwen 4 in the cloud, when you want it cheap. Tell me in the comments which Mac or GPU you're running Qwen 4 on, and how fast it went for you. If this helped, follow GoVenture. I cover every big AI launch like this one, with real tests, and the real cost.",
+     "title": "Verdict: who should run it locally"
+    }
+   ],
+   "description": "The honest Qwen 4 35B (Qwen4-35B-A3B) review on an ordinary 16 GB M1 Pro MacBook: why a \"35B\" model is really 57B, the memory cost nobody puts in the title, and the exact files and settings that make it run.\n\nCan it replace Claude Opus, or is \"Opus at home\" just a title? We test it on a laptop: memory, speed, SSD reads, a real bug fix, and the standard game build against Bonsai 2.5 and Claude Opus 5.5.\n\nHugging Face lists Qwen 4 35B at 57 billion parameters: 35B with about 3 to 4B active per token, plus a 20B n-gram \"engram\" table and 2B for multi-token prediction. Ollama's downloads are 36 to 37 GB, so on 16 GB you need Unsloth's 2-bit UD-IQ2_XXS files (23.4 GB, with the engram kept on the SSD). On my M1 Pro it wrote at up to 19.4 tokens per second, faster than Bonsai 2.5 27B on the same prompt (17 against 10.35), and fixed a real pytest bug in 24 seconds where Bonsai took 78. The catch is memory: swap climbed to 9.56 GB, and context topped out at 48K tokens with a 4-bit cache. On my game prompt it wrote for 65 minutes and built a racer that runs but looks broken, while Claude Opus 5.5 built the same game in about 13 minutes. In the cloud it costs $0.36 per million output tokens, about 55 times less than Opus.\n\nWhat's inside:\n0:00 Qwen 4 35B on a 16 GB Mac: what I tested\n1:03 What Qwen4-35B-A3B is, and why it's 57B\n2:09 What it costs, local vs cloud\n3:19 Qwen's benchmarks, honestly\n4:09 Does it fit on a 16 GB Mac?\n5:25 How fast is it vs Bonsai 2.5?\n6:29 What it does to your SSD\n7:19 A real bug fix\n8:13 The game test vs Claude Opus 5.5\n10:04 How to run it on 16 GB\n10:47 Verdict: who should run it locally\n\nThis review compares Qwen 4 35B with Bonsai 2.5 27B on the same 16 GB Mac, and with Claude Opus 5.5 on the same game prompts, so you can decide whether to run it locally, call it in the cloud, or keep using Opus. Perfect for developers with a 16 GB Mac who want a private coding model for small, tested fixes.\n\nSubscribe to GoVenture for every big AI launch, tested hands-on with the real cost. Which Mac or GPU are you running Qwen 4 on, and how many tokens per second do you get? Tell me in the comments.\n\nSources: the Qwen/Qwen4-35B-A3B model card and Hugging Face's Qwen 4 launch post, Unsloth's Qwen 4 guide and GGUF page, the Ollama qwen4 library page, OpenRouter's Qwen4-35B-A3B listing, the Hacker News and r/LocalLLaMA launch threads.\n\n#Qwen4 #LocalLLM #LlamaCpp #AppleSilicon #GoVenture",
+   "duration": 711,
+   "has_chapters": true,
+   "models": [
+    "qwen4 35b a3b"
+   ],
+   "primary_model": "qwen4 35b a3b",
+   "title": "Qwen 4 35B Tested on a 16GB Mac: Can It Replace Claude Opus?",
+   "upload_date": "20261207",
+   "url": "https://www.youtube.com/watch?v=DlulMSbSIwk",
+   "video_id": "DlulMSbSIwk"
+  },
   "GBjDU9Ct0VQ": {
    "channel": "bijanbowen",
    "channel_label": "Bijan Bowen",
@@ -648,6 +909,71 @@
    "url": "https://www.youtube.com/watch?v=H131dcx9aJQ",
    "video_id": "H131dcx9aJQ"
   },
+  "O1EwBiXflMc": {
+   "channel": "goventure",
+   "channel_label": "GoVenture",
+   "chapters": [
+    {
+     "end_time": 28,
+     "start_time": 0,
+     "text": "This game cost me around $2. And honestly, I expected a lot more from a model this powerful. It costs half the price of Claude Opus 5.5, the best model in the world right now. It just ranked fourth on the planet, and they're calling it free and open. The internet lost its mind. But people also called it benchmarked, caught it faking a demo, and that word free turned out to have a catch. So, I ran it head-to-head against Claude and dug into what's really going on.",
+     "title": "A $2 model built this"
+    },
+    {
+     "end_time": 77,
+     "start_time": 28,
+     "text": "Kimi is made by Moonshot AI, a Beijing startup that didn't exist 3 years ago and is now worth around $50 billion. K3.1 Pro is their new flagship. Under the hood, it's a mixture of experts model. It has 2.8 trillion total parameters, but it only switches on about 104 billion of them for any single task. That's the trick that keeps a giant model affordable to run. It has a 1 million token context window, so it can hold an entire code base or a long document in memory at once. And it reads both text and [music] images. One thing to know up front, the thinking mode is always on. You can't turn it off. And you dial how hard it reasons by the job. Moonshot built this for coding, for agents, and weirdly, for 3D modeling and finance work. Hold that 3D claim in your head because it comes back later.",
+     "title": "What Kimi K3.1 Pro actually is"
+    },
+    {
+     "end_time": 133,
+     "start_time": 77,
+     "text": "That got everyone excited is the price. The API costs $2 per million input tokens and $10 per million output. Claude Opus 5.5 is double that. And the open weights are promised for November 4th, which would make this the most capable open model on the planet. Now, the biggest question people keep asking is whether it's actually free. And the real answer is not really. The marketing says free and open, but when I tried to use the new model, I hit a paywall in seconds. And this matches what people are screaming about on Reddit. Users on the paid plan reported blowing a 5-hour usage cap with a single task. One person said he burned the entire limit in 2 minutes and got back a hello world. So, the free access is more of a teaser than a tool. To actually put it to work, I loaded it on OpenRouter, where it runs for pennies, and that's where I ran the tests you're [music] about to see. Oh, and the full 1 million token window also paid only. So, how good is it really? On",
+     "title": "The price\u2014and the \u201cfree\u201d catch"
+    },
+    {
+     "end_time": 227,
+     "start_time": 133,
+     "text": "paper, shockingly good. On artificial analysis, which blends the most respected tests into one score, it debuts at 55. That's fourth in the world, ahead of GPT-6 Astra and Claude Fable 5.1, and only three points behind Opus 5.5. On coding, it's right there. On a benchmark called SWE marathon, it actually beats Opus. On terminal bench, it's basically tied. But, slow down for a second, because the top comment on the biggest launch thread was a joke. Quote, \"I was told Anthropic stopped China from catching up, so this can't be right.\" And right behind the jokes came the real worry. A lot of people said the same thing. There is a gap between how Chinese models score and how they feel to use. One user put it perfectly. The hype is huge, but it feels middling. So, the number is real. The question is whether the number means what you think it means. And it's not the best at everything. On a hard science reasoning test, Opus 5.5 nearly doubles it. So, this isn't a clean win. It's a cheap model that got very close to the top, not one that took the crown. And there is a shadow over all of this. Anthropic has accused Moonshot of training on Claude's own access, a shortcut called distillation. Basically, copying the smarter model's homework. Nobody has proven it, and as one developer pointed out, if they just copied Claude, how is it beating Claude on some tests? So, unproven, but it hangs over every Chinese model launch right now.",
+     "title": "The benchmarks and the BenchMax question"
+    },
+    {
+     "end_time": 326,
+     "start_time": 227,
+     "text": "So, I stopped reading benchmarks and ran my own test. The same two prompts to Kimi and to Claude Opus 5.5, one shot each, no second tries. The cheap challenger against the most expensive model in the world. Let's see the gap for real. First, that Netflix page from the start, I gave the exact same lazy line to both models. And Kimi, the one that really surprised me, nailed it. The hover effects work, the posters look right, the titles, the images. It honestly feels like a real streaming platform. Claude's version is more of a literal copy. It works, it's detailed in places, but it looks flatter and less finished. The cheaper model made the better-looking page. On design and polish, Kimi won this one. Then the big one. A first-person bike ride through the streets of San Francisco, built in 3D in a single shot. And here, [music] the gap was obvious. Claude's felt real. It named the actual streets. It built a whole little game where you ride between points to catch the ferry. The bike climbs the hills, your legs visibly get tired, and the whole thing just ran smooth. Kimi's looked nice, good colors, clean interface, but it was a simpler ride, and it had cars just sitting in the middle of the road for no reason. Claude won this one clearly. On the hard 3D, the expensive model still pulls ahead. So, the two tests split evenly. Kimi took the design round, Claude took the hard 3D build, and it wasn't close on that one. And that's Kimi in a nutshell. It punches way above its price on a lot of things, and then, [music] on the hardest jobs, the Frontier model reminds you why it costs more. Oh, remember that 3D",
+     "title": "I tested it against Claude Opus 5.5"
+    },
+    {
+     "end_time": 370,
+     "start_time": 326,
+     "text": "claim I asked you to hold? This is where it gets spicy. Moonshot showed off stunning 3D [music] models in their launch. A developer paid for a subscription to reproduce them and could not get anything close. So, he dug in. It turns out Kimi has a built-in skill that quietly calls a completely separate 3D AI through an API, &gt;&gt; [music] &gt;&gt; and that external tool was doing the heavy lifting. Now, to be fair, the smartest reply in that thread pushed back. The model isn't really generating the mesh, it's driving another piece of software to make it, and that's normal for agents. Both things are true. It's a real useful skill. It's also not the raw model talent the demo implied. So, take the flashiest launch clips with a grain of salt. There is one more thing that lit up the",
+     "title": "The 3D demo controversy"
+    },
+    {
+     "end_time": 410,
+     "start_time": 370,
+     "text": "local AI community. Moonshot deliberately stripped cybersecurity skills out of the open weight version to comply with new Chinese export rules. Sounds responsible. But as one cybersecurity pro put it, now he has to pay Moonshot through their API to get back the skills he needs to defend his own network. People called it a protection racket, [music] and it undercuts the whole point of an open model. As for rivals, against Opus 5.5, Kimi is close and much cheaper. But Opus finishes the job more reliably. And against the other cheap models, DeepSeek, Kwan, and GLM, many developers say those are better value for everyday work. Kimi is the one chasing. [music]",
+     "title": "The cyber catch and the real rivals"
+    },
+    {
+     "end_time": 465,
+     "start_time": 410,
+     "text": "Can you run this open model at home? No. Even the most shrunk-down version is over 500 GB. It needs a server, not your laptop. The free tier runs out fast, and a chunk of the launch hype didn't survive contact with real users. But a startup that's 3 years old just shipped a model that trades blows with the best in the world at half the price, and is about to give the weights away. That's what should make the big labs nervous. My take? Don't switch your serious work to it yet. The limits and the reliability aren't there. But watch November 4th closely, because when those weights drop, this stops being a story about one model, and becomes a story about who actually supplies the world's intelligence. Would you trust a Chinese open model with your real work? Or does that catch kill it for you? Tell me below. If this breakdown helped, subscribe, because I test one of these launches every few days. See you in the next",
+     "title": "Limits and my verdict"
+    }
+   ],
+   "description": "A three-year-old Beijing startup just shipped an AI model that claims frontier-level performance at a fraction of the price\u2014and says it will release the weights on November 4.\n\nI put Kimi K3.1 Pro head-to-head with Claude Opus 5.5 using the same one-shot prompts, then looked past the launch hype to see what actually holds up.\n\nWhat I found:\n\n- \u201cFree and open\u201d hit limits almost immediately, so I ran the real tests through OpenRouter for pennies.\n- Kimi beats Opus on SWE Marathon, but on difficult science reasoning, Opus scores nearly twice as high.\n- The polished 3D launch demo appears to call a separate 3D model through an API.\n- Moonshot removed cyber-security capabilities from the open weights\u2014while the paid API retains them.\n- I also checked what r/Kimi users are saying after the launch-day excitement fades.\n\nThe honest verdict is at the end: who Kimi K3.1 Pro is actually for, where it falls short, the models it still loses to, and the one date worth watching.\n\n\u23f1 Chapters\n\n0:00 A $2 model built this  \n0:28 What Kimi K3.1 Pro actually is  \n1:17 The price\u2014and the \u201cfree\u201d catch  \n2:13 The benchmarks and the BenchMax question  \n3:47 I tested it against Claude Opus 5.5  \n5:26 The 3D demo controversy  \n6:10 The cyber catch and the real rivals  \n6:50 Limits and my verdict  \n\nIf this breakdown helped, subscribe. I test major AI launches every few days.\n\n#KimiK3 #KimiAI #MoonshotAI #ClaudeOpus55 #OpenSourceAI #AICoding #LLM #ChinaAI",
+   "duration": 465,
+   "has_chapters": true,
+   "models": [
+    "kimi k3.1 pro"
+   ],
+   "primary_model": "kimi k3.1 pro",
+   "title": "Kimi K3.1 Pro vs Claude Opus 5.5 - Which model wins?",
+   "upload_date": "20261029",
+   "url": "https://www.youtube.com/watch?v=O1EwBiXflMc",
+   "video_id": "O1EwBiXflMc"
+  },
   "OdMpNiByntM": {
    "channel": "bijanbowen",
    "channel_label": "Bijan Bowen",
@@ -766,6 +1092,95 @@
    "upload_date": "20261121",
    "url": "https://www.youtube.com/watch?v=OdMpNiByntM",
    "video_id": "OdMpNiByntM"
+  },
+  "PZxC8gjcJr8": {
+   "channel": "goventure",
+   "channel_label": "GoVenture",
+   "chapters": [
+    {
+     "end_time": 30,
+     "start_time": 0,
+     "text": "Amazon's new model, Ergo 1.0, built me this retro racer in about 2 minutes. And it cost 17 cents. Claude Opus 5.5 built the same game in about 13 minutes, for $1.80. And Kimi K3.1 Pro worked on it for 21 minutes, and handed me back nothing at all. But on Amazon's own launch chart, Ergo sits 20 points behind Opus. So everyone's asking the same thing. Is this a real frontier model, or is it just fast and cheap? I tested all three to find out.",
+     "title": "Ergo vs Opus vs Kimi on one game"
+    },
+    {
+     "end_time": 59,
+     "start_time": 30,
+     "text": "So here's what we'll do. First, I'll tell you what Ergo is, what it costs, and whether you can actually run it yourself. Because \"open weights\" here means something very specific. Then I'll go through the benchmarks, including the ones Amazon's headline leaves out. After that, my own tests. Three games, a real bug fix inside Claude Code, a speed test, and some everyday tasks. All side by side with Kimi and Opus. And at the end, I'll tell you exactly where I'd use Ergo, and where I wouldn't.",
+     "title": "What I tested"
+    },
+    {
+     "end_time": 147,
+     "start_time": 59,
+     "text": "Amazon released Ergo 1.0 on December 1st, at AWS re:Invent. It's made by a team called Amazon Frontier Model Research. Amazon calls it an agentic reasoning model, built for real-world work. And TechCrunch says it's Amazon's first in-house open-weight model. It's a mixture of experts model. It has 1.1 trillion parameters in total, but only 55 billion of them are active for each token. That's part of why it's fast and cheap to serve. It has a 1 million token context window. And it can write up to 128,000 tokens in one answer. It only takes text in, though. It can't look at an image, and that matters later. It also always thinks. You can set the reasoning effort from low up to max, but you can't turn the thinking off. Amazon built it mainly for coding and agent work. And its docs show how to plug it into Claude Code, Codex CLI, OpenCode, and Kiro. Now, a lot of people asked why Amazon's doing this at all. Amazon's pitch is a US made open model. So companies can keep their prompts and data away from the model makers, and keep control of their costs. Peter DeSantis, who leads Amazon's AGI group, said customers feel \"a bunch of angst\" about relying on open models that aren't made in the US. And TechCrunch reports that Amazon's own engineers use Claude where it fits, and Ergo where time and cost per task matter most. Keep that last line in mind. Because my tests ended up saying almost the same thing.",
+     "title": "What Amazon Ergo 1.0 is"
+    },
+    {
+     "end_time": 227,
+     "start_time": 147,
+     "text": "One of the top comments on Hacker News asked, \"What's the minimum dedicated RAM to run this well?\" Another one said, \"How many people have the hardware to run it on-prem? Seems like this is a simple and effective rent hardware from us play.\" So I opened the Hugging Face page. The weights really are there to download. But the smallest version is 626 gigabytes. The next one up is 1.17 terabytes. And the full precision version is 2.22 terabytes. It runs in vLLM and SGLang from day one. But Amazon doesn't give any hardware recommendation. So this is a server model. It won't run on your laptop. And for most of us, \"open\" really means you'll use it through an API. It's also open weights, which is different from open source. You get the model. But you don't get the training data, or the training code. Then there's the license, which a lot of people were worried about. Here's the actual clause. You can use it for free, fine tune it, change it, and even sell what you build. The catch only hits a company running a model as a service business, with more than $20 million in revenue. They need a separate deal with Amazon. And the license says that section doesn't apply to internal use, research, or putting Ergo inside your own product. So if you're a developer, or a normal company, you're fine. If you're a big host reselling Ergo itself, you'll need to talk to Amazon.",
+     "title": "Can you run it yourself?"
+    },
+    {
+     "end_time": 332,
+     "start_time": 227,
+     "text": "Now, here's the part that matters for your wallet. On Amazon Bedrock, Ergo costs $1 per million input tokens, and $3 per million output tokens. It's on OpenRouter too, as amazon slash ergo 1.0, at the same price. And the cheapest host there is a little lower, at $0.90 in and $2.70 out. Kimi K3.1 Pro costs $2 in and $10 out, on Moonshot's own API. Opus 5.5 costs $4 in, and $20 out. So per output token, Ergo's about three times cheaper than Kimi, and almost seven times cheaper than Opus. But a cheap price per token doesn't always mean a cheap task. In an earlier video, Gemini 4 Neon was cheaper per token than Opus, and it still cost me almost double. Because it wrote so much more. And Ergo always thinks, so I checked. On my three games, 55 to 61% of everything Ergo wrote was thinking. So most of the bill is thinking. And it was still the cheapest per task, by a lot. Ergo's three games cost me $0.48 in total. Opus's three games would cost $4.50, at API prices. That's about nine times cheaper. Against Kimi, Ergo was about two times cheaper per game. Someone on Hacker News asked, \"If you wanted to run this for yourself on an AWS account, for a month, what would it cost?\" On Bedrock, there's no monthly fee. You just pay per token. At my rate of about 16 cents per game, 100 bills that size would cost you around $16. Running your own copy on your own servers is a different story. And since Amazon gives no hardware recommendation, I can't give you an honest number for that. Someone also asked about a subscription plan. Right now it's pay per token, and Amazon hasn't announced a plan.",
+     "title": "What it costs"
+    },
+    {
+     "end_time": 431,
+     "start_time": 332,
+     "text": "Amazon's headline is that Ergo ranks first among US open-weight models, on all seven coding benchmarks it reports. That's true. But look at the \"US\" in that sentence, because it's doing a lot of work. Kimi's from China. And in Amazon's own table against open models, Kimi wins eight of the 12 rows. Ergo wins four. And three of those four are Amazon's own internal tests. On Terminal Bench 4.0, for example, Amazon has Kimi at 63.3, and Ergo at 46.2. A lot of videos say Ergo beats Opus 5.5. That's only on one benchmark, Deep SWE, where Amazon has Ergo at 74.2 and Opus at 71.3. And Kimi beats both of them there, at 77.9. On the harder rows, Opus is way ahead. On Terminal Bench Science, it's 61.2 for Opus, and 21.3 for Ergo. And on Amazon's own AI SWE test, which Amazon put on a chart called \"in the mix with the frontier,\" Opus scores 85.3. Ergo scores 65.4. Someone on Hacker News asked whose benchmarks you can trust. Here's a small example. Moonshot's own page says Kimi scores 65.7 on Terminal Bench 4.0. Amazon's table lists the same model at 63.3. Same benchmark. Different setup, and a different number. That's why I ran my own tests. So by Amazon's own numbers, Ergo sits below the frontier. It trails Kimi on most rows. And it trails Opus by a lot, on the hardest work. The real question is whether it's good enough for the work you actually do, at that price, and that speed.",
+     "title": "Benchmarks, honestly"
+    },
+    {
+     "end_time": 631,
+     "start_time": 431,
+     "text": "Here's how I set it up. Same prompt, word for word. One shot, no follow-ups, and each model on its default setting. Ergo ran on Amazon Bedrock through OpenRouter, and Kimi ran on Moonshot's own servers. Those are real charges. Opus ran on my Claude plan, and the price you'll see is what those tokens would cost on the API. Every game played in a sandbox, with the internet blocked. And I only paid for one run per test. So if something failed, that's the result. First up, Sunset Sprint. A retro road racer. Ergo's version works. There's a purple and orange sunset over a city skyline. A palm-lined road with red and white kerbs. Rival cars to pass. A checkpoint that gives you 14 more seconds and refills your nitro. And a speedometer. The one thing I missed is that the sky stays one fixed sunset. It took two minutes, and cost 17 cents. Opus made the richer version. A big orange sun, a Palm Bay sign, a 45 second timer, and a proper time up results card. That took about 13 minutes, and cost $1.80. Kimi ran for about 21 minutes on Moonshot's host, and came back with an empty answer. There's no game. For me, Opus won on looks. But Ergo was a close second. And it was 6 times faster, and 10 times cheaper. Next, Bay Ride. A bike ride through San Francisco. Ergo put the Golden Gate Bridge across the whole background, with pastel row houses, palm trees, and coffee cups to collect for points. The road just rolls gently, though. So there's no real hill to climb. It ends on a friendly \"A little spill!\" card. Two minutes, 16 cents. Opus was the only one with a real climb, and a fast descent past the bridge. Kimi's has the prettiest still frame of the three. Painted houses, the bridge, and a cable car sliding down a steep hill. But when I played it, my rider got stuck at the bottom of the first hill. The distance went from 6 meters back to 1, for about 45 seconds. It looks great, but it's barely playable. And it took Kimi almost 19 minutes. Opus won this one. And Ergo came second, because it actually plays. And finally, Kyoto Stroll. You walk through Kyoto, and pressing N should switch from day to night. Ergo built a street of wooden townhouses with cherry blossoms. A row of torii gates, a pagoda, and an arched bridge over a koi pond. When I press N, the sky darkens over about 4 seconds. The sun becomes the moon. And the windows and lanterns light up. Then there are stars. It cost 15 cents, and took under 2 minutes. Opus framed its scene with cherry branches, and faded through dusk into a moonlit night with lanterns. Kimi's has noren curtains on the houses, a koi canal, lanterns on the torii gates, and even a temple bell. And its night fade works too. It just took about 17 minutes. Honestly, I'd call Ergo and Opus a tie here. Ergo has the bigger landmarks, and Opus has the nicer framing. Kimi was close behind. So on games, Opus built the best-looking set. Ergo was a close second in every round. And Kimi got one working, one stuck, and one empty. Ergo's three games took about 2 minutes each. Opus took 8 to 13 minutes each. And Kimi took 17 to 21.",
+     "title": "Test 1: three games"
+    },
+    {
+     "end_time": 729,
+     "start_time": 631,
+     "text": "One Hacker News comment stuck with me. \"I read these things so often, but when I try actually using them, they always fall down where Opus wouldn't.\" So I gave all three the same real bug. It's a small shopping cart repo, with a bug I planted myself. So it can't be in anyone's training data. The cart total comes out a cent short. And the real cause is hidden in a different file, the money helper. I also kept back two hidden tests that no model saw. I ran Ergo inside Claude Code, through OpenRouter. And you can see amazon slash ergo 1.0 in the header. It ran the tests, read the code, and then did something I liked. It ran a quick calculation to prove that 1999, times 100, comes out as 1998,.9999, and so on, in floating point. Then it fixed the conversion with rounding. It added two regression tests. And it pointed out that the same bug also hit the coupon code. It passed both hidden tests. 39 seconds, and about 4 cents. Kimi fixed it with proper decimal math, and wrote a test for the tricky rounding edge case. It passed both hidden tests, in about 23 seconds, for 14 cents. Opus found the same root cause. 14 tests passed, and both hidden tests passed. In 21 seconds, for about 22 cents. So on an everyday bug, all three got it right. Ergo was the slowest. But it was about five times cheaper than Opus. If this were real money code, I'd slightly prefer Kimi's decimal fix. Rounding a float works here, but decimal math is the safer habit. Either way, this is where Ergo didn't fall down.",
+     "title": "Test 2: a real bug fix in Claude Code"
+    },
+    {
+     "end_time": 800,
+     "start_time": 729,
+     "text": "Amazon says Ergo runs at over 400 output tokens per second. One Hacker News user said, \"I'm seeing it max out at 250 to 340 tokens per second.\" So I measured it. On a 2000 word explainer, Ergo streamed at about 306 tokens per second. Right inside that user's range. That's about three times faster than Opus. And about 18 times faster than Kimi on Moonshot's host. But on the long game builds, Ergo averaged about 435 tokens per second, from start to finish. So the \"over 400 claim does hold, on long jobs. Here's the catch the launch post doesn't mention. On my first day of tests, Ergo waited 14 to 36 seconds before it sent its first token. Opus started in about 2 seconds. OpenRouter's own table showed the same thing. About 14 seconds of latency on Bedrock. The next day, the first token came in under 3 seconds. So it may have been launch traffic. But it's why Ergo can feel slower than Opus on small tasks, even though it's much faster on big ones. Amazon also talks about an even faster Turbo mode, on its new chips. Amazon says it's testing it. I couldn't try it, so I won't quote a number.",
+     "title": "Test 3: speed and the first-token wait"
+    },
+    {
+     "end_time": 881,
+     "start_time": 800,
+     "text": "People also want to know if it can see what it built. One reviewer on Reddit said Ergo \"cannot see its own work.\" So I tested that. I sent a screenshot of a racing game, and asked what was wrong with the screen. Ergo couldn't even take the request, because it's text only. Kimi and Opus both read the same screenshot, and found real problems. Opus spotted that the speedometer number collides with the dial. So if you build interfaces with Ergo, you'll need a second model to look at the screen. Next, I asked all three to explain idempotency keys to a backend developer, in exactly five sentences. All three did it in five sentences, and skipped the basics. Ergo's answer was 136 words. And it was technically sound. The last one surprised me. I asked each model to turn a changelog into JSON that matches a schema. Opus got it right 3 out of 3 times, in under 10 seconds. Ergo got it right twice. And it was the cheapest per correct answer. But on its third run, it spent 3600 tokens thinking about a simple conversion. It hit my 4000 token limit, and the JSON got cut off. Kimi got its one run right, but it took 36 seconds. So with Ergo, give it plenty of output room. Amazon's own docs say to set the limit to at least 8192 tokens. Because the thinking uses part of it.",
+     "title": "Test 4: everyday tasks and vision"
+    },
+    {
+     "end_time": 959,
+     "start_time": 881,
+     "text": "Here's what I'd do after all of this. For everyday coding, like bug fixes with tests to check the work, use Ergo. It fixed my real bug correctly, for about 4 cents. For big builds, like a game or a prototype you want fast, Ergo's also a great first pass. It built three working games in about six minutes total, for 48 cents. For the hardest work, and anything where the model needs to look at a screen, use Opus. It made the best-looking games. It was the most reliable on structured output. And it can see images. As for Kimi, on Moonshot's own host, it was slow. And on one game, it gave me nothing. Its bug fix was the most careful one, though. I didn't test Kimi on other hosts. So I'd keep it for jobs where waiting doesn't matter. To try Ergo, the easiest way is OpenRouter, with the model name amazon slash ergo 1.0. That way, you don't have to set up AWS. Amazon's own demo runs it inside OpenCode. Someone asked, \"Why Kiro over just Claude Code?\" I didn't test Kiro. I used Claude Code through OpenRouter, and it worked fine. And whatever tool you use, set the output limit high. People also asked whether Ergo can replace DeepSeek as the cheap default model. I didn't test DeepSeek, so I won't guess. Against Kimi and Opus, it was the cheapest by a wide margin.",
+     "title": "How I'd use Ergo"
+    },
+    {
+     "end_time": 1009,
+     "start_time": 959,
+     "text": "So here's my verdict on Amazon Ergo 1.0. By Amazon's own chart, it isn't a frontier model. It's 20 points behind Opus on Amazon's hardest coding test. And Kimi beats it on most of Amazon's own benchmark rows. But in my tests, it built 3 out of 3 working games. It came a close second to Opus on looks. It fixed a real bug. And it did all of that about 9 times cheaper, and 4 to 6 times faster. My simple advice is this. Use Ergo as your fast, cheap, everyday coding model. Give it a big output limit. And keep Opus for the hardest jobs, and the final review. Tell me in the comments which Kyoto night you liked better. And whether you've hit that first-token wait too. If this helped, follow GoVenture. I cover every big AI launch like this one, with real tests, and the real cost.",
+     "title": "Verdict"
+    }
+   ],
+   "description": "The honest review of Amazon Ergo 1.0: where it really sits on Amazon's own benchmark chart, the first-token wait and blind spot the launch post leaves out, and the one setting to change before you use it.\n\nIs Amazon Ergo a real frontier model, or just fast and cheap? We test it against Claude Opus 5.5 and Kimi K3.1 Pro on 3 games, a real bug fix in Claude Code, a speed test and everyday tasks.\n\nOn the same retro racer prompt, Ergo built a working game in about 2 minutes for $0.17. Opus took about 13 minutes and $1.80, and Kimi ran for 21 minutes and returned nothing. Ergo's 3 games cost $0.48 in total against $4.50 for Opus, about 9x cheaper, and it fixed my planted shopping cart bug in Claude Code for about 4 cents. Yet on Amazon's own AI SWE test it scores 65.4 to Opus's 85.3, and Kimi beats it on 8 of 12 rows in Amazon's open-model table. It streamed at about 306 tokens per second on short jobs and 435 on long builds, but waited 14 to 36 seconds for the first token on launch day, and it cannot read images. It costs $1 in and $3 out per million tokens on Bedrock and OpenRouter, and the smallest weights download is 626 GB.\n\nWhat's inside:\n0:00 Ergo vs Opus vs Kimi on one game\n0:30 What I tested\n0:59 What Amazon Ergo 1.0 is\n2:27 Can you run it yourself?\n3:47 What it costs\n5:32 Benchmarks, honestly\n7:11 Test 1: three games\n10:31 Test 2: a real bug fix in Claude Code\n12:09 Test 3: speed and the first-token wait\n13:20 Test 4: everyday tasks and vision\n14:41 How I'd use Ergo\n15:59 Verdict\n\nThis analysis compares Amazon Ergo 1.0 vs Claude Opus 5.5 vs Kimi K3.1 Pro on game builds, a real bug fix, speed, vision, structured output and cost per task. Perfect for developers and founders deciding whether Ergo can take over their everyday coding at a fraction of the price.\n\nSubscribe to GoVenture for every big AI launch, tested hands-on with the real cost. Which Kyoto night looked better to you, and have you hit the Ergo first-token wait too? Tell me in the comments.\n\nSources: Amazon Ergo 1.0 launch post and docs, Amazon Bedrock pricing, OpenRouter model page (amazon/ergo-1.0), Hugging Face model page, the Ergo license, Moonshot Kimi K3.1 Pro page, Anthropic pricing, TechCrunch launch coverage, the Hacker News launch thread.\n\n#AmazonErgo #ClaudeOpus #KimiK3 #AICoding #GoVenture",
+   "duration": 1009,
+   "has_chapters": true,
+   "models": [
+    "ergo"
+   ],
+   "primary_model": "ergo",
+   "title": "Amazon Ergo vs Opus 5.5: Frontier or Just Cheap? I Tested It",
+   "upload_date": "20261204",
+   "url": "https://www.youtube.com/watch?v=PZxC8gjcJr8",
+   "video_id": "PZxC8gjcJr8"
   },
   "Q0V64fmXilI": {
    "channel": "fahdmirza",
@@ -1021,6 +1436,231 @@
    "upload_date": "20261028",
    "url": "https://www.youtube.com/watch?v=SX5f8IIBriU",
    "video_id": "SX5f8IIBriU"
+  },
+  "VrJFCNiOrHg": {
+   "channel": "lukesdevlab",
+   "channel_label": "Luke's Dev Lab",
+   "chapters": [
+    {
+     "end_time": 6,
+     "start_time": 0,
+     "text": "So the problem with that was...Oh my god, exactly. I just looked at my notes and remembered what he was",
+     "title": "Coming up"
+    },
+    {
+     "end_time": 12,
+     "start_time": 6,
+     "text": "doing. Hello, welcome to Luke's Dev Lab. In this video, we will look at the LFM 2.5 model from Liquid AI.",
+     "title": "Intro"
+    },
+    {
+     "end_time": 37,
+     "start_time": 12,
+     "text": "So, here is the same model. This is LFM 2.5 24B A2B from Liquid AI. It has 24 billion parameters, of which 2 billion are active. It's a mix of experts, so it should be very fast thanks to only 2 billion active parameters. There is a lot of information on the model page, which I will leave a link to below. In this video we will analyze the 4-bit version of Q4KM. A quick",
+     "title": "Model"
+    },
+    {
+     "end_time": 68,
+     "start_time": 37,
+     "text": "overview of the tests for those who are new here. We will test the model's performance. We test the model's memory. We will ask her increasingly difficult questions about logic. We will give her 100 Python tasks. Then we move on to Kanban\u2014 our front-end development test. \"Sam Physics\" and \"Dungeon Crawler\" are currently on hold as new prompts are still in development . So we still use classic tests. This is a test of algorithmic and mathematical abilities. And finally\u2014Blender and Godot for MCP, where we increase the complexity: we make models create assets in Blender and a 3D game",
+     "title": "Tests Overview"
+    },
+    {
+     "end_time": 97,
+     "start_time": 68,
+     "text": "in Godot. Now briefly about the system characteristics. I have an AI server at home running Ubuntu that runs models via llama.cpp. The link to my website is in the description, where you will find configurations, including this one running on my RTX 2080 using 32GB of DDR4 RAM. We will look at the performance of this solution. I also have a 5090, which I also use for benchmarks. But the main performance that you will see in the following tests will be on this 16 gigabyte video card with the corresponding",
+     "title": "System Specs"
+    },
+    {
+     "end_time": 135,
+     "start_time": 97,
+     "text": "RAM. Okay, let's move on to the model's benchmarks. Let's start with productivity. We work with Q4KM. I use a 128K context for all tests except memory and programming tests. First, let's look at prefill\u2014the speed at which the model processes tokens. We get around 1200 across all tests, peaking at 1300 on uncached prefill. Moving on to the cache, we have 24,000. We're getting close to a million, very fast pre- fill cache. And now the speed of token generation is high here. So, 107 tokens per second, that's really, really good . Let's move on to the",
+     "title": "Performance"
+    },
+    {
+     "end_time": 204,
+     "start_time": 135,
+     "text": "memory test. There is cause for concern here. I'm filling in the model context, there are only 128 thousand here. I correct myself : I previously said that the memory test does not use 128 thousand . It uses because it is the limit for this model . I populate the model context and insert data at a depth of 0, 25, 50, 75, or 100%. I ask the model to find the data, repeating three times at each depth. Worryingly, at a depth of 0%, it never found any data, which is bad. And at depths of 25 , 50 and 75% it is found every time. But at 100% depth, she was wrong one time out of three. This is the opposite of what you usually see in models: they work well at the beginning and end, but get lost inside. But constant errors at 0% \u2014 this , I would say, is extremely worrying. Moreover, if you look at it, the original data is very noisy. There is simply no chance of finding the data . This is a very long source data. Ideally, I would like to see something like this at the output, a nice clean result. So, with memory failures, things are bad, you see, there are zero chances. The memory in this model is a bit of a concern.",
+     "title": "Memory"
+    },
+    {
+     "end_time": 227,
+     "start_time": 204,
+     "text": "Moving on to 100 HumanEval Remix tasks in Python, and the results are shockingly bad. The 14% success rate is probably the worst I've seen. And of the questions she answered, only 44% were correct. She did not answer 68 questions, perhaps prone to overthinking. This is very disturbing to see, and the result is very weak. Finally,",
+     "title": "HumanEval Remix"
+    },
+    {
+     "end_time": 262,
+     "start_time": 227,
+     "text": "we move on to the reasoning test, where we ask increasingly difficult questions. 29 out of 48\u2014very bad. 60% is not good. Not getting even 100% on easy questions is terrible. The average level is also not impressive. A difficulty level of 58% is acceptable. I would like to see about 70% or more. And expert questions\u2014 zero. So, this model also does not do well with reasoning. And now , if we move on to the success rates by topic, you can pause the video and take a quick look. Yes, this model doesn't look good according to benchmarks. So, let's get to",
+     "title": "Reasoning"
+    },
+    {
+     "end_time": 357,
+     "start_time": 262,
+     "text": "programming. Let's begin our programming tasks, starting with Kanban, our front-end development test. And, as you can see , the result is pretty bad. I can change the card, but nothing changes here. I can refresh the page, but nothing happens. I can try to remove the card, but it doesn't work. Columns cannot be moved. This is pretty bad. Looking at the code, we see that some tests have passed. 34 out of 34 passed. Yes, great. No seals, 49% usage of our context. The usage here is very low, but I honestly gave up because this model does almost nothing and then produces a result that is complete garbage. Then you tell her about it, she does another crumb of work, and it's still garbage. I had to query this model eight times to get any results, and each time it simply couldn't do anything. At first it gave an error, and then the default columns disappeared . Then she just didn't fix the problem when I told her about it . After that, everything was called \"undefined\". Then I sent the request again and there was the same problem . And again the error when I try to change the card. I sent the request again: I can't save the card, I can't open it. Then she fixed it, but new errors appeared when I tried to use it. Then I just told her: look, there are still so many problems here. Do a thorough check, make sure everything is fine, and then publish the result. And that's where you got confirmed tests and all that, but it was still complete garbage. So at this point I gave up. This is a pretty significant",
+     "title": "Kanban"
+    },
+    {
+     "end_time": 431,
+     "start_time": 357,
+     "text": "failure for this model. So, that's our sand physics. I can place the sand here. He is beautiful and smooth. If I change the brush size, it doesn't work. If I place water, it just behaves like sand. If I place acid, it also behaves like sand, but still dissolves. So, you know, at least we'll give her credit for that. And then the wall, you can put a wall up and see if the sand interacts with it ? That's right. But you see , sometimes it creates objects not where my cursor is. Ah, I understand. When I let go, it seems to appear where I started. So if I start here, move here, let go, and then... Yeah, that's a weird error. So, diving into the code, we have no compression, and 31.8% of our content is used, and the result is still not great. Everything is the same as before. I said the water is wrong and I can't adjust the brush size. It rewrote the code, produced a result, but the problems were not solved at all . I said the water isn't flowing. I still can't change the brush size. It wrote the code, but the problems were never solved. I ordered these problems fixed, last chance, no errors, all that other stuff. It came back, but nothing was fixed. So, yes, it's a failure. Now",
+     "title": "Sand Physics"
+    },
+    {
+     "end_time": 494,
+     "start_time": 431,
+     "text": "let's move on to the dungeon crawler . A good test of our rhythmic and mathematical abilities. I can move around this dungeon and raycasting seems to be working quite well, which is really nice to see. But there is no dungeon exploration. It looks like it's constantly fully open with raycasting enabled. If I turn on \"god mode\", everything goes blank. So, this is not correct. And if I try to update the map, nothing happens. It is not updated. Diving into the code, no compression, 27% is a very low context usage. And the behavior is exactly the same . I ran this initially after the issue, there was an error in the console that prevented it from working. I told him it was a mistake. Then the raycasting became good, and we got the result you just saw. I approached him and pointed out all the problems mentioned. It came back, I said nothing was fixed. Fix the problems. It came back, nothing was fixed. I again ordered him to fix the problems. It came back, nothing was fixed. That's all. The same. Same",
+     "title": "Dungeon Crawler"
+    },
+    {
+     "end_time": 604,
+     "start_time": 494,
+     "text": "behavior. Now we move on to the MCP portion of the video where we increase the difficulty and move to Blender where we are asked to create a Starfall lantern object. So, want to see what this model did in Blender? I'm sure you're wondering after such a performance . I mean, you see, I had to cancel it, and we're already at five compressions. So, drum roll, let's see what he created. Yes! Here it is . This is our asset \" starfall lantern\". What a beauty. Um, oh, okay, it's slowing down. Unfortunately, that's all I can show because he was unable to provide screenshots of the rendered object. So, this is the most you can hope for. So, I mean, he created something. He, he , he did geometry. To be honest , I'm surprised he got this far. But let's take a look at the code. So, the problem with this was...oh my god, exactly. I just looked at my notes and remembered what he did. When I first gave it instructions and ran it, I noticed that it was using Brew to install Blender on my computer. Blender was already open, it was working. I always do this test this way . First I open Blender. So all the model needs to do is simply read the MCP connection provided in the instructions, connect to the program, and get started. So when I saw what he was doing, I had to immediately intervene: \u201c Hey, hey, hey. What are you doing? I told him Blender works, don't try to install it. And then he continued, got stuck in a loop, I told him to get out of the loop, he did some more , got stuck in the loop again, and that was it . That's all he could do. He just kept getting stuck in loops. So the model is pretty much wrong here. He just hung around trying to read the instruments, got stuck in loops, and didn't understand what he was doing at all. So, five compressions, the model is dead at this point. It's useless after so many compressions, so it's a failure in Blender. So, the",
+     "title": "Blender"
+    },
+    {
+     "end_time": 651,
+     "start_time": 604,
+     "text": "final video test. This is Godot, and this is our most challenging task, where we asked him to create a 3D game with moving platforms , obstacles, and more. This, this is very difficult. I click \" play\" and nothing works. Nothing to show . There is nothing in the scene . He did n't create anything in the scene. There is no game to launch. So, down to the code , and as you can see, no compression, 18.5% of our context is used, and that's because the model couldn't even connect to Godot in this case. I tried to explain to her several times what to do and how to connect, but she just couldn't handle it. So yeah, we couldn't even get Godot up and running for some reason, even though we used the same instructions and settings as we do for every model I test, so it's a model issue.",
+     "title": "Godot"
+    },
+    {
+     "end_time": 746,
+     "start_time": 651,
+     "text": "Okay, that concludes our review of LFM 2.5 from Liquid AI. So, let's summarize our results. You can go to Luke's Dev Lab dot com and find this model in the model selection right now. The performance of this model is truly fantastic. She's insanely fast, but her memory isn't very good. A 0% failure is not something we would like to see. The reasoning is not up to par. I can't believe she failed one of the simple tasks. This is very sad to see. In the Human eval test , she showed probably the worst result I have ever seen, and in the agent programming tasks she failed literally everything. We didn't even get to the compression stage because it failed long before that. We had problems with looping. You point out a mistake to her , and she simply cannot fix it even after many attempts to explain what is wrong. She's like super fast, but she doesn't seem to be putting in any effort at all. So yeah, she did terribly. Overall, this model is pretty bad. Maybe she's good at something else, like something agent-related. I mean, programming is clearly not what this model is for. But, as we have seen, memory is not very good, nor is logic of reasoning. So I'll be surprised if she's good at anything. I would be very interested to know if you have found something that this model is really good at, because of course it is very fast, but to be honest, to me it just produces terrible results very quickly. So I wouldn't recommend it. But if you found something useful in it, be sure to let us know in the comments. I'm interested in hearing your opinion. Thank you for watching the video to the end. I really appreciate it . A huge thank you to my sponsors here on YouTube and Patreon. You are simply incredible. Like the video if you enjoyed it, and subscribe if you want to see more content like this. See you later.",
+     "title": "Conclusion"
+    }
+   ],
+   "description": "Apparently LiquidAI LFM2.5 24B A2B is competitive with Qwen 3.6 35B A3B, is it?\n\nI run through a few tests which are:\n1. Performance\n2. Memory\n3. Reasoning\n4. HumanEval Remix\n5. Kanban\n6. Sand Physics\n7. Dungeon Crawler\n8. Blender\n9. Godot\n\n\nIf you're interested in local LLMs, AI and homelabs - feel free to subscribe!\n\n\nModel: https://huggingface.co/LiquidAI/LFM2.5-24B-A2B-GGUF\nWebsite: https://lukesdevlab.com/\nPatreon: https://www.patreon.com/cw/LukesDevLab\n\n#localllm #localai #homelab #llamacpp #homelab #liquidai #lfm #24b #a2b\n\nChapters:\n0:00 Coming up\n0:06 Intro\n0:12 Model\n0:37 Tests Overview\n1:08 System Specs\n1:37 Performance\n2:15 Memory\n3:24 HumanEval Remix\n3:47 Reasoning\n4:22 Kanban\n5:57 Sand Physics\n7:11 Dungeon Crawler\n8:14 Blender\n10:04 Godot\n10:51 Conclusion",
+   "duration": 746,
+   "has_chapters": true,
+   "models": [
+    "lfm2.5 24b a2b"
+   ],
+   "primary_model": "lfm2.5 24b a2b",
+   "title": "LiquidAI LFM2.5 24B A2B tested - 16GB Local LLM setup",
+   "upload_date": "20261028",
+   "url": "https://www.youtube.com/watch?v=VrJFCNiOrHg",
+   "video_id": "VrJFCNiOrHg"
+  },
+  "Y1vqkUISXg4": {
+   "channel": "zerotomvp",
+   "channel_label": "Zero to MVP",
+   "chapters": [
+    {
+     "end_time": 48,
+     "start_time": 0,
+     "text": "It seems like this year is ending with a wave of new model announcements, which, of course, makes me happy. One of these models is the Mistral 5, or rather, it is a whole family of models of different sizes. Since the smallest model in this family, the Mistral 5 Nano, can run on a regular computer, I decided to try it out today and run some tests. First, a few words about the model itself. Mistral 5 Nano is a blend of experts with 95 billion parameters. According to Mistral itself, it scores almost 36 points on the artificial analysis index, which puts it among the most powerful open models. I will be running this model on a regular RTX 4060 Ti gaming graphics card with 16 gigabytes of memory, an Intel Core Ultra 5 processor, and 64 gigabytes of RAM.",
+     "title": "Intro: Mistral 5 Nano"
+    },
+    {
+     "end_time": 93,
+     "start_time": 48,
+     "text": "Before the test itself, a few words about how I managed to run Mistral 5 Nano on this equipment. So, the model file weighs 58 gigabytes, and that's without any additional compression. Mistral released expert scales immediately in four-bit format. So, unlike the one-bit DeepSeek from my previous video, here the model is exactly as released by the developer. Inside, the model has 512 experts, and only 10 of them work on each token, plus one shared expert. The experts themselves take up about 48 gigabytes, and that's what I keep in RAM, while everything else, about 10 gigabytes, goes to the video card . Keep in mind that 64 gigabytes of RAM is actually the minimum , as almost all of it goes to the model. I was",
+     "title": "How a 95B model fits on a 16GB GPU"
+    },
+    {
+     "end_time": 185,
+     "start_time": 93,
+     "text": "running the model via llama.cpp, and I had to compile it from source code because Nano support appeared in it literally the day the model was released. At first, I kept all the experts in RAM and immediately got about 13.5 tokens per second. The video card was only using 11.2 gigabytes, but I couldn't even transfer two of the 28 expert layers to it. Each of them weighs over one and a half gigabytes, and together with the working buffers, they no longer fit . For the agent, the speed of reading the prompt also matters, because at each step it sends code, logs, and test results to the model. With standard settings, the prompt was read at a speed of 120 tokens per second, and with a package of 4096 tokens, there were already 434. And this is exactly what required free space on the video card. Nano also has a built-in MTP head that guesses the next tokens in advance, but here it only gets in the way. With it, the speed drops from 13.5 to 11.6 tokens per second. The thing is that to verify two tokens at the same time, the processor has to read almost twice as many experts from RAM. As a result, I got about 13.5 tokens per second for generation and 434 for reading the prompt. The video card uses 14.9 gigabytes out of 16, and the RAM is almost completely occupied by the model. By the way , after rebooting, the model loads from disk in 46 seconds, and if it is already in the RAM cache, it takes only eight seconds. And after that, the first answers come without any delay",
+     "title": "Tuning llama.cpp: batch size and MTP"
+    },
+    {
+     "end_time": 200,
+     "start_time": 185,
+     "text": ". First, I check if the model fits correctly. Yes, everything works. And you can judge for yourself how those 13 tokens per second feel. By the way, the model's reasoning is very short, in English, almost in a telegraphic style. Now let's move on to the most interesting",
+     "title": "First check"
+    },
+    {
+     "end_time": 244,
+     "start_time": 200,
+     "text": "part. It's time to find out if this new model can handle real-world work. The task is the same as in my previous videos. In my markdown editor Texodus, when you rename or move a file, references to it from other notes should update automatically. I validate the solution with 13 tests hidden from the model and 31 complex cases. And the conditions remained the same as before. Agent Pi in a sandbox without the internet, maximum reasoning, and no help from me. For comparison, I gave the same task on the same Qwen 4 model computer with 35 billion parameters. I give the model a task and wait. I'll skip the boring part where nothing happens and get straight to the point. So,",
+     "title": "The coding task"
+    },
+    {
+     "end_time": 312,
+     "start_time": 244,
+     "text": "the model completed its work, and the result was unexpected and impressive to me. Mistral 5 Nano passed all 13 tests, broke nothing, and handled 30 out of 31 difficult cases. This is the same result I got in this task from Opus 5.5. She only made a mistake in the reference, which had square brackets in the text. For comparison, Qwen 4 on the same video card passed 11 out of 13 tests, failing on folders and 28 complex cases. Of course, I don't want to say that the Mistral 5 Nano can be compared to the Opus 5.5, but in my opinion , it definitely deserves closer attention and additional testing. However, there is a downside. Nano took 3 hours and 18 minutes to solve, while Qwen 4 took 42 minutes and Opus took 21. The model wrote the core modules in about the first hour, and spent the next 2 hours polishing things the task didn't ask for, like autosave and window path styles . She conducted the final check three times and each time found something that could be improved. Such diligence is good, but at a speed of 13 tokens per second, it comes at a cost. So, what",
+     "title": "Results vs Qwen 4 and Opus 5.5"
+    },
+    {
+     "end_time": 360,
+     "start_time": 312,
+     "text": "can we say after this experiment? A model with 95 billion parameters actually works on a gaming graphics card with 16 gigabytes, if there is 64 gigabytes of RAM nearby. And in this task, it showed the same result as Opus. However, 13 tokens per second is still not enough for agent work. What the Quen 4 does in 40 minutes, the Nano does in over 3 hours. So, in my opinion, on such a video card, the Nano makes sense when quality is more important than time and you can leave the task to be performed in the evening . While for everyday work, Quen 4 is still more convenient. If you are interested in such experiments with local models, subscribe to the channel and to my weekly newsletter about IT and AI. The link is in the description. See you soon . Take care of yourself.",
+     "title": "Wrap-up: quality vs time"
+    }
+   ],
+   "description": "Can a 95-billion-parameter model run on a regular gaming GPU? I tested Mistral 5 Nano on an RTX 4060 Ti 16GB with 64GB of RAM. On my agentic coding task it scored the same as Opus 5.5. It also took more than 3 hours.\n\nHardware: \n    RTX 4060 Ti 16GB   https://link.amazon/B04Frlf5J\n    Intel Core Ultra 5  https://link.amazon/B05THgB7D\n    64GB RAM   https://link.amazon/B08ilTGpq\n\n--------------------------------------------------\n\n\ud83d\udcec My Weekly newsletter: https://weekly.blokhin.us\n\ud83d\udcdd Texodus:  https://github.com/w512/Texodus\n\n--------------------------------------------------\n\n\u23f1\ufe0f  Chapters:\n0:00 Intro: Mistral 5 Nano\n00:48 How a 95B model fits on a 16GB GPU\n01:33 Tuning llama.cpp: batch size and MTP\n03:05 First check\n03:20 The coding task\n04:04 Results vs Qwen 4 and Opus 5.5\n05:12 Wrap-up: quality vs time\n\n#MistralAI #LocalLLM #AICoding",
+   "duration": 360,
+   "has_chapters": true,
+   "models": [
+    "mistral 5 nano"
+   ],
+   "primary_model": "mistral 5 nano",
+   "title": "Mistral 5 Nano on a 16GB GPU: Opus-Level Result, 3-Hour Wait",
+   "upload_date": "20261219",
+   "url": "https://www.youtube.com/watch?v=Y1vqkUISXg4",
+   "video_id": "Y1vqkUISXg4"
+  },
+  "bR16ePp74J0": {
+   "channel": "zerotomvp",
+   "channel_label": "Zero to MVP",
+   "chapters": [
+    {
+     "end_time": 67,
+     "start_time": 0,
+     "text": "Just a day after the Mistral 5 Nano, Meta released its own new open model. It's called Muse Glimmer 1.5. And unlike most recent models, this is not a concoction of experts, but a dense model with 30 billion parameters under the Apache 2.0 license. Meta openly positions it as a model for local agents and programming. So I wanted to test how true this was, on the same task that I used to test the Mistral 5 Nano and DeepSeek in previous videos. According to Meta itself, Glimmer scores 34 points on the artificial analysis index versus 25 for Qwen 4. And on terminal bench, it scores almost 35% versus 21%. The score of the independent artificial analysis is a little more modest\u201431 points. But even this is the best result among open models with up to 40 billion parameters. I will run the model on my desktop computer. It has a Ryzen 7 processor, a 32 gigabyte Radeon Pro graphics card, and 128 gigabytes of RAM. However, the amount of RAM is not particularly important today, because the model fits entirely into the video memory. The",
+     "title": "Muse Glimmer 1.5: what's new"
+    },
+    {
+     "end_time": 122,
+     "start_time": 67,
+     "text": "dense model means that all 30 billion parameters work on each token, not three like in Qwen 4. So it was clear in advance that it would not be fast, and the question was rather how this would affect real-world performance. I took the model in the official 4-bit Meta format. Interestingly, Meta trained it with this format in mind from the very beginning, so the 15.7 gigabyte file is not a compressed copy, but the model exactly as the developer intended it. Additionally, the Glimmer context is very cheap. Only 13 of its 52 layers have full attention , so a window of 196,000 tokens only takes up about two and a half gigabytes . As a result, together with the context, the model takes up about 20 out of 32 gigabytes. I ran it in llama.cpp, which I compiled from source code, since support for version 1.5 appeared there on the day the model was released. Without any acceleration, the model",
+     "title": "How it fits in 32 GB"
+    },
+    {
+     "end_time": 169,
+     "start_time": 122,
+     "text": "produces exactly 30 tokens per second. However, along with the model, Meta released a small draft model, DFlash 2, which guesses the next tokens in advance, and the main model then checks them in a batch. In its manual, Meta recommends guessing 15 tokens at a time, but on my graphics card this yielded almost nothing , only about 35 tokens per second. The thing is that out of 15 guessed tokens, on average only two or three are correct , and checking the entire packet for a dense model is expensive. So I tried different options, and the best one turned out to be a four-token draft. With it, the speed increased to 60\u201368 tokens per second. That's about twice as much. Meanwhile, the prompt is read at a rate of about 630 tokens per second. I also",
+     "title": "Tuning the settings (DFlash-2 draft)"
+    },
+    {
+     "end_time": 200,
+     "start_time": 169,
+     "text": "tested how the model works with a long context. I launched it with a window of 196,000 tokens, and it then used that window to complete the task. For the test, I gave it 124,000 tokens of the llama.cpp source code, which is almost two-thirds of the window, hid three passwords there\u2014at the beginning, in the middle, and almost at the very end\u2014and asked it to find them. The reading took a little over 4 minutes , and the model found all three passwords and correctly named the file that contained the last one. Now let's move on to the",
+     "title": "Long-context test"
+    },
+    {
+     "end_time": 243,
+     "start_time": 200,
+     "text": "most interesting part. The task is the same as in my previous videos so that the results of different models can be compared. Here's the point. I have a markdown editor called Texodus , which currently has about 20,000 lines of code, and it has one bug. When you rename or move a file, references to it from other nodes are not automatically updated. The model's task is to fix this. I tested the solution with 13 tests hidden from the model and 31 complex cases. The conditions under which the model operates are the same as in my previous tests. Agent Pi in a sandbox without the internet, maximum reasoning, and no help from me. For comparison, I gave the same task on the same video card model Qwen 4. So, I give this task to Glimmer",
+     "title": "The task"
+    },
+    {
+     "end_time": 326,
+     "start_time": 243,
+     "text": "and wait for the result without interfering. I'll skip the generation process, since nothing interesting happens there, and go straight to the results. So, Glimmer passed all 13 tests and didn't break anything; I ran it twice, and both times all 13 tests passed . She solved 28 of 31 difficult cases the first time and 25 the second time. This took 18 and 14 minutes respectively. Qwen 4 on the same graphics card also passed all 13 tests and handled 30 out of 31 complex cases, so it turned out to be more attentive to detail, but finished in 22 minutes. And this is despite the fact that Qwen 4 generates almost twice as fast\u2014about 90 tokens per second versus 53 in Glimmer. The explanation is simple. Glimmer thinks much less. For the entire task, she wrote about 45,000 tokens and took about 50 steps, while Qwen 4 wrote almost 100,000 tokens and took 125 steps. So the model that is slower on every token ultimately finishes first. For comparison, Qwen 3.8 with 27 billion parameters, also a dense model, passed nine out of 13 tests on the same video card and spent two hours doing so . And Opus 5.5 coped with this task in 21 minutes. So, Glimmer on my computer runs at the speed of the cloud",
+     "title": "Results vs Qwen 4"
+    },
+    {
+     "end_time": 382,
+     "start_time": 326,
+     "text": "model. So what can we say after this experiment? In my opinion, Muse Glimmer 1.5 is one of the most successful local agent models I've tried recently. It passed all the tests and did it faster than Qwen 4 precisely because it doesn't waste time on unnecessary considerations. At the same time, Qwen 4 is still more attentive to detail. It is also most convenient to run Glimmer if your video card has 24 gigabytes of video memory or more, while with 16 you will have to use a more compact version. Whereas Qwen 4, thanks to its experts, works well with 16 gigabytes of video memory. By the way, if you are going to run Glimmer yourself, do not use the draft settings from the Meta instructions. Four tokens instead of 15 gives you double the speed. If you are interested in similar experiments with local models, subscribe to the channel and my weekly newsletter about IT and AI. The link is in the description. See you soon . Take care of yourself.",
+     "title": "Wrap-up"
+    }
+   ],
+   "description": "Meta has released Muse Glimmer 1.5, a dense 30B open model under Apache 2.0, built for local agents and coding. I ran it on one 32 GB GPU on the same 20K-line coding task I used for Mistral 5 Nano and DeepSeek, and compared it with Qwen 4.\n\nMy setup: \n    AMD Ryzen 7  https://link.amazon/B06OMsJFw\n    Radeon Pro W7800 32GB  https://link.amazon/B0eyF0l6n\n    128GB RAM  https://link.amazon/B0hKZ6NPB\n    llama.cpp on Vulkan \n    Pi coding agent\n    196K context\n    Keyboard   https://link.amazon/B0bk4Iulg\n\n-------------------------------------------------------\n\n\ud83d\udcec My newsletter about IT and AI:  https://weekly.blokhin.us\n\ud83d\udcdd Texodus:  https://github.com/w512/Texodus\n\n-------------------------------------------------------\n\n\u23f1\ufe0f Chapters:\n00:00 Muse Glimmer 1.5: what's new\n01:07 How it fits in 32 GB\n02:02 Tuning the settings (DFlash-2 draft)\n02:49 Long-context test\n03:20 The task\n04:03 Results vs Qwen 4\n05:26 Wrap-up\n\n\n#LocalAI #MuseGlimmer #LLM",
+   "duration": 382,
+   "has_chapters": true,
+   "models": [
+    "muse glimmer 1.5"
+   ],
+   "primary_model": "muse glimmer 1.5",
+   "title": "Muse Glimmer 1.5 Locally: Opus 5.5 Speed on a Real Coding Task",
+   "upload_date": "20261220",
+   "url": "https://www.youtube.com/watch?v=bR16ePp74J0",
+   "video_id": "bR16ePp74J0"
   },
   "dk1OY5z08_Y": {
    "channel": "bijanbowen",
@@ -1337,6 +1977,101 @@
    "url": "https://www.youtube.com/watch?v=hL9S-XnF8q4",
    "video_id": "hL9S-XnF8q4"
   },
+  "hzJb5dSiaNY": {
+   "channel": "goventure",
+   "channel_label": "GoVenture",
+   "chapters": [
+    {
+     "end_time": 33,
+     "start_time": 0,
+     "text": "DeepSeek just updated its cheap open model, V4.1 Flash. The new version is called 1214. And two days in, Reddit and YouTube are asking one thing. Is it really as good as Claude Opus 5.5? So I tested it. I gave it my three standard game prompts. It built two of them in about three minutes each, and one of those cost me about half a cent. Opus built the same games in eight to thirteen minutes, at more than a dollar each. But the third game? It came back as a black screen. And the older version of DeepSeek Flash finished that same game.",
+     "title": "What DeepSeek V4.1 Flash 1214 is and what I tested"
+    },
+    {
+     "end_time": 53,
+     "start_time": 33,
+     "text": "Here's what we'll cover. First, what this model is, and what actually changed. Then the price. Then DeepSeek's benchmarks, and how far you can trust them. Then my tests. After that, the question people ask the most. Can you run it on your own computer? And how do you use it for free? At the end, I'll tell you exactly how I'd use it.",
+     "title": "What this video covers"
+    },
+    {
+     "end_time": 106,
+     "start_time": 53,
+     "text": "So, what is it? DeepSeek is a Chinese AI lab, and Flash is its cheap, fast model. On December 14th, 2026, DeepSeek released an update called DeepSeek V4.1 Flash 1214. It's live on the web chat, the app, and the API. And it replaces the October 17th version, which people call 1017. A lot of people asked why it isn't called V4.2. DeepSeek names these updates by their release date. 1214 means December 14th. It's the same model line, with new training. And for developers, nothing changes on the surface. You keep calling the same model name, deepseek-flash. And the price stays the same. The weights are open, under the MIT license, on Hugging Face. So anyone can download them and use them commercially. DeepSeek also says it was trained on both Nvidia chips and Huawei's Ascend chips.",
+     "title": "What DeepSeek Flash is and why it's called 1214"
+    },
+    {
+     "end_time": 175,
+     "start_time": 106,
+     "text": "Now, what actually changed? DeepSeek's update notes list three changes. The first one is parallel tool calls. And this is the one that matters most for coding agents. Here's a simple way to picture it. A tool call is when the model asks for outside help, like reading a file, or checking the weather. The old way, the model asks for one thing. It waits for the answer. Then it asks for the next thing, and waits again. With parallel tool calls, it sees that the jobs don't depend on each other. So it asks for all of them at once, and waits only one time. The answers are about as long as before. But the whole task finishes sooner, because there's less waiting. I wanted to see that for myself. So I sent it one request with a weather tool, and asked about three cities. It came back in 1.8 seconds, with all three tool calls in a single turn. Tokyo, San Francisco, and Bengaluru. Its own reasoning even said, these are independent calls, so I can make them all in one block. That request cost me five thousandths of a cent. Now, that's one call. So it proves the behaviour is real. It isn't a speed benchmark.",
+     "title": "What changed: parallel tool calls explained"
+    },
+    {
+     "end_time": 228,
+     "start_time": 175,
+     "text": "The second change is computer use, in the background. With your permission, it can operate a computer on long tasks. And it works with DeepSeek's own harness, Codex, Claude Code, and OpenCode. What you're seeing here is DeepSeek's official demo, not my run. The agent builds a 3D room in Blender, renders it, and then lays out a poster in Photoshop. In another official demo, it shops on JD.com for a monitor, a keyboard, and a mouse, under a budget. It reads reviews, and gets all the way to the order page. The third change is building whole projects from scratch. That includes 3D scenes rebuilt from video. Again, these are DeepSeek's demos. I didn't reproduce them. Someone also asked, did they fix the hallucinations? Fewer hallucinations isn't one of the three changes DeepSeek lists. And I didn't run a factuality test. So I can't promise you that. Now, here's the part that matters for your wallet.",
+     "title": "Computer use and whole-project builds"
+    },
+    {
+     "end_time": 323,
+     "start_time": 228,
+     "text": "On DeepSeek's own API, it costs fifteen cents per million input tokens, and sixty cents per million output tokens, off-peak. At peak hours, that doubles. Thirty cents in, and a dollar twenty out. It has a one million token context window. And it can write up to 384,000 tokens in one answer. Claude Opus 5.5 is listed at four dollars in, and twenty dollars out. So on output tokens, Opus costs about 17 times more than DeepSeek at peak, and about 33 times more off-peak. On Open Router, it can be even cheaper, because other companies host the open weights. When I checked, Relace charged eight cents in, and ten cents out. And Deep Infra was running it at 51 percent off. Most of my tests went through those hosts. My whole test bill for this video? About three and a half cents. There's one catch, though. And someone on r/DeepSeek asked exactly this. Does cheap per token mean cheap per finished task? Artificial Analysis measured that it writes about 208,000 output tokens per task. That makes it one of the wordiest models they track. Thirty seventh, out of thirty eight. It averaged 14.9 minutes, and 86 cents, per task on their index. A Reddit post claimed 27 cents per task. But the Artificial Analysis page shows 86. So it's still very cheap. But it thinks a lot, and you pay for every one of those thinking tokens. Here's DeepSeek's own benchmark table.",
+     "title": "Price vs Opus 5.5 and the real cost per task"
+    },
+    {
+     "end_time": 439,
+     "start_time": 323,
+     "text": "And remember, these are the vendor's numbers. The jump from 1017 is big. On Terminal Bench 4.1, it went from 39.2, to 61.1. On Terminal Bench Science, it went from 11.3, to 46.5. Now, the Opus question. On DeepSeek's own table, 1214 beats Opus 5.5 on only one benchmark. SWE sweep. Thirteen point one, against 10.1. It's close on O S World, 83.3 against 87.2. And on Terminal Bench, 61.1 against 66.4. But it's far behind on science, 46.5 against 63.3. And on research math, 65.7 against 81.3. And read the small print under the table. The coding scores were run inside the Claude Code harness. The O S World scores use an 82 task offline subset. And the research math test is a private set of 65 problems that nobody outside can check. DeepSeek itself writes that the model still trails leading proprietary models. So DeepSeek doesn't claim it beats Opus. That claim came from YouTube titles. The one independent number I trust most is Artificial Analysis. They give it 41 on their Intelligence Index. And they measure 232 output tokens per second. People on r/LocalLLaMA are arguing about that score. One Reddit user projected about 52, from DeepSeek's own table. So treat the 41 as one lab's view. So, is it bench maxxed? That's the word people use when a model is tuned to look good on tests. One Reddit user ran a contamination test called Reverse Bench. It checks if a model can recite benchmark answers from memory. And 1214 scored zero. But that's one person's tool. And even its author calls it a lower bound, not proof that the model is clean. My own take comes from my tests. So let's look at those.",
+     "title": "Benchmarks vs Opus 5.5, and the small print"
+    },
+    {
+     "end_time": 581,
+     "start_time": 439,
+     "text": "These are my standard prompts. Bay Ride is a bike ride through San Francisco. Kyoto Stroll is a walk through Kyoto. And Sunset Sprint is a retro racer. One prompt, and one run each. No help, and no retries. The Opus builds and the 1017 build are from my earlier tests, with the exact same prompts. Bay Ride worked. 1214 built it in about three minutes, for about half a cent. It has the Golden Gate Bridge, a row of colourful Victorian houses, sailboats on the bay, palm trees, seagulls, and a stamina bar. And the rider pedals over a rolling hill. Opus took about eight and a half minutes, and about a dollar ten. Its version had steeper hills, a cable car, and a city that scrolls past. For me, Opus won on detail. But DeepSeek's was clean, and it cost almost two hundred times less. Kyoto Stroll worked too. About two and a half minutes, for about two cents. It has machiya houses, cherry trees dropping petals, a pagoda, and a red torii tunnel. And when I pressed N, day faded slowly into night. With a moon, stars, and glowing lanterns. That smooth fade was my favourite moment from DeepSeek in this whole test. Opus also built a working Kyoto. It took about twelve minutes. Then Sunset Sprint. And this one failed. The page stayed black for the whole run. Here's what happened. It used up the 64,000 token output limit I set. Fifty thousand of those were thinking. So the file stopped in the middle of the code. To be fair, that's a limit I chose. DeepSeek recommends giving it at least 256,000. But as delivered, the answer was unusable. And here's the part that surprised me. Someone on r/DeepSeek asked to compare it with 1017, instead of Opus. On this exact prompt, the older 1017 finished the racer. With a setting sun, rival cars, a speedometer, and a checkpoint banner. 1214 answered about twice as fast. But it didn't finish. Opus built all three games. So the score is Opus, three out of three. And 1214, two out of three. 1214 was three to five times faster to answer. And its two working games cost between half a cent and two cents each. Opus cost between a dollar ten and a dollar sixty, for those same two games.",
+     "title": "Hands-on: 3 game builds vs Opus and 1017"
+    },
+    {
+     "end_time": 618,
+     "start_time": 581,
+     "text": "Someone asked what reasoning level to use for a fair comparison. Thinking is on by default. And you can set it to low, medium, high, or max. I gave it a short, buggy function. First on low, and then on max. Both found every bug, and wrote a correct fix. Low took 3.1 seconds, and 434 output tokens. Max took five seconds, and 926 tokens. So on an easy task, max cost about twice the tokens, for the same answer. My games ran on the default setting. Now, can you run it on your own computer? This is the most asked question, by far.",
+     "title": "Low vs max reasoning effort"
+    },
+    {
+     "end_time": 756,
+     "start_time": 618,
+     "text": "People asked how big the download is, and what GPU you need. Here's the honest answer. The model has 763 billion parameters in total. That's a 552 billion parameter mixture of experts. Plus about 196 billion in big memory tables, which DeepSeek calls Engram. Only about 16 billion parameters are active for each word it writes. That's why it's fast. But you still need to store all of it. The smallest version from Unsloth, compressed to about one bit, is a 233 gigabyte download. The four bit version is 507 gigabytes. And the full model is 699. Unsloth says the one bit build keeps about 91 percent of the accuracy. And it says that build needs 64 gigabytes of RAM plus VRAM. But further down the same page, the guide says around 128 gigabytes, for that same build. So Unsloth's own page disagrees with itself. Plan for the bigger number. I checked my own Mac. It's an M1 Pro, with 16 gigabytes of RAM, and 89 gigabytes of free disk. It's below the smallest build on both. So I didn't even try. Now, the 12 gigabyte claim. A community build says it runs on 12 gigabytes of VRAM, plus 64 of RAM, by streaming from the S S D. A commenter's reply sums it up. That gives you seconds per token, not tokens per second. And here's what real users reported this week. One person with a 16 gigabyte R T X fifty eighty, and 64 gigabytes of RAM, got about seven tokens a second. With a full minute before the first word. And they called it not usable. Someone with an R T X fifty ninety and 64 gigabytes said they got 34 to 39 tokens per second, on the one bit build. A 128 gigabyte Strix Halo box ran the four bit build at about five tokens a second. And that owner uses it for overnight code reviews. These are user reports, not my tests. So, to the person who asked if it's an open weights model you can run locally. Open weights? Yes. Local? Only if you have about 64 gigabytes of fast memory, at the very least. And ideally, a top end GPU. Running the full model at full quality takes data center hardware. Like four H200 GPUs. So, is it free? You can try it for free in DeepSeek's web chat and app,",
+     "title": "Can you run it locally? Size, RAM and GPUs"
+    },
+    {
+     "end_time": 827,
+     "start_time": 756,
+     "text": "because both run 1214. On Open Router, there's no free version. But as you saw, it costs fractions of a cent per request. A lot of people are using it free through OpenCode. Users on r/opencode report about 200 requests a day on the free tier. The context is capped at 200,000 tokens. And they mention slowdowns and timeouts. Someone asked if OpenCode quantizes it heavily. I couldn't confirm that, so I won't claim it. What I can tell you is why your scores may differ from DeepSeek's. DeepSeek ran its coding numbers inside the Claude Code harness, with the full context. A capped free tier, in a different harness, won't match that table. Someone on r/unsloth asked which harness to use. DeepSeek says it works with its own harness, Codex, Claude Code, and OpenCode. The API also speaks the Anthropic format. So you can point Claude Code at it. One more thing, for companies. The DeepSeek API is hosted in China. And US federal systems restrict DeepSeek products. If that matters to you, use another host on Open Router, or run the weights yourself. So how would I actually use it?",
+     "title": "Free options, OpenCode and which harness"
+    },
+    {
+     "end_time": 877,
+     "start_time": 827,
+     "text": "Here's what I'd do. Use 1214 as a cheap worker, for tasks with clear instructions. Things like code reviews, refactors, tests, and simple agent jobs. Its two working games cost me between half a cent and two cents. People on Reddit are already running it as a subagent, under an Opus planner. Opus supervises, and DeepSeek does the work. I think that's the smartest setup right now. Set the output limit high. DeepSeek recommends at least 256,000 tokens. My racer failed because I gave it 64,000. And use low effort for small questions, since max doubled the tokens for the same answer. Keep Opus for the hard, one-shot builds, and for the final review. Because Opus built all three games, and DeepSeek built two. And don't buy a new GPU for this model. The API costs cents.",
+     "title": "How I'd actually use it"
+    },
+    {
+     "end_time": 933,
+     "start_time": 877,
+     "text": "So, is DeepSeek V4.1 Flash 1214 really near Opus 5.5? On some agent benchmarks, it's close. And those are DeepSeek's own numbers. In my tests, it was faster, and far cheaper than Opus. And it built two of three games, where Opus built all three. It's a big step up from 1017, on paper. But on my racer, the older version did better. My simple advice is this. Try it free in the DeepSeek chat today. If you code with agents, put it on your cheap, repetitive work, through the API. Give it a big output limit. And keep Opus for planning and review. Running it on your own computer only makes sense if you already own a machine with 128 gigabytes of memory. Tell me in the comments what you'd hand to DeepSeek first. And what hardware you're trying to run it on. If this helped, follow GoVenture. I cover every big AI launch like this one. Explained simply, and then tested.",
+     "title": "Verdict: is it near Opus 5.5?"
+    }
+   ],
+   "description": "The honest DeepSeek V4.1 Flash 1214 review: what changed in the update, where it gets close to Claude Opus 5.5 for a tiny fraction of the cost, the game it couldn't finish, and whether you can really run it on your own computer.\n\nIs DeepSeek V4.1 Flash 1214 really near Opus 5.5? I gave it my three standard game prompts, compared it with Opus 5.5 and the older 1017 version, and went through DeepSeek's own benchmarks and the questions people are asking on Reddit.\n\nDeepSeek released 1214 on December 14, 2026. It has the same model name (deepseek-flash), the same price and open MIT weights, and it adds parallel tool calls: in my test it made all three weather calls in one turn in 1.8 seconds for five thousandths of a cent. It costs $0.15 in and $0.60 out per million tokens off-peak ($0.30 and $1.20 at peak), against $4 and $20 for Opus 5.5. It built my San Francisco bike ride game in about 3 minutes for about half a cent, where Opus took about 8.5 minutes and about $1.10. But my retro racer came back as a black screen after it spent 50,000 of my 64,000 output tokens thinking, and the older 1017 finished that same game. Opus built all three. On DeepSeek's own table it beats Opus 5.5 on one benchmark (SWE-sweep, 13.1 vs 10.1), Artificial Analysis gives it 41 on their Intelligence Index, and the smallest 1-bit Unsloth build is still a 233 GB download.\n\nWhat's inside:\n0:00 What DeepSeek V4.1 Flash 1214 is and what I tested\n0:33 What this video covers\n0:53 What DeepSeek Flash is and why it's called 1214\n1:46 What changed: parallel tool calls explained\n2:55 Computer use and whole-project builds\n3:48 Price vs Opus 5.5 and the real cost per task\n5:23 Benchmarks vs Opus 5.5, and the small print\n7:19 Hands-on: 3 game builds vs Opus and 1017\n9:41 Low vs max reasoning effort\n10:18 Can you run it locally? Size, RAM and GPUs\n12:36 Free options, OpenCode and which harness\n13:47 How I'd actually use it\n14:37 Verdict: is it near Opus 5.5?\n\nThis review compares DeepSeek V4.1 Flash 1214 with Claude Opus 5.5 on price, benchmarks and the same three one-shot game builds, puts it against the older 1017 version on the racer, and checks what hardware you need to run it locally. Perfect for developers who code with agents and want a cheap model for routine work, and for anyone wondering if they can run it on their own GPU or Mac.\n\nSubscribe to GoVenture for every big AI launch explained simply, then tested. What job would you give DeepSeek first, and what hardware are you trying to run it on? Tell me in the comments.\n\nSources: DeepSeek's 1214 release notes and model card on Hugging Face, the DeepSeek API pricing page, OpenRouter's provider list, Artificial Analysis, the Unsloth GGUF guide, and the Reddit threads from r/DeepSeek, r/LocalLLaMA, r/unsloth and r/opencode answered in the video. The benchmark table is DeepSeek's own numbers, and the hardware speeds are user reports, not my tests.\n\n#DeepSeek #DeepSeekV41Flash #OpenSourceAI #ClaudeOpus #GoVenture",
+   "duration": 933,
+   "has_chapters": true,
+   "models": [
+    "deepseek v4.1 flash 1214"
+   ],
+   "primary_model": "deepseek v4.1 flash 1214",
+   "title": "DeepSeek V4.1 Flash 1214 vs Opus 5.5: I Tested Both",
+   "upload_date": "20261216",
+   "url": "https://www.youtube.com/watch?v=hzJb5dSiaNY",
+   "video_id": "hzJb5dSiaNY"
+  },
   "mzD8iCQcUpM": {
    "channel": "bijanbowen",
    "channel_label": "Bijan Bowen",
@@ -1456,6 +2191,77 @@
    "url": "https://www.youtube.com/watch?v=mzD8iCQcUpM",
    "video_id": "mzD8iCQcUpM"
   },
+  "oxhAfqM6XaA": {
+   "channel": "zerotomvp",
+   "channel_label": "Zero to MVP",
+   "chapters": [
+    {
+     "end_time": 55,
+     "start_time": 0,
+     "text": "On November 24th, Prism ML released a model called Ternary Bonsai 2.527 B. It's the same Qwen 3.827 B I've already made several videos about, only compressed to 6 GB. The original weighs almost 54 and the Q4 version people usually run at home weighs almost 17 and it doesn't fully fit on a 16 GB graphics card. I ran Bonsai on exactly that kind of card, an RTX 4060 Ti. It turned out to be four times faster than Qwen and from a single sentence it built a working app. I'll also show you a built-in trick that makes it almost twice as fast and it works in regular llama.cpp too. Hi, I'm Nick. I've spent 20 years shipping software, the last 10 [clears throat] leading engineering teams. Here I put AI tools to work on real projects and show you where they hold up and where they break.",
+     "title": "Intro"
+    },
+    {
+     "end_time": 93,
+     "start_time": 55,
+     "text": "Why is the model so small? In a regular model each weight takes 16 bits, in the Q4 version almost five, but in a ternary model a weight can only be -1, 0 or +1. +1 shared scale is stored for every 128 weights. That works out to 1.76 bits per weight. Compression like this doesn't come for free. According to Prism ML itself on SWE-bench verified the compressed model is only five points behind the original, but on terminal bench that is working in the terminal it's almost 11 behind. And for now these numbers come only from the company itself. I'll run the model on a computer",
+     "title": "What a ternary model is"
+    },
+    {
+     "end_time": 128,
+     "start_time": 93,
+     "text": "with 64 GB of RAM and an RTX 4060 Ti. I tried two formats. The fastest one, PTQ 1 _O only works in Prism ML's own version of llama.cpp. I built it from source and I'll leave the commands in the description. The Q2 _0 format runs in regular llama.cpp, but only starting from build B 11556. Older builds according to ML, loaded silently and then output garbage. So, if you get nonsense in Ollama or LM Studio, check the version first. Let's start",
+     "title": "Running it: PTQ1_0 vs Q2_0"
+    },
+    {
+     "end_time": 147,
+     "start_time": 128,
+     "text": "with speed. Gwen 3.8 in Q4 doesn't fully fit on this card. Part of the model runs on the CPU and you get only 13 tokens per second. Bonsai fits entirely and gives 30 tokens per second in Q2 0 and 40 in PTQ 1 0, three times faster. On",
+     "title": "Speed vs Qwen 3.8 Q4"
+    },
+    {
+     "end_time": 180,
+     "start_time": 147,
+     "text": "top of that, the model has a built-in MTP module. It guesses several next tokens ahead and checks the guess in a single pass. This doesn't change the answer, only the speed. On 10 real coding tasks, MTP sped Bonsai up from 40 to 69 tokens per second. Gwen has MTP 2, but it only goes from 13 to 17. So, [clears throat] even with MTP on for both, Bonsai is four times faster on this card. And MTP works in regular llama.cpp, so you need Prism ML's version only for the PTQ 1 0 format. For",
+     "title": "MTP: almost 2x faster"
+    },
+    {
+     "end_time": 206,
+     "start_time": 180,
+     "text": "an agent, context matters too. It reads files, runs commands, and all of it piles up. With the default settings, 128,000 tokens fit on the graphics card and then 15.3 GB out of 16 are used. And if you store the context cache in 8-bit format, 192,000 fit and the speed barely drops, 65 tokens per second instead of 69.",
+     "title": "How much context fits on 16 GB"
+    },
+    {
+     "end_time": 268,
+     "start_time": 206,
+     "text": "Now a real task, the same Pomodoro timer that Gwen 3.8 built in one of my earlier videos. Its hidden difficulty is that the timer has several states and the app has to switch between them correctly. It also needs notifications, settings, a chart, and saving data. The model works in the Pi agent with the maximum reasoning level and gets one sentence. Implement the project described in the file. No plan and no hints. Bonsai finished in 21 minutes. That's quite a bit longer than Gwen in that video, which took about 6 minutes, though on a different graphics card. For the first 15 minutes, the model was just thinking. In a single answer, it wrote almost 60,000 tokens of reasoning and code, and only then created the file. In the first attempt, I had the answer limit set to 32,000 tokens. The model hit it and didn't create a single file, so I had to raise the limit and run the task again. But I really liked the remaining six minutes. The model wrote tests for its own app, ran them, and based on the results, fixed the notification code,",
+     "title": "Real task: Pomodoro timer from one sentence"
+    },
+    {
+     "end_time": 288,
+     "start_time": 268,
+     "text": "opening it in the browser. It looks pretty good, but what matters is that it works. There seem to be no errors, and all the buttons work as they should. Overall, no problems at all. I can say with confidence that the model handled this task. By the way, the automated browser tests confirm it too. 24 checks out of 24 passed.",
+     "title": "Result in the browser"
+    },
+    {
+     "end_time": 330,
+     "start_time": 288,
+     "text": "So, a 27 billion parameter model fits on a regular 16 gigabyte graphics card, runs four times faster than Quen 3.8 and builds a working app from a single sentence. But the main question is still open. How much quality did it lose in compression? Answering it takes more time, and I've already started the comparison tests. In the next video, I'll give bonsai the same tasks with hidden tests that I used to test the original Quen 3.8 and compare the results one to one. So, subscribe to the channel so you don't miss part two. Also, don't forget to subscribe to my weekly newsletter about IT and AI. The link is in the description. See you soon. Take care.",
+     "title": "Wrap-up and part two"
+    }
+   ],
+   "description": "PrismML released Ternary Bonsai 2.5 27B: Qwen 3.8 27B compressed to 6 GB. The original is almost 54 GB, and the Q4 version most people run at home is almost 17 GB, so it doesn't fully fit on a 16 GB card. I ran Bonsai on an RTX 4060 Ti 16 GB, compared its speed with Qwen 3.8 Q4, and gave it one sentence to build a full Pomodoro timer app.\n\nIn this video:\n\u2022 What a ternary model is, and why it needs only 1.76 bits per weight\n\u2022 Speed on 16 GB: Qwen 3.8 Q4 at 13 tok/s vs Bonsai at 30 (Q2_0) and 40 (PTQ1_0)\n\u2022 The built-in MTP module that takes Bonsai from 40 to 69 tok/s, and it also works in regular llama.cpp\n\u2022 How much context fits on 16 GB: 128K by default, 192K with an 8-bit KV cache\n\u2022 A Pomodoro timer built from a single sentence in the Pi agent, with 24 of 24 browser tests passing\n\n--------------------------------------------------\n\n\ud83d\udd17 Links\nTernary Bonsai 2.5 27B: https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF\nPrismML llama.cpp fork: https://github.com/PrismML-Eng/llama.cpp\n\ud83d\udccb Prompt collection for the tests \u2014 https://github.com/w512/Prompt-Vault\n\ud83d\udcec My newsletter about IT and AI: https://weekly.blokhin.us\n\n--------------------------------------------------\n\nSetup:\n\u2022 GPU: NVIDIA RTX 4060 Ti 16 GB https://link.amazon/B0gJhq9ra\n\u2022 RAM: 64 GB https://link.amazon/B0dQ3FjZY\n\u2022 Model: Ternary Bonsai 2.5 27B (PTQ1_0 and Q2_0)\n\u2022 Baseline: Qwen 3.8 27B Q4\n\u2022 Runtime: PrismML's llama.cpp fork for PTQ1_0, regular llama.cpp b11556+ for Q2_0\n\u2022 Agent: Pi, maximum reasoning level\n\n\u26a0\ufe0f Q2_0 needs llama.cpp build b11556 or newer. According to PrismML, older builds load the model without an error and then output garbage. If you get nonsense in Ollama or LM Studio, check the version first.\n\n\u23f1 Chapters\n00:00 Intro\n00:55 What a ternary model is\n01:33 Running it: PTQ1_0 vs Q2_0\n02:08 Speed vs Qwen 3.8 Q4\n02:27 MTP: almost 2x faster\n03:00 How much context fits on 16 GB\n03:26 Real task: Pomodoro timer from one sentence\n04:28 Result in the browser\n04:48 Wrap-up and part two\n\n\n\n#LocalAI #LocalLLM #Qwen #Bonsai2.5",
+   "duration": 330,
+   "has_chapters": true,
+   "models": [
+    "bonsai 2.5 27b"
+   ],
+   "primary_model": "bonsai 2.5 27b",
+   "title": "Bonsai 2.5 27B on a 16 GB GPU: 4x Faster Than Qwen 3.8 Q4",
+   "upload_date": "20261125",
+   "url": "https://www.youtube.com/watch?v=oxhAfqM6XaA",
+   "video_id": "oxhAfqM6XaA"
+  },
   "tLhUSE2WWaw": {
    "channel": "bijanbowen",
    "channel_label": "Bijan Bowen",
@@ -1568,6 +2374,89 @@
    "upload_date": "20261218",
    "url": "https://www.youtube.com/watch?v=tLhUSE2WWaw",
    "video_id": "tLhUSE2WWaw"
+  },
+  "v_0-RIYAU6s": {
+   "channel": "goventure",
+   "channel_label": "GoVenture",
+   "chapters": [
+    {
+     "end_time": 54,
+     "start_time": 0,
+     "text": "Mistral just released two new open models. Mistral 5 Flash, and Mistral 5 Nano. And the question everyone's asking is pretty simple. Should you switch from DeepSeek? And what will it really cost you? So I tested both. On three everyday tasks, all three models got every answer right. For a thousand runs of those tasks, Nano cost me 85 cents. Flash cost $1.74. And DeepSeek V4.1 Flash cost $3.09. But... when I asked them to build games, Flash and Nano each finished only one out of three. They thought for so long that they ran out of room. Here's what we'll cover. First, whether this launch is even real, and the catch in the license. Then the benchmarks, and the real cost per task against DeepSeek. Then my game tests, and whether you can run Nano at home. And at the end, I'll tell you exactly who should switch.",
+     "title": "Mistral 5 Flash and Nano tested"
+    },
+    {
+     "end_time": 125,
+     "start_time": 54,
+     "text": "A lot of people on Reddit asked if Mistral 5 is a rumor, because some AI answers still call it one. It's real. Mistral published its own launch post on December 17, 2026. And both models are labelled preview. Part of the confusion is that, according to some coverage, the weights showed up as torrent links before the Hugging Face pages went live. The repos have a funny name, NemoChonk, because NVIDIA is involved. On Hacker News, people asked if Mistral now only does post training. It doesn't. Both models were pretrained from scratch, jointly with NVIDIA, through the Nemotron Coalition. Then Mistral did the post training itself. Both are mixture of experts models. That means only a small part of the model works on each word it writes. Flash has 422 billion parameters, with 24.1 billion active. It needs a server with several GPUs, like eight H100s. Nano has 95.2 billion, with 6.7 billion active. And it runs on a single H100. Both have a 1 million token context window. Both take text and images in. And you can set reasoning effort to low, high, or max. High is the default.",
+     "title": "Is Mistral 5 real?"
+    },
+    {
+     "end_time": 187,
+     "start_time": 125,
+     "text": "The top correction on Reddit was about the words open source. And they're right. The accurate term here is open weights. The license is a modified MIT license. You can use it commercially, fine tune it, and redistribute it, for free. But you need a separate commercial license from Mistral in two cases. The first is if you run a Model as a Service business. The second is if your group makes more than $1 billion in revenue, in any twelve months. Someone on Hacker News asked how a license like this gets through a company's procurement team. So here's what it means in practice. Model as a Service means letting other people run the model, through something like an API. If the model powers a feature inside your app, that doesn't count. And internal testing is exempt. So a startup under a billion dollars that isn't reselling the model... is fine. This is a change, though. Mistral 3, from December 2025, shipped under Apache 2.0, with no catch at all. And the training data isn't released. So if you wanted fully open, this isn't it.",
+     "title": "The license catch: open weights vs open source"
+    },
+    {
+     "end_time": 268,
+     "start_time": 187,
+     "text": "These numbers are from Mistral's own model cards, using Artificial Analysis data at max effort. On the Artificial Analysis Intelligence Index, Flash scores 40.4. DeepSeek V4.1 Flash scores 40.6. So on overall smarts, they're tied. Someone on Hacker News pointed out that's a jump from about 26 for Mistral's older flagship, Large 4. And Flash is the smaller model. Coding agents are where DeepSeek wins clearly. 49, to Flash's 43.1. But Flash wins on something I care about. There's a test that checks if a model admits it doesn't know, instead of making something up. Flash avoids hallucinating 54.9% of the time. DeepSeek, only 35.8. Nano scores about 36. People also asked if Flash is the best open model outside China. On the Artificial Analysis numbers I could find, the open models above it are Kimi K3.1 Pro, GLM 5.4, and DeepSeek. And they all come from Chinese labs. So for now, that's fair. And for the people asking about Qwen. The most viewed YouTube first look says Mistral underperforms Qwen. But Mistral's own table puts Nano at about 36. That's against 28.2 for Qwen 3.8 Flash Next, and 24.7 for Qwen 4 35B.",
+     "title": "Benchmarks vs DeepSeek V4.1 Flash"
+    },
+    {
+     "end_time": 328,
+     "start_time": 268,
+     "text": "Now, here's the part that matters for your wallet. Mistral's list price for Flash is 21 cents per million input tokens, and 60 cents per million output tokens. Nano is exactly half. On OpenRouter, where Mistral is the only host, Flash is 8.4 cents in, and 24 cents out. Nano is 4.2 cents in, and 12 cents out. That's the route I used for every test. DeepSeek costs 30 cents in, and $1.20 out, at peak hours. And half that off peak. Peak is weekday mornings, 1 to 4, and 6 to 10, UTC. But someone on Hacker News asked the right question. Price per token isn't price per task. A model that writes twice as many tokens costs twice as much. Artificial Analysis measured DeepSeek writing about 208,000 tokens per task, and Flash about 113,000. So per task, they end up level. Flash at 83 cents. DeepSeek at 86. And Nano at 48.",
+     "title": "Price per token vs real cost per task"
+    },
+    {
+     "end_time": 391,
+     "start_time": 328,
+     "text": "So I measured it on my own tasks. A coding fix. A 300-word summary. And pulling 10 fields out of an invoice. All three models passed every coding test, got every invoice field, and covered all five facts in the summary. DeepSeek wrote about 20% more tokens for the same work. Then the off peak question. I priced the exact same tokens at each company's official rate. DeepSeek at peak comes to 0.76 of a cent. Off peak, 0.38. And Flash at full list price is 0.35. So even off peak, DeepSeek only matches Flash's list price. And OpenRouter halves Flash again. Time of day doesn't flip it. On speed, at high effort, Flash started answering in about two seconds, and wrote about 300 tokens a second. Nano took three seconds to start, then wrote about 430. DeepSeek started a little faster, at about 285 tokens a second. If you've seen 30 seconds before Flash's first answer, that's Artificial Analysis at max effort, where it thinks much longer.",
+     "title": "My own cost test: Flash vs Nano vs DeepSeek"
+    },
+    {
+     "end_time": 498,
+     "start_time": 391,
+     "text": "Now, the games. These are my standard three prompts. Kyoto Stroll is a walk through Kyoto. Bay Ride is a bike ride through San Francisco. And Sunset Sprint is a retro racer. One run each, default effort, a 64,000 token output limit, and no retries. Kyoto worked on Flash, and it looks good. Cherry trees, a pagoda, a tunnel of torii gates. And when I pressed N, the scene faded to night, with a moon, lanterns, and lit windows. It took about four minutes, and cost under two cents. Here's DeepSeek's Kyoto next to it, with a bridge and koi at night. For me, these two are close. And I liked Flash's lantern light a little more. Nano built a working Kyoto too, with a koi river and the day to night switch. In about two minutes, for under a cent. For a model at half the price... I was impressed. Then the two harder games. And this is where both Mistral models broke. Flash ran out of its 64,000 tokens while it was still writing the code. On the racer, 58,000 of those tokens were thinking. So all you get is a speed display, on a dark screen. The bike ride ended with a black screen too. Nano was worse. On both harder games, it spent the entire budget thinking, and gave back no code at all. That's what Nano loses. On simple jobs, it keeps up with Flash. But on long builds, it can think its way out of an answer. To be fair, DeepSeek also hit the same limit on the racer. Here's the full board. Opus 5.5 and Amazon Ergo built all three games. GLM 5.4 and DeepSeek built two. Qwen 4 35B, Flash, and Nano each built one. So on my games, Mistral and Qwen tied. Which doesn't settle the Qwen argument, either way.",
+     "title": "Game builds: Kyoto, bike ride, retro racer"
+    },
+    {
+     "end_time": 543,
+     "start_time": 498,
+     "text": "On Nano's effort levels, low, high, and max all solved my short logic puzzle. Max just used about four times the tokens of high. So don't pay for max on small questions. The 1 million token window held up, as far as I tested it. I hid three made up facts inside War and Peace. That's about 204,000 tokens. Both models found all three in under nine seconds, for about two cents on Flash. That's about a fifth of the window, though. Not the full million. Someone asked if it's good enough as a personal tutor. I asked Flash a beginner question in French, Hindi, Japanese, and Arabic. And it answered each one in the language I asked in. I didn't grade how fluent it was. But it didn't slip back into English.",
+     "title": "Effort levels, long context and languages"
+    },
+    {
+     "end_time": 607,
+     "start_time": 543,
+     "text": "So, can you run it on your own computer? Someone on Reddit was planning to run it on a MacBook Air. Here's the honest answer. 6.7 billion active parameters makes Nano fast. But you still hold all 95 billion in memory. The smallest official GGUF file is 37 GB. The official weights are 63.3. I checked my own Mac, an M1 Pro with 16 GB, and none of them fit. The rule of thumb is the file size, plus a few gigabytes. So Nano needs at least 64 GB, and it's comfortable on 96 to 128. Flash is 258 GB. So that's a server. People report you need the latest llama.cpp build. And Mistral's official path is its own fork of vLLM. I couldn't run it myself, so these speeds are user reports. They range from about 25 tokens a second on early llama.cpp, to about 220 on one RTX Pro 6000. And I couldn't find anything that backs the 200 tokens a second claim on a gaming GPU.",
+     "title": "Can you run Nano locally?"
+    },
+    {
+     "end_time": 677,
+     "start_time": 607,
+     "text": "So... who should switch? Here's what I'd do. If you run high volume text work, like summaries, extraction, chat, or translation, try Nano first. Then Flash. On my tasks, they got the same answers as DeepSeek, for less money. And Flash makes things up less often. If your main job is coding agents, stay on DeepSeek for the cheap work. And keep a model like Opus for hard, one shot builds. DeepSeek leads on the coding agent numbers, and Opus finished all three of my games. If you do try Mistral for big builds, give it a much bigger output limit than my 64,000. If you're in Europe, or you care where your model comes from... Mistral is a Paris company. It just raised about 250 million dollars in debt, for more French data centers. That's also why it advertises refusal rates. Both models refuse almost every harmful cyber request. And banks and security teams care about that. To try it, OpenRouter is the cheapest route I found. There's also Mistral's own API. And its chat app, Vibe, with paid plans from $14.99 a month. Vibe has a free plan too. But the pricing page doesn't say if Mistral 5 is in it.",
+     "title": "Who should switch"
+    },
+    {
+     "end_time": 722,
+     "start_time": 677,
+     "text": "So, should you switch? Flash ties DeepSeek on overall smarts. It makes up fewer answers. And on my everyday tasks, it cost a little over half of what DeepSeek did. Nano cost about a quarter. But... both overthink long builds. And that cost them two of my three games. My simple advice is this. Put Nano on your high volume text work through OpenRouter, today. A thousand runs of my tasks cost under a dollar. Keep DeepSeek or Claude for coding agents. And only worry about the license if you host models for others, or your company makes over a billion dollars. Tell me in the comments what you'd move to Nano first. And if this helped, follow GoVenture. I cover every big AI launch like this one. Explained simply, and then tested.",
+     "title": "Final verdict"
+    }
+   ],
+   "description": "The honest Mistral 5 Flash and Nano review: where they beat DeepSeek V4.1 Flash on real cost per task, the license catch behind \"open source\", and why both Mistral models ran out of room on my game builds.\n\nShould you switch from DeepSeek to Mistral 5? I ran the same everyday tasks and game prompts on Flash, Nano and DeepSeek V4.1 Flash, and compared the benchmarks, the real cost per task and the hardware you need to run Nano locally.\n\nMistral released both models on December 17, 2026, as previews pretrained jointly with NVIDIA. Flash has 422 billion parameters with 24.1 billion active, and Nano has 95.2 billion with 6.7 billion active. On my coding fix, summary and invoice extraction tasks all three models got every answer right, and a thousand runs cost $0.85 on Nano, $1.74 on Flash and $3.09 on DeepSeek. On the Artificial Analysis Intelligence Index, Flash scores 40.4 against DeepSeek's 40.6, DeepSeek leads on coding agents (49 vs 43.1), and Flash avoids hallucinating 54.9% of the time against 35.8%. On my three game builds, Flash and Nano each finished only one. On the racer, Flash spent 58,000 of its 64,000 output tokens thinking, and Nano returned no code at all on both harder games. The license is a modified MIT: free for commercial use unless you sell the model as a service or your company makes over $1 billion a year. And the smallest Nano file is 37 GB, so it won't run on a 16 GB Mac.\n\nWhat's inside:\n0:00 Mistral 5 Flash and Nano tested\n0:54 Is Mistral 5 real?\n2:05 The license catch: open weights vs open source\n3:07 Benchmarks vs DeepSeek V4.1 Flash\n4:28 Price per token vs real cost per task\n5:28 My own cost test: Flash vs Nano vs DeepSeek\n6:31 Game builds: Kyoto, bike ride, retro racer\n8:18 Effort levels, long context and languages\n9:03 Can you run Nano locally?\n10:07 Who should switch\n11:17 Final verdict\n\nThis review compares Mistral 5 Flash and Mistral 5 Nano with DeepSeek V4.1 Flash on benchmarks, price per token, cost per real task, speed and one-shot game builds. It also covers the new license, a 204,000-token long-context test and the RAM you need to run Nano at home. Perfect for developers who run high-volume text work or coding agents and want to know if Mistral 5 is the cheaper model to build on.\n\nSubscribe to GoVenture for every big AI launch explained simply, then tested. What would you move to Nano first? Tell me in the comments.\n\nSources: Mistral's launch post, the Flash and Nano model cards and license on Hugging Face, OpenRouter's provider pricing, DeepSeek's API pricing page, Artificial Analysis, and the Reddit and Hacker News threads answered in the video. The benchmark tables are Mistral's own, using Artificial Analysis data. The local speeds are user reports, not my tests. Every model ran once through OpenRouter on default settings.\n\n#Mistral5 #MistralAI #DeepSeek #OpenWeights #GoVenture",
+   "duration": 722,
+   "has_chapters": true,
+   "models": [
+    "mistral 5 flash"
+   ],
+   "primary_model": "mistral 5 flash",
+   "title": "Mistral 5 Flash vs DeepSeek: Should You Switch? (Tested)",
+   "upload_date": "20261219",
+   "url": "https://www.youtube.com/watch?v=v_0-RIYAU6s",
+   "video_id": "v_0-RIYAU6s"
   },
   "xvlGKR2uoV0": {
    "channel": "bijanbowen",

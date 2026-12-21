@@ -11068,6 +11068,18 @@ def youtube_reviews_parse_chapters_and_fit_pairwise_stack_rank():
     eq(elos["org/A"] > elos["org/B"] > elos["org/C"], True,
        "pairwise Bradley-Terry orders A > B > C: %r" % (elos,))
 
+    # derivative fine-tune titles are skipped unless the registry tracks them
+    for ch in ("lukesdevlab", "zerotomvp", "goventure"):
+        eq(ch in fyt.CHANNELS, True, "channel %s configured" % ch)
+    eq(fyt.is_derivative_title("DavidAU Qwen3.8 27B Turbo tested", ["qwen3.8 27b"]), True,
+       "DavidAU fine-tune title skipped for stock base model")
+    eq(fyt.is_derivative_title("Qwen4 35B ISTA DASLab GSQ RCO", ["qwen4 35b a3b"]), True,
+       "experimental GSQ-RCO quant title skipped for stock base model")
+    eq(fyt.is_derivative_title("Qwen4 35B Quant Comparison, Q1 to Q8.", ["qwen4 35b a3b"]), False,
+       "stock model quant comparison title kept")
+    eq(fyt.is_derivative_title("Qwen3.8 Flash Next heretic 2 tested", ["qwen3.8 flash next heretic 2"]), False,
+       "tracked derivative model kept when matched directly")
+
 
 @test
 def forum_sentiment_pairwise_stack_rank_weights_rel_and_caps_per_thread():
