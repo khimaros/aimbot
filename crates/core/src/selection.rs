@@ -159,6 +159,8 @@ pub struct Selection {
     pub together: Vec<String>,
     pub budget: f64,
     pub memory: f64,
+    pub bandwidth_gbs: f64,
+    pub flops_tflops: f64,
     pub serve_slots: i64,
     /// request fields a cloning backend is answered with
     pub clone_params: Map<String, Value>,
@@ -488,6 +490,14 @@ pub fn translate(
     let selection = get(cfg, "selection");
     let budget =
         num(get(hw, "ram_gib")).unwrap_or(0.0) - num(get(hw, "reserve_gib")).unwrap_or(0.0);
+    let bandwidth_gbs = num(get(hw, "bandwidth_gbs"))
+        .or_else(|| num(get(hw, "bandwidth")))
+        .filter(|v| *v > 0.0)
+        .unwrap_or(0.0);
+    let flops_tflops = num(get(hw, "flops_tflops"))
+        .or_else(|| num(get(hw, "flops")))
+        .filter(|v| *v > 0.0)
+        .unwrap_or(0.0);
     let mut items = vec![];
     for (served, e) in get(selection, "models").as_object().into_iter().flatten() {
         let model = reg
@@ -520,6 +530,8 @@ pub fn translate(
             .collect(),
         budget,
         memory: budget + COMPUTE_RESERVE_GIB,
+        bandwidth_gbs,
+        flops_tflops,
         serve_slots,
         clone_params,
     };

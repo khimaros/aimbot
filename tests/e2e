@@ -5923,6 +5923,35 @@ test('features dropdown filters by infill (fim) without disturbing fits', () => 
   eq(filters.flags.has('fits'), true, 'filter reset preserves fits flag');
   RESET();
 });
+
+test('operate tab scales --spec-draft-n-max to selected hardware preset', () => {
+  RESET();
+  const m = D.models.find(x => x.repo === 'meta-models/Muse-Glimmer-1.5-30B');
+  ok(m, 'Muse-Glimmer-1.5-30B present');
+  const q8 = quantChoices(m).find(c => c.repo === 'unsloth/Muse-Glimmer-1.5-30B-GGUF' && c.quant === 'Q8_0');
+  ok(q8, 'Muse-Glimmer-1.5-30B Q8_0 rung present');
+  const rt = {k: 'llama.cpp', gguf: true};
+  const draftN = () => {
+    const out = CORE.command(m, rt, q8, 'thinking', roleFlags('llama.cpp', m, q8));
+    const hit = out.text.match(/--spec-draft-n-max (\d+)/);
+    ok(hit, 'command includes --spec-draft-n-max: ' + out.text);
+    return Number(hit[1]);
+  };
+
+  applyHardwarePreset('mac-m4-max-128');
+  const nM4 = draftN();
+  applyHardwarePreset('strix-halo-128');
+  const nStrix = draftN();
+  applyHardwarePreset('dgx-spark-128');
+  const nSpark = draftN();
+  setHardware({flops: 0});
+  const nNoFlops = draftN();
+
+  ok(nM4 < nStrix && nStrix < nSpark && nSpark < nNoFlops,
+     `operate tab n_max scales with hardware: m4=${nM4} strix=${nStrix} spark=${nSpark} noFlops=${nNoFlops}`);
+  eq(nNoFlops, 15, 'without flops, operate tab falls back to block ceiling 15');
+  RESET();
+});
 """
 
 

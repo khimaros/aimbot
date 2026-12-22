@@ -704,6 +704,104 @@ def gufo_backend_and_one_line_engine_switch_emit_native_flags_and_refs():
            "128 GiB host auto-enables --stream-experts:\n%s" % cmd_128)
 
 
+@test
+def per_host_speculative_n_max_override_and_arg_dedup():
+    with tempfile.TemporaryDirectory() as out:
+        cfg = os.path.join(out, "models.yaml")
+        swap = os.path.join(out, "llama-swap.yaml")
+        with open(cfg, "w") as f:
+            f.write(
+                "hardware: {ram_gib: 128, reserve_gib: 12}\n"
+                "engines:\n"
+                "  llama.cpp: {enabled: true}\n"
+                "selection:\n"
+                "  groups:\n"
+                "    default: {default: true, swap: true}\n"
+                "  models:\n"
+                "    muse-n10:\n"
+                "      model: meta-models/Muse-Glimmer-1.5-30B\n"
+                "      quant: Q8_0\n"
+                "      speculative: {n_max: 10}\n"
+                "    muse-arg:\n"
+                "      model: meta-models/Muse-Glimmer-1.5-30B\n"
+                "      quant: Q8_0\n"
+                "      args: ['--spec-draft-n-max 5']\n"
+                "    muse-n0:\n"
+                "      model: meta-models/Muse-Glimmer-1.5-30B\n"
+                "      quant: Q8_0\n"
+                "      speculative: {n_max: 0}\n"
+                "    muse-off:\n"
+                "      model: meta-models/Muse-Glimmer-1.5-30B\n"
+                "      quant: Q8_0\n"
+                "      speculative: false\n"
+            )
+        run = aimbot("generate", "--config", cfg, "--out", swap)
+        eq(run.returncode, 0, "generate exits 0: %s" % run.stderr)
+        doc = yaml.safe_load(open(swap))
+
+        t10 = expand_swap_cmd(doc, "muse-n10")
+        eq(flag_values(t10, "--spec-type"), ["draft-dflash"], "n10 keeps draft-dflash")
+        eq(flag_values(t10, "--spec-draft-n-max"), ["10"], "speculative.n_max overrides registry n_max")
+
+        targ = expand_swap_cmd(doc, "muse-arg")
+        eq(flag_values(targ, "--spec-type"), ["draft-dflash"], "arg override keeps draft-dflash")
+        eq(flag_values(targ, "--spec-draft-n-max"), ["5"],
+           "args --spec-draft-n-max deduplicates registry flag: %s" % targ)
+
+        t0 = expand_swap_cmd(doc, "muse-n0")
+        eq(flag_values(t0, "--spec-type"), ["draft-dflash"], "n0 keeps draft-dflash")
+        eq(flag_values(t0, "--spec-draft-n-max"), [], "speculative.n_max 0 omits --spec-draft-n-max")
+
+        toff = expand_swap_cmd(doc, "muse-off")
+        eq(flag_values(toff, "--spec-type"), [], "speculative false omits --spec-type")
+        eq(flag_values(toff, "--spec-draft-n-max"), [], "speculative false omits --spec-draft-n-max")
+
+
+@test
+def hardware_aware_speculative_n_max_scales_with_bandwidth_and_flops():
+    with tempfile.TemporaryDirectory() as out:
+        def gen_nmax(header, extra_entry=""):
+            cfg = os.path.join(out, "models.yaml")
+            swap = os.path.join(out, "llama-swap.yaml")
+            with open(cfg, "w") as f:
+                f.write(
+                    header
+                    + "engines:\n"
+                    "  llama.cpp: {enabled: true}\n"
+                    "selection:\n"
+                    "  groups:\n"
+                    "    default: {default: true, swap: true}\n"
+                    "  models:\n"
+                    "    muse:\n"
+                    "      model: meta-models/Muse-Glimmer-1.5-30B\n"
+                    "      quant: Q8_0\n"
+                    + extra_entry
+                )
+            r = aimbot("generate", "--config", cfg, "--out", swap)
+            eq(r.returncode, 0, "generate exits 0: %s" % r.stderr)
+            toks = expand_swap_cmd(yaml.safe_load(open(swap)), "muse")
+            vals = flag_values(toks, "--spec-draft-n-max")
+            eq(len(vals), 1, "one --spec-draft-n-max emitted: %s" % toks)
+            return int(vals[0])
+
+        # strix-halo-128 example carries bandwidth_gbs=256 and flops_tflops=60
+        n_strix = gen_nmax("extends: strix-halo-128\n")
+        # high-bw / lower-compute unified box picks a smaller draft length
+        n_m4 = gen_nmax("hardware: {ram_gib: 128, reserve_gib: 16, bandwidth_gbs: 546, flops_tflops: 34}\n")
+        # high-compute / lower-bw box picks a larger draft length
+        n_spark = gen_nmax("hardware: {ram_gib: 128, reserve_gib: 12, bandwidth_gbs: 273, flops_tflops: 125}\n")
+        # no bandwidth/flops falls back to the model's declared block ceiling
+        n_unknown = gen_nmax("hardware: {ram_gib: 128, reserve_gib: 12}\n")
+        # explicit per-entry speculative.n_max still wins over automatic sizing
+        n_explicit = gen_nmax("extends: strix-halo-128\n", "      speculative: {n_max: 12}\n")
+
+        eq(n_m4 < n_strix < n_spark < n_unknown, True,
+           "n_max orders strictly by compute/bw ratio: m4=%d strix=%d spark=%d unknown=%d"
+           % (n_m4, n_strix, n_spark, n_unknown))
+        eq(n_unknown, 15, "unknown hardware falls back to block ceiling 15")
+        eq(n_explicit, 12, "explicit speculative.n_max overrides automatic sizing")
+
+
 def main():
     build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
                            cwd=ROOT)

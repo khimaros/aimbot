@@ -562,7 +562,12 @@ async function loadCore(url) {
       chat_template: r.chat_template,
     })),
     runtime: m.runtime,
-    facts: m.facts && {context_native: m.facts.context_native},
+    facts: m.facts && {
+      context_native: m.facts.context_native,
+      params_total_b: m.facts.params_total_b,
+      params_active_b: m.facts.params_active_b,
+      experts: m.facts.experts,
+    },
     sampling: m.sampling,
     speculative: m.speculative,
     components: m.components,
@@ -5247,6 +5252,12 @@ const roleFlags = (k, m, pick) => {
   if (st.ctx > 0 && m.kind === 'text') base.ctx = st.ctx;
   if (slots > 1 && m.kind === 'text' && (servesLlama(rt) || k === 'vllm')) base.slots = slots;
   if (servesLlama(rt)) {
+    if (bandwidth > 0 && flops > 0) {
+      base.bandwidth = bandwidth;
+      base.flops = flops;
+      base.bw_efficiency = BW_EFFICIENCY;
+      base.flops_efficiency = FLOPS_EFFICIENCY;
+    }
     base.lazy = st.lazyOn;
     if (st.expertsNvme) base.mmap = true;
     if (st.cpuMoe) base.cpu_moe = true;

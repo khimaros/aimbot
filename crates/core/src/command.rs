@@ -4,6 +4,9 @@
 //! generator speak the same argv for every engine.
 
 use crate::engine::crispasr_fact;
+use crate::hostmem::{
+    DEFAULT_BW_EFF, DEFAULT_FLOPS_EFF, active_b_from_facts, optimal_draft_n_max, pick_bpw,
+};
 use crate::py::{NULL, get, list, num, truthy};
 use crate::swap::IMAGE_FLAG;
 use serde_json::{Value, json};
@@ -282,12 +285,30 @@ fn llama_command(
         ));
     }
     if truthy(get(spec, "type")) {
-        cmd.push(format!("--spec-type {}", js_show(get(spec, "type"))));
-        if truthy(get(spec, "n_max")) {
-            cmd.push(format!(
-                "--spec-draft-n-max {}",
-                js_show(get(spec, "n_max"))
-            ));
+        let st = js_show(get(spec, "type"));
+        cmd.push(format!("--spec-type {}", st));
+        if let Some(n_cap) = num(get(spec, "n_max"))
+            .filter(|n| *n > 0.0)
+            .map(|n| n as usize)
+        {
+            let bw = num(get(role_flags, "bandwidth")).unwrap_or(0.0);
+            let fl = num(get(role_flags, "flops")).unwrap_or(0.0);
+            let bw_eff = num(get(role_flags, "bw_efficiency"))
+                .filter(|v| *v > 0.0)
+                .unwrap_or(DEFAULT_BW_EFF);
+            let fl_eff = num(get(role_flags, "flops_efficiency"))
+                .filter(|v| *v > 0.0)
+                .unwrap_or(DEFAULT_FLOPS_EFF);
+            let n = if bw > 0.0 && fl > 0.0 {
+                let facts = get(m, "facts");
+                let act = active_b_from_facts(facts).unwrap_or(0.0);
+                let bpw = pick.and_then(|q| pick_bpw(q, facts)).unwrap_or(0.0);
+                let dgib = num(get(draft, "gib")).unwrap_or(0.0);
+                optimal_draft_n_max(&st, n_cap, act, bpw, dgib, bw, fl, bw_eff, fl_eff)
+            } else {
+                n_cap
+            };
+            cmd.push(format!("--spec-draft-n-max {}", n));
         }
     }
     let slots = role_flags

@@ -8,8 +8,9 @@
 use crate::engine::crispasr_fact;
 use crate::groups;
 use crate::hostmem::{
-    LAZY_ARG, companions_gib, entry_gib, gufo_sidecar, gufo_supports_stream_experts,
-    gufo_weight_for, item_slots, prompt_cache_gib,
+    DEFAULT_BW_EFF, DEFAULT_FLOPS_EFF, LAZY_ARG, active_b_from_facts, companions_gib,
+    drafter_gib_for, entry_gib, gufo_sidecar, gufo_supports_stream_experts, gufo_weight_for,
+    item_slots, optimal_draft_n_max, prompt_cache_gib,
 };
 use crate::ladder::{self, Registry, qfile};
 use crate::links;
@@ -1120,25 +1121,75 @@ fn model_block(ctx: &Ctx, served: &str, item: &Value, room: Option<f64>) -> Resu
     } else if let (Some(q), false) = (q, resolves_own) {
         cmd.push(format!("--hf-repo {}:{}", show(get(q, "repo")), qfile(q)));
     }
-    // a drafter is a property of the gguf, and a line can still opt out
+    // a drafter is a property of the gguf, and a line can still opt out or override n_max
     let mut spec = get(m, "speculative");
     let off = &Value::Bool(false);
-    if get(item, "speculative") == off || q.is_some_and(|q| get(q, "speculative") == off) {
+    let item_spec = get(item, "speculative");
+    if item_spec == off || q.is_some_and(|q| get(q, "speculative") == off) {
         spec = &py::NULL;
     }
     if truthy(spec) && llama && !resolves_own {
         let own_repo = q.map(|q| get(q, "repo")).unwrap_or(&py::NULL);
-        if truthy(get(spec, "repo")) && get(spec, "repo") != own_repo {
+        if truthy(get(spec, "repo"))
+            && get(spec, "repo") != own_repo
+            && !args.iter().any(|a| head(a) == "--hf-repo-draft")
+        {
             cmd.push(format!(
                 "--hf-repo-draft {}:{}",
                 show(get(spec, "repo")),
                 show(get(spec, "quant"))
             ));
         }
-        if truthy(get(spec, "type")) {
-            cmd.push(format!("--spec-type {}", show(get(spec, "type"))));
-            if let Some(n) = num(get(spec, "n_max")).filter(|n| *n != 0.0) {
-                cmd.push(format!("--spec-draft-n-max {}", n as i64));
+        let spec_type = get(item_spec, "type")
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .or_else(|| get(spec, "type").as_str().filter(|s| !s.is_empty()));
+        if let Some(st) = spec_type {
+            if !args.iter().any(|a| head(a) == "--spec-type") {
+                cmd.push(format!("--spec-type {}", st));
+            }
+            let explicit_n = num(get(item_spec, "n_max"));
+            let n_max = if let Some(n) = explicit_n {
+                Some(n as i64)
+            } else if let Some(n_cap) = num(get(spec, "n_max"))
+                .filter(|n| *n > 0.0)
+                .map(|n| n as usize)
+            {
+                let tuned = if ctx.sel.bandwidth_gbs > 0.0 && ctx.sel.flops_tflops > 0.0 {
+                    let act = active_b_from_facts(facts).unwrap_or(0.0);
+                    let total = num(get(facts, "params_total_b"))
+                        .filter(|v| *v > 0.0)
+                        .unwrap_or(act);
+                    let sizes = get(ctx.runtime, "sizes");
+                    let bpw = q
+                        .and_then(|q| ladder::size(q, sizes))
+                        .filter(|bytes| *bytes > 0.0 && total > 0.0)
+                        .map(|bytes| bytes * 8.0 / (total * 1e9))
+                        .unwrap_or(0.0);
+                    let dgib =
+                        drafter_gib_for(m, q.and_then(|q| get(q, "repo").as_str()), sizes, true);
+                    optimal_draft_n_max(
+                        st,
+                        n_cap,
+                        act,
+                        bpw,
+                        dgib,
+                        ctx.sel.bandwidth_gbs,
+                        ctx.sel.flops_tflops,
+                        DEFAULT_BW_EFF,
+                        DEFAULT_FLOPS_EFF,
+                    )
+                } else {
+                    n_cap
+                };
+                Some(tuned as i64)
+            } else {
+                None
+            };
+            if let Some(n) = n_max.filter(|n| *n > 0)
+                && !args.iter().any(|a| head(a) == "--spec-draft-n-max")
+            {
+                cmd.push(format!("--spec-draft-n-max {}", n));
             }
         }
     }

@@ -17,6 +17,13 @@ const PROMPT_CACHE_SHARE: f64 = 0.50;
 const PROMPT_CACHE_CAP_GIB: f64 = 8.0;
 /// the argument that leaves a lookup table on disk; `auto` resolves to off on an igpu
 pub const LAZY_ARG: &str = "--lazy-mode on";
+/// default hardware efficiency factors, matching registry/dashboard.yaml `speed:`
+pub const DEFAULT_BW_EFF: f64 = 0.65;
+pub const DEFAULT_FLOPS_EFF: f64 = 0.35;
+const DFLASH_ACCEPT: f64 = 0.70;
+const MTP_ACCEPT: f64 = 0.65;
+const DRAFT_BYTES_PER_PARAM: f64 = 0.65;
+const BPW_DISAGREE: f64 = 0.30;
 
 /// what the cache costs at this context, from the model's own geometry.
 ///
@@ -296,6 +303,94 @@ pub fn lazy_gib(item: &Value, q: &Value, tensors: &Value) -> f64 {
     }
     let n = |k: &str| num(get(t, k)).unwrap_or(0.0);
     n("elements") * (n("bpw") - n("core_bpw") * (1.0 - n("lookup"))) / 8.0 / GIB
+}
+
+/// active parameter count in billions from model facts, matching `roster.rs`.
+pub fn active_b_from_facts(facts: &Value) -> Option<f64> {
+    let total = num(get(facts, "params_total_b")).filter(|v| *v > 0.0);
+    let experts = num(get(facts, "experts")).unwrap_or(0.0);
+    let a = num(get(facts, "params_active_b"))
+        .filter(|v| *v > 0.0)
+        .or(if experts > 1.0 { None } else { total })?;
+    Some(match total {
+        Some(t) => a.min(t),
+        None => a,
+    })
+}
+
+/// effective bits-per-weight for a rung pick, preferring `real_bpw` when it disagrees
+/// with nominal `bpw` and falling back to file size over total params.
+pub fn pick_bpw(pick: &Value, facts: &Value) -> Option<f64> {
+    let rb = num(get(pick, "real_bpw")).filter(|v| *v > 0.0);
+    let b = num(get(pick, "bpw")).filter(|v| *v > 0.0);
+    if let (Some(rb), Some(b)) = (rb, b) {
+        return Some(if (rb - b).abs() / b > BPW_DISAGREE {
+            rb
+        } else {
+            b
+        });
+    }
+    if let Some(v) = b.or(rb) {
+        return Some(v);
+    }
+    let gib = num(get(pick, "gib")).filter(|v| *v > 0.0)?;
+    let total = num(get(facts, "params_total_b"))
+        .filter(|v| *v > 0.0)
+        .or_else(|| active_b_from_facts(facts))?;
+    Some(gib * GIB * 8.0 / (total * 1e9))
+}
+
+/// roofline-optimal speculative draft length in `1..=n_cap` for the selected hardware.
+/// returns `n_cap` unchanged when hardware bandwidth/flops or model geometry is absent.
+#[allow(clippy::too_many_arguments)]
+pub fn optimal_draft_n_max(
+    spec_type: &str,
+    n_cap: usize,
+    active_b: f64,
+    bpw: f64,
+    draft_gib: f64,
+    bandwidth_gbs: f64,
+    flops_tflops: f64,
+    bw_eff: f64,
+    flops_eff: f64,
+) -> usize {
+    if n_cap <= 1
+        || active_b <= 0.0
+        || bpw <= 0.0
+        || bandwidth_gbs <= 0.0
+        || flops_tflops <= 0.0
+        || bw_eff <= 0.0
+        || flops_eff <= 0.0
+    {
+        return n_cap;
+    }
+    let p_acc = if matches!(spec_type, "draft-dflash" | "draft-dflash2" | "draft-dspark") {
+        DFLASH_ACCEPT
+    } else {
+        MTP_ACCEPT
+    };
+    let active_gb = active_b * bpw / 8.0;
+    let draft_gb = draft_gib.max(0.0) * (GIB / 1e9);
+    let draft_b = if draft_gb > 0.0 {
+        (draft_gb / DRAFT_BYTES_PER_PARAM).min(active_b * 0.5)
+    } else {
+        0.0
+    };
+    let t_bw = (active_gb + draft_gb) / (bandwidth_gbs * bw_eff);
+    let flops_gbs = flops_tflops * 1e3 * flops_eff;
+    let (mut best_n, mut best_tps) = (1usize, 0.0_f64);
+    let (mut p_pow, mut e_tok) = (1.0, 1.0);
+    for n in 1..=n_cap {
+        p_pow *= p_acc;
+        e_tok += p_pow;
+        let t_comp = 2.0 * (active_b + draft_b) * (n + 1) as f64 / flops_gbs;
+        let tps = e_tok / (t_bw + t_comp);
+        if tps > best_tps {
+            best_tps = tps;
+            best_n = n;
+        }
+    }
+    best_n
 }
 
 /// what one selection line occupies: its weights less any lazy table, plus

@@ -9891,7 +9891,8 @@ models:
       type: draft-dflash
       n_max: 15
       note: dflash denoises a 16-token block in place and yields at most block_size-1
-        {card}, so llama.cpp's default of 3 leaves most of it unused
+        {card}; aimbot scales `--spec-draft-n-max` down automatically when hardware
+        bandwidth and compute are known
     sampling:
       thinking:
         source: generation-config
@@ -9976,9 +9977,10 @@ models:
       type: draft-dflash
       n_max: 15
       note: DFlash-2 denoises a 16-token block in place and yields at most 15 draft tokens
-        {card}; mainline llama.cpp dispatches `draft-dflash` to DFlash-2 automatically from the
-        drafter header, and `unsloth`, `meta-models`, `ggml-org` and `bartowski` each ship
-        matching `dflash-*` sidecars beside the weights
+        {card}; aimbot scales `--spec-draft-n-max` down automatically from hardware bandwidth
+        and compute. mainline llama.cpp dispatches `draft-dflash` to DFlash-2 automatically
+        from the drafter header, and `unsloth`, `meta-models`, `ggml-org` and `bartowski` each
+        ship matching `dflash-*` sidecars beside the weights
     sampling:
       thinking:
         source: quant-card
