@@ -32,10 +32,10 @@ scripts/resolve-{ids,turns,samplers,runtime,readout}
 scripts/sweep                   runs the full collect -> derive -> build -> check pipeline
 scripts/capture-media           captures deterministic 1280x800 dark hero screenshot
 scripts/bump                    file-only Cargo.toml + Cargo.lock version bumper
-docs/                           GitHub Pages dashboard, generated payloads, and media assets
+docs/                           GitHub Pages dashboard, generated payloads, media, and models.md
 research/                       collectors, analysis scripts, and point-in-time captures
-MODELS.md                       generated benchmark comparison report
-CONTRIBUTING.md                 sweep workflow, prose rules, and how to add models
+REQUIREMENTS.md                 non-negotiable product invariants and non-goals
+CONTRIBUTING.md                 sweep workflow, prose rules, doc map, and how to add models
 ROADMAP.md                      high-level project roadmap
 ```
 
@@ -141,7 +141,7 @@ LoRA and rank-1 abliteration entries can be registered with `base: {repo: <base>
 
 ### scoring, percentiles, and missing data
 
-quality is a weighted mean of within-roster percentiles across third-party leaderboards (Artificial Analysis v5 and v4, Artificial Analysis Cyber/Speech/Image/Video/Decision, GBench + per-language breakdowns, LMArena, LiveBench v1/v2, Scale SEAL, SWE-rebench, Epoch, JevBench, Verdict, Open ASR, TTS Arena, Voice Arena, GenAI Showdown), community sentiment (per forum, log-damped mentions times smoothed approval), and self-reported card claims (at zero default weight).
+quality is a weighted mean of within-roster percentiles across third-party leaderboards (Artificial Analysis v5 and v4, Artificial Analysis Cyber/Speech/Image/Video/Decision, GBench + per-language breakdowns, LMArena, LiveBench v1/v2, Scale SEAL, OpenEvals Local LLM Leaderboard, SWE-rebench, Epoch, JevBench, Verdict, Open ASR, TTS Arena, Voice Arena, GenAI Showdown), community sentiment (per forum, log-damped mentions times smoothed approval), and self-reported card claims (at zero default weight).
 
 - **retired board bridging**: `successors:` in `registry/dashboard.yaml` maps retired board versions (such as AA v4) onto their replacement scale (AA v5) using overlapping models, and fills unrun predecessor facets from the successor.
 - **missing-evidence shrinkage**: uncovered weight shrinks halfway toward the roster median (50), preventing single-source models from jumping to the top. for missing coding facets, the prior averages 50 with the model's own mean across measured coding boards. models below 20% weight coverage show `-` for quality while reporting their exact share in `evidence`.
@@ -183,8 +183,8 @@ clicking any row opens a six-tab modal (`overview`, `quality`, `community`, `ven
 - **`quantization`**: lists every repo's ladder with nominal bpw, tensor-table `real_bpw`, GGML type mix, retention curve plot, and best-first sweep tables.
 - **`operate`**: emits the exact runnable server command matching the table's fitted quant, context, slots, and offload flags, with live offload toggles/counts, VRAM/RAM/NVMe placement readout, `match list` reset, and `pi` `models.json` snippets. models requiring an off-mainline `llama.cpp` PR, fork, or patch appear under `llama.cpp-fork`, show a `[pr#N]` / `[fork]` / `[patch]` / `[unsloth]` badge in the `quant` column, display a build-requirements banner in `operate`, and prepend `# requires ...` to the generated command.
 
-## sweeps, `MODELS.md`, and testing
+## sweeps, `docs/models.md`, and testing
 
 - **`make sweep`**: runs collect -> derive -> build -> check and prints the human punch list (`make sweep-report` prints it offline). see [CONTRIBUTING.md](CONTRIBUTING.md) and [research/README.md](research/README.md).
-- **`make tables`**: boots the built dashboard via `research/dashboard-table` and renders [MODELS.md](MODELS.md) from `research/models-md.json` and `research/usecase-assessed.json` so `MODELS.md` always matches the dashboard.
+- **`make tables`**: boots the built dashboard via `research/dashboard-table` and renders [docs/models.md](docs/models.md) from `research/models-md.json` and `research/usecase-assessed.json` so `docs/models.md` always matches the dashboard.
 - **`make precommit`**: runs `make lint` (registry validation, deriver checks, build freshness, `cargo fmt --check`, `cargo clippy`) and all test suites in parallel (`tests/e2e`, `tests/collectors`, `cargo test`, `tests/generate`, `tests/validate`, `tests/cache`, `tests/clients`, `tests/query`, `tests/data`, `tests/media`, and `tests/release_workflow`).

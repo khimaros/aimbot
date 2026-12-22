@@ -225,6 +225,9 @@ SOURCES = {
     "seal": {"label": "scale seal",
              "file": "data/seal.json",
              "url": "https://labs.scale.com/leaderboard"},
+    "openevals": {"label": "openevals local llm leaderboard",
+                  "file": "data/openevals.json",
+                  "url": "https://huggingface.co/spaces/OpenEvals/local-llm-leaderboard"},
     "verdict": {"label": "verdict, measured here",
                 "file": "data/verdict.json",
                 "url": "https://github.com/khimaros/verdict"},
@@ -264,6 +267,11 @@ USE_FOR = {
     "seal.swe_bench_pro_v2": "real-world bug fixing",
     "seal.multichallenge": "instruction following",
     "seal.mcp_atlas": "agentic / tool use",
+    "openevals.index": "agentic / tool use",
+    "openevals.deepswe": "real-world bug fixing",
+    "openevals.tb21": "agentic / tool use",
+    "openevals.tb41": "agentic / tool use",
+    "openevals.ple": "science / reasoning",
     "lmarena.rating": "chat / general use", "lmarena.agent": "agentic / tool use",
     "lmarena.webdev": "web development", "gbench.decision": "planning",
     # not the composite: it is a harmonic mean over speed and cost as well, and
@@ -828,6 +836,42 @@ def seal_facets(seal, ids):
     return out
 
 
+OPENEVALS_AXES = [
+    ("index", "openevals index v0.1"),
+    ("deepswe", "deepswe-113 (pi)"),
+    ("tb21", "terminal-bench 2.1 (pi)"),
+    ("tb41", "terminal-bench 4.1 (pi)"),
+    ("ple", "physical engineering last exam (pi)"),
+]
+
+
+def openevals_facets(board, ids):
+    """OpenEvals Local LLM Leaderboard agentic evaluations (Pi harness)."""
+    want = ids.get("openevals")
+    if not want:
+        return {}
+    row = ((board or {}).get("models") or {}).get(want) or {}
+    if not row:
+        return {}
+    out = {}
+    for axis, label in OPENEVALS_AXES:
+        item = row.get(axis) or {}
+        if item.get("score") is None:
+            continue
+        bits = [b for b in (item.get("quant"), item.get("harness"), item.get("engine")) if b]
+        if item.get("scored") is not None and item.get("total") is not None:
+            bits.append("%d/%d tasks" % (item["scored"], item["total"]))
+        if item.get("ci_low") is not None and item.get("ci_high") is not None:
+            bits.append("95%% CI %.1f-%.1f" % (item["ci_low"], item["ci_high"]))
+        r = ref("openevals", None, ", ".join(bits) if bits else want, row)
+        if board.get("source"):
+            r["url"] = board["source"]
+        out["openevals.%s" % axis] = {
+            "value": item["score"], "label": label, "unit": "score",
+            "group": "openevals", "ref": r}
+    return out
+
+
 # the run a verdict facet reads: the headline its README states, at the model's
 # own layout. the other variants are verdict's experiments on how to read a
 # model, and averaging them in would score the experiment rather than the weights
@@ -1085,6 +1129,7 @@ def build(bt, registry):
     livebench = load("livebench")
     livebench2 = load("livebench2")
     seal = load("seal")
+    openevals = load("openevals")
     measured = load("verdict")
     reviews_doc = load("youtube-review-scores")
     sent_llm = load("sentiment-llm")
@@ -1126,6 +1171,7 @@ def build(bt, registry):
         facets.update(livebench_facets(livebench, ids))
         facets.update(livebench2_facets(livebench2, ids))
         facets.update(seal_facets(seal, ids))
+        facets.update(openevals_facets(openevals, ids))
         facets.update(verdict_facets(measured, m))
         facets.update(review_facets(reviews_doc, repo))
         facets.update(community_elo_facet(sent_llm, repo))
@@ -1439,7 +1485,7 @@ def main():
     doc = {"version": 1,
            "provenance": provenance(["artificial-analysis", "gbench", "lmarena",
                                      "swe-rebench", "epoch", "livebench",
-                                     "livebench2", "seal", "model-cards",
+                                     "livebench2", "seal", "openevals", "model-cards",
                                      "sentiment"]),
            "models": models}
     text = json.dumps(doc, indent=1, sort_keys=True) + "\n"

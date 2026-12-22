@@ -3046,7 +3046,7 @@ def the_document_ranks_models_exactly_once():
     weighting, arena and effective-intelligence tables run through the page now
     and `build-tables` offers no ranking at all.
     """
-    doc = open(os.path.join(ROOT, "MODELS.md")).read().split("\n")
+    doc = open(os.path.join(ROOT, "docs", "models.md")).read().split("\n")
 
     def first_row(marker):
         at = next(i for i, l in enumerate(doc) if marker in l)
@@ -5760,7 +5760,7 @@ def an_image_board_keeps_the_models_the_site_stopped_listing():
 SCORE_BOARDS = ("fetch-artificial-analysis", "fetch-tts-arena", "fetch-voicearena",
                 "fetch-open-asr", "fetch-genai-showdown", "fetch-gbench",
                 "fetch-lmarena", "fetch-swerebench", "fetch-tbench", "fetch-epoch",
-                "fetch-livebench", "fetch-seal", "fetch-jevbench")
+                "fetch-livebench", "fetch-seal", "fetch-openevals", "fetch-jevbench")
 
 
 @test
@@ -11357,6 +11357,263 @@ def infill_facts_extracts_fim_tokens_and_build_viewer_distinguishes_trained_vs_t
     ), {}, "non-text model inheriting qwen fim tokens emits empty infill")
     eq(bv.infill_info({"sampling": {"instruct": {"tuned": ["instruct"]}}}, {}), {},
        "model with neither fim tuning nor tokens emits empty infill")
+
+
+@test
+def openevals_collector_shapes_carries_and_filters_finetunes():
+    """fetch-openevals ingests OpenEvals JSON feeds, excludes fine-tunes, and carries delisted rows."""
+    path = os.path.join(RESEARCH, "fetch-openevals")
+    eq(os.path.exists(path), True, "research/fetch-openevals exists")
+    src = open(path).read()
+    eq("capture.carry(" in src, True, "fetch-openevals uses capture.carry")
+    eq("capture.write(" in src, True, "fetch-openevals uses capture.write")
+
+    payloads = {
+        "/index.json": {
+            "meta": [{"label": "definition", "value": "50% DeepSWE + 50% TB 2.1"}],
+            "rows": [
+                {"model": "DeepSeek-V4.1-Flash FP8 (API, default)", "status": "official",
+                 "index": 83.4, "index_ci_low": 78.0, "index_ci_high": 88.1,
+                 "deepswe": 77.0, "deepswe_harness": "Pi", "tb21": 89.8},
+                {"model": "DeepSeek-V4.1-Flash UD-Q2_K_XL (llama.cpp, default)", "status": "official",
+                 "index": 82.65, "deepswe": 82.3, "deepswe_harness": "Pi", "tb21": 83.0},
+                {"model": "Muse-Glimmer-1.5-30B Q8_0 (llama.cpp, default)", "status": "official",
+                 "index": 77.1, "deepswe": 73.5, "deepswe_harness": "Pi", "tb21": 80.7},
+                {"model": "Muse-Glimmer-1.5-30B NVFP4 (llama.cpp, default)", "status": "official",
+                 "index": 70.25, "deepswe": 65.5, "deepswe_harness": "Pi", "tb21": 75.0},
+                {"model": "Muse-Glimmer-1.5-30B UD-Q4_K_XL (llama.cpp, default)", "status": "official",
+                 "index": 69.25, "deepswe": 64.6, "deepswe_harness": "Pi", "tb21": 73.9},
+                {"model": "Muse-Glimmer-1.5-30B Uncensored Q8_0 (llama.cpp, default)", "status": "official",
+                 "index": 69.55, "deepswe": 66.4, "deepswe_harness": "Pi", "tb21": 72.7},
+                {"model": "Qwen3.8-27B super-adapter Q8_0 (llama.cpp, default)", "status": "provisional",
+                 "index": 48.31, "deepswe": 39.8, "deepswe_harness": "Pi", "tb21": 56.8},
+            ],
+        },
+        "/results.json": {
+            "meta": [],
+            "rows": [
+                {"model": "DeepSeek-V4.1-Flash FP8 (API, default)", "base_model": "DeepSeek-V4.1-Flash",
+                 "org": "deepseek-ai", "family": "DeepSeek-V4.1-Flash", "quant": "FP8",
+                 "engine": "API", "harness": "terminus-2", "reasoning_effort": "default",
+                 "pass_rate": 71.7, "passed": 81, "total": 113, "ci_low": 62.8, "ci_high": 79.2},
+                {"model": "DeepSeek-V4.1-Flash FP8 (API, default, Pi)", "base_model": "DeepSeek-V4.1-Flash",
+                 "org": "deepseek-ai", "family": "DeepSeek-V4.1-Flash", "quant": "FP8",
+                 "engine": "API", "harness": "Pi", "reasoning_effort": "default",
+                 "pass_rate": 77.0, "passed": 87, "total": 113, "ci_low": 68.4, "ci_high": 83.8},
+                {"model": "Muse Glimmer 1.5 Q8_0 (llama.cpp, default, Pi)", "base_model": "Muse Glimmer 1.5",
+                 "org": "unsloth", "family": "Muse Glimmer 1.5", "quant": "Q8_0",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "default",
+                 "pass_rate": 73.5, "passed": 83, "total": 113, "ci_low": 64.6, "ci_high": 80.8},
+            ],
+        },
+        "/tb21.json": {
+            "meta": [],
+            "rows": [
+                {"model": "DeepSeek-V4.1-Flash FP8 (API, default)", "base_model": "DeepSeek-V4.1-Flash",
+                 "org": "deepseek-ai", "family": "DeepSeek-V4.1-Flash", "quant": "FP8",
+                 "engine": "API", "harness": "Pi", "reasoning_effort": "default",
+                 "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+                 "deepswe_model": "DeepSeek-V4.1-Flash FP8 (API, default, Pi)",
+                 "tb21_score": 89.8, "tb21_scored": 88, "tb21_total": 88,
+                 "tb21_ci_low": 81.7, "tb21_ci_high": 94.5},
+                {"model": "DeepSeek-V4.1-Flash UD-Q2_K_XL (llama.cpp, default)", "base_model": "DeepSeek-V4.1-Flash",
+                 "org": "unsloth", "family": "DeepSeek-V4.1-Flash", "quant": "UD-Q2_K_XL",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "default",
+                 "repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
+                 "deepswe_model": "DeepSeek-V4.1-Flash UD-Q2_K_XL (llama.cpp, default, Pi)",
+                 "tb21_score": 83.0, "tb21_scored": 88, "tb21_total": 88,
+                 "tb21_ci_low": 73.8, "tb21_ci_high": 89.4},
+                {"model": "Muse-Glimmer-1.5-30B Q8_0 (llama.cpp, default)", "base_model": "Muse-Glimmer-1.5-30B",
+                 "org": "unsloth", "family": "Muse-Glimmer-1.5-30B", "quant": "Q8_0",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "default",
+                 "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+                 "deepswe_model": "Muse Glimmer 1.5 Q8_0 (llama.cpp, default, Pi)",
+                 "tb21_score": 80.7, "tb21_scored": 88, "tb21_total": 88,
+                 "tb21_ci_low": 71.2, "tb21_ci_high": 87.6},
+                {"model": "Muse-Glimmer-1.5-30B NVFP4 (llama.cpp, default)", "base_model": "Muse-Glimmer-1.5-30B",
+                 "org": "unsloth", "family": "Muse-Glimmer-1.5-30B", "quant": "NVFP4",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "default",
+                 "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+                 "tb21_score": 75.0, "tb21_scored": 88, "tb21_total": 88},
+                {"model": "Muse-Glimmer-1.5-30B UD-Q4_K_XL (llama.cpp, default)", "base_model": "Muse-Glimmer-1.5-30B",
+                 "org": "unsloth", "family": "Muse-Glimmer-1.5-30B", "quant": "UD-Q4_K_XL",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "default",
+                 "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+                 "tb21_score": 73.9, "tb21_scored": 88, "tb21_total": 88},
+                {"model": "Muse-Glimmer-1.5-30B Uncensored Q8_0 (llama.cpp, default)", "base_model": "Muse-Glimmer-1.5-30B",
+                 "org": "AtomicChat", "family": "Muse-Glimmer-1.5-30B Uncensored", "quant": "Q8_0",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "default",
+                 "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+                 "tb21_score": 72.7, "tb21_scored": 88, "tb21_total": 88},
+                {"model": "Qwen3.8-27B super-adapter Q8_0 (llama.cpp, default)", "base_model": "Qwen3.8-27B",
+                 "org": "prithivMLmods", "family": "Qwen3.8-27B", "quant": "Q8_0",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "default",
+                 "repo": "prithivMLmods/Qwen3.8-27B-super-adapter-GGUF",
+                 "tb21_score": 56.8, "tb21_scored": 88, "tb21_total": 88},
+            ],
+        },
+        "/tb41.json": {
+            "meta": [],
+            "rows": [
+                {"model": "DeepSeek-V4.1-Flash FP8 (API, default)", "base_model": "DeepSeek-V4.1-Flash",
+                 "org": "deepseek-ai", "family": "DeepSeek-V4.1-Flash", "quant": "FP8",
+                 "engine": "API", "harness": "Pi", "reasoning_effort": "default",
+                 "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+                 "tb41_score": 43.0, "tb41_scored": 50, "tb41_total": 50},
+                {"model": "Muse-Glimmer-1.5-30B Q8_0 (llama.cpp, default)", "base_model": "Muse-Glimmer-1.5-30B",
+                 "org": "unsloth", "family": "Muse-Glimmer-1.5-30B", "quant": "Q8_0",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "default",
+                 "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+                 "tb41_score": 29.0, "tb41_scored": 50, "tb41_total": 50},
+            ],
+        },
+        "/ple.json": {
+            "meta": [],
+            "rows": [
+                {"model": "DeepSeek-V4.1-Flash FP8 (API, default)", "ple_score": 36.1,
+                 "ple_scored": 27, "ple_total": 29, "ple_ci_low": 20.0, "ple_ci_high": 52.2},
+            ],
+        },
+    }
+
+    tmp = tempfile.mkdtemp(prefix="openevals-test-")
+    srv_dir = os.path.join(tmp, "www")
+    os.makedirs(srv_dir, exist_ok=True)
+    for k, v in payloads.items():
+        with open(os.path.join(srv_dir, k.lstrip("/")), "w") as f:
+            json.dump(v, f)
+    url, shutdown = serve(srv_dir)
+    env = dict(os.environ, AIMBOT_CACHE_DIR=os.path.join(tmp, "cache"))
+    try:
+        out = os.path.join(tmp, "openevals.json")
+        r = subprocess.run([path, "--base-url", url, "--out", out, "--refresh"],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        eq(r.returncode, 0, "fetch-openevals exited 0: %s" % r.stderr)
+        doc = json.load(open(out))
+        models = doc.get("models") or {}
+        eq(sorted(models.keys()), ["DeepSeek-V4.1-Flash-1214", "Muse-Glimmer-1.5-30B"],
+           "base models keyed cleanly and fine-tunes/super-adapter excluded: %r" % list(models.keys()))
+        ds = models["DeepSeek-V4.1-Flash-1214"]
+        eq(ds["index"]["score"], 83.4, "DeepSeek headline index from FP8")
+        eq(ds["deepswe"]["score"], 77.0, "DeepSeek headline DeepSWE prefers Pi over terminus-2")
+        eq(ds["tb21"]["score"], 89.8, "DeepSeek headline TB 2.1")
+        eq(ds["tb41"]["score"], 43.0, "DeepSeek headline TB 4.1")
+        eq(ds["ple"]["score"], 36.1, "DeepSeek headline PLE")
+        eq("unsloth/DeepSeek-V4.1-Flash-1214-GGUF" in ds["repos"], True, "quant repo tracked on base model")
+        sweeps = doc.get("sweeps") or {}
+        eq("unsloth/Muse-Glimmer-1.5-30B-GGUF" in sweeps, True, "Muse-Glimmer sweep captured")
+        eq("AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF" in sweeps, False, "Uncensored fine-tune excluded from sweeps")
+        eq(len(sweeps["unsloth/Muse-Glimmer-1.5-30B-GGUF"]["rungs"]), 3, "three official Pi rungs captured")
+        eq((sweeps["unsloth/DeepSeek-V4.1-Flash-1214-GGUF"].get("reference") or {}).get("quant"),
+           "FP8", "FP8 API anchor attached to low-bit-only sweep")
+
+        # second fetch drops Muse-Glimmer: capture.carry must retain it as delisted
+        for fn in ("index.json", "results.json", "tb21.json", "tb41.json"):
+            data = json.loads(json.dumps(payloads["/" + fn]))
+            data["rows"] = [row for row in data["rows"] if "Muse" not in row.get("model", "")]
+            with open(os.path.join(srv_dir, fn), "w") as f:
+                json.dump(data, f)
+        r2 = subprocess.run([path, "--base-url", url, "--out", out, "--refresh"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        eq(r2.returncode, 0, "second fetch exited 0: %s" % r2.stderr)
+        doc2 = json.load(open(out))
+        eq("Muse-Glimmer-1.5-30B" in doc2["models"], True, "dropped model carried")
+        eq(bool(doc2["models"]["Muse-Glimmer-1.5-30B"].get("delisted")), True, "carried model marked delisted")
+    finally:
+        shutdown()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+@test
+def fetch_quant_sweeps_derives_openevals_score_curves_idempotently():
+    """fetch-quant-sweeps derives score curves from openevals.json without duplicating on rerun."""
+    fqs = load_script_with_research("fetch_quant_sweeps_oe", "fetch-quant-sweeps")
+    reg = {
+        "meta-models/Muse-Glimmer-1.5-30B": {"repos": ["unsloth/Muse-Glimmer-1.5-30B-GGUF"]},
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214": {"repos": ["unsloth/DeepSeek-V4.1-Flash-1214-GGUF"]},
+    }
+    facts = {
+        "meta-models/Muse-Glimmer-1.5-30B": {"params_total_b": 29.78},
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214": {"params_total_b": 763.21},
+    }
+    sizes = {
+        "unsloth/Muse-Glimmer-1.5-30B-GGUF": {
+            "UD-Q4_K_XL": 15686273120, "NVFP4": 16358746144, "Q8_0": 29612982336,
+        },
+        "unsloth/DeepSeek-V4.1-Flash-1214-GGUF": {
+            "UD-IQ1_S": 232979612925, "UD-IQ2_XXS": 300475475709, "UD-Q2_K_XL": 334793555357,
+        },
+    }
+    openevals = {
+        "source": "https://huggingface.co/spaces/OpenEvals/local-llm-leaderboard",
+        "sweeps": {
+            "unsloth/Muse-Glimmer-1.5-30B-GGUF": {
+                "model": "Muse-Glimmer-1.5-30B",
+                "rungs": [
+                    {"quant": "UD-Q4_K_XL", "index": 69.25, "deepswe": 64.6, "tb21": 73.9},
+                    {"quant": "NVFP4", "index": 70.25, "deepswe": 65.5, "tb21": 75.0},
+                    {"quant": "Q8_0", "index": 77.1, "deepswe": 73.5, "tb21": 80.7},
+                ],
+            },
+            "unsloth/DeepSeek-V4.1-Flash-1214-GGUF": {
+                "model": "DeepSeek-V4.1-Flash-1214",
+                "reference": {"quant": "FP8", "bpw": 8.0, "index": 83.4, "deepswe": 77.0, "tb21": 89.8},
+                "rungs": [
+                    {"quant": "UD-IQ1_S", "index": 76.5, "deepswe": 73.5, "tb21": 79.5},
+                    {"quant": "UD-IQ2_XXS", "index": 79.4, "deepswe": 77.0, "tb21": 81.8},
+                    {"quant": "UD-Q2_K_XL", "index": 82.65, "deepswe": 82.3, "tb21": 83.0},
+                ],
+            },
+        },
+    }
+    existing = {
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214": [
+            {"kind": "proxy", "quant_repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
+             "points": [[2.44, 0.3], [3.51, 0.1]], "ref": {"url": "https://unsloth.ai/docs"}},
+        ],
+    }
+    derived = fqs.openevals_curves(reg, facts, sizes, openevals)
+    mg = derived["meta-models/Muse-Glimmer-1.5-30B"][0]
+    eq(mg["kind"], "score", "Muse-Glimmer gets a score curve")
+    eq(mg["quant_repo"], "unsloth/Muse-Glimmer-1.5-30B-GGUF", "quant_repo matches")
+    eq(bool(mg.get("discounts")), False, "auto-derived score curve stays display-only to avoid cross-publisher inversions")
+    eq(mg["quants"], ["UD-Q4_K_XL", "NVFP4", "Q8_0"], "quants ascending by bpw")
+    eq(mg["points"][-1][1], 1.0, "reference arm anchored at 1.0")
+    eq(round(mg["points"][0][1], 3), 0.898, "4-bit retention matches 69.25/77.1")
+
+    ds = derived["deepseek-ai/DeepSeek-V4.1-Flash-1214"][0]
+    eq(ds["quants"], ["UD-IQ1_S", "UD-IQ2_XXS", "UD-Q2_K_XL", "FP8"], "FP8 reference appended")
+    eq(ds["points"][-1], [8.0, 1.0], "FP8 anchored at 8.0 bpw")
+    eq(bool(ds.get("discounts")), False, "DeepSeek score curve stays display-only")
+
+    merged1 = fqs.carry_curves(existing, derived)
+    merged2 = fqs.carry_curves(merged1, derived)
+    eq(len(merged2["meta-models/Muse-Glimmer-1.5-30B"]), 1, "idempotent carry does not duplicate score curves")
+    eq(len(merged2["deepseek-ai/DeepSeek-V4.1-Flash-1214"]), 2, "proxy + score curve preserved without duplication")
+
+
+@test
+def openevals_facets_emit_expected_keys_and_provenance():
+    """analyze-usecase turns an openevals.json row into openevals.* facets."""
+    au = load_script_with_research("analyze_usecase_oe", "analyze-usecase")
+    board = {
+        "source": "https://huggingface.co/spaces/OpenEvals/local-llm-leaderboard",
+        "models": {
+            "Muse-Glimmer-1.5-30B": {
+                "repos": ["unsloth/Muse-Glimmer-1.5-30B-GGUF"],
+                "index": {"score": 77.1, "ci_low": 71.0, "ci_high": 82.4, "quant": "Q8_0", "harness": "Pi"},
+                "deepswe": {"score": 73.5, "quant": "Q8_0", "harness": "Pi", "scored": 113, "total": 113},
+                "tb21": {"score": 80.7, "quant": "Q8_0", "harness": "Pi", "scored": 88, "total": 88},
+                "tb41": {"score": 29.0, "quant": "Q8_0", "harness": "Pi", "scored": 50, "total": 50},
+            },
+        },
+    }
+    got = au.openevals_facets(board, {"openevals": "Muse-Glimmer-1.5-30B"})
+    eq(sorted(got.keys()), ["openevals.deepswe", "openevals.index", "openevals.tb21", "openevals.tb41"],
+       "all populated OpenEvals axes emitted")
+    eq(got["openevals.tb41"]["value"], 29.0, "tb41 score preserved")
+    eq(got["openevals.index"]["group"], "openevals", "group label matches")
+    eq("Q8_0" in got["openevals.deepswe"]["ref"]["note"], True, "quant noted in provenance")
 
 
 def _run_case(idx):

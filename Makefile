@@ -19,7 +19,7 @@ help:
 	@echo "to install the toolchain this repo runs on, run 'make setup'"
 	@echo "to build the aimbot binary and wasm module, run 'make' (or 'make build')"
 	@echo "to check the registry, run 'make lint'"
-	@echo "to rebuild MODELS.md from research/data, run 'make tables'"
+	@echo "to rebuild docs/models.md from research/data, run 'make tables'"
 	@echo "to rebuild the usecase rollup, run 'make usecase'"
 	@echo "to re-derive sampler provenance, run 'make samplers'"
 	@echo "to re-derive llama.cpp support, run 'make runtime'"

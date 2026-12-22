@@ -1,6 +1,6 @@
 # research
 
-committed benchmark captures, community corpora, GGUF probes, and analysis scripts behind [MODELS.md](../MODELS.md) and the dashboard.
+committed benchmark captures, community corpora, GGUF probes, and analysis scripts behind [docs/models.md](../docs/models.md) and the dashboard.
 
 captures are committed so numbers can be audited and rebuilt offline, and refreshes produce reviewable diffs.
 
@@ -19,6 +19,7 @@ captures are committed so numbers can be audited and rebuilt offline, and refres
 | `data/livebench.json` | LiveBench v1 pinned cutoff (23 tasks across 7 categories) |
 | `data/livebench2.json` | LiveBench v2 suite |
 | `data/seal.json` | Scale SEAL leaderboards (SWE Atlas, SWE-bench Pro v2, MultiChallenge, MCP Atlas) |
+| `data/openevals.json` | OpenEvals Local LLM Leaderboard (DeepSWE-113, TB 2.1, TB 4.1, PLE, Pi-harness quant sweeps) |
 | `data/swe-rebench.json` | SWE-rebench resolved rates per task-date window (zero-sample windows dropped) |
 | `data/tbench.json` | Terminal-Bench 2.0 per-task pass/fail results from Hugging Face dataset |
 | `data/epoch.json` | Epoch AI Capabilities Index (ECI) and ~75 per-benchmark CSVs |
@@ -67,7 +68,7 @@ captures are committed so numbers can be audited and rebuilt offline, and refres
 ## analysis commands
 
 ```
-./build-tables                                       # MODELS.md size tables
+./build-tables                                       # docs/models.md size tables
 ./build-tables --table speed                         # bandwidth-based decode estimates
 ./build-tables --budget 96                           # tables at a custom memory budget
 ./build-tables --table unscored                      # models with no benchmark scores
@@ -86,14 +87,14 @@ captures are committed so numbers can be audited and rebuilt offline, and refres
 ./analyze-tbench --stability                         # per-task Terminal-Bench correlation
 ./analyze-chat-templates --thinking                  # probed thinking vocabularies
 ./analyze-chat-templates --diverged                  # GGUF vs base template diffs
-./refresh-tables                                     # regenerate all blocks in MODELS.md
-./refresh-tables --check                             # fail if MODELS.md is stale
+./refresh-tables                                     # regenerate all blocks in docs/models.md
+./refresh-tables --check                             # fail if docs/models.md is stale
 ../scripts/resolve-ids --write                       # match models to leaderboard IDs
 ```
 
 key analytical choices:
 
-- **canonical ranking**: the composite score lives in `crates/core` and `scripts/roster.js`, surfaced in `MODELS.md` via `./dashboard-table`.
+- **canonical ranking**: the composite score lives in `crates/core` and `scripts/roster.js`, surfaced in `docs/models.md` via `./dashboard-table`.
 - **redundancy control**: AA's composite `intelligenceIndex` correlates at R^2 = 0.9845 with its coding and agentic components, so default weights use individual evals instead of double-counting the composite. GBENCH entries under 1,000 matches are treated as missing.
 - **sentence-level co-occurrence**: `analyze-task-mentions` pairs models and tasks within the same sentence to avoid false pairings in multi-model comments.
 
@@ -109,6 +110,8 @@ cd research
 ./fetch-gbench
 ./fetch-lmarena
 ./fetch-livebench
+./fetch-seal
+./fetch-openevals
 ./fetch-swerebench
 ./fetch-tbench
 ./fetch-epoch
@@ -142,12 +145,13 @@ every collector routes HTTP requests through `research/httpcache` (stored in git
 | `fetch-genai-showdown` | 24h | static JSON updated occasionally |
 | `fetch-jevbench` | immutable | pinned revision URL |
 | `fetch-audiocpp`, `fetch-gufo-support` | 24h | repo source files updated on releases |
+| `fetch-openevals` | 24h | static Space JSON feeds updated as new runs finish |
 
 `fetch-reddit` also caches captured searches and threads in its output JSON for 7 days (always refetching `--front` listings) and uses exponential backoff plus `--delay` to avoid HTTP 429s.
 
 ## caveats
 
-- **Artificial Analysis scaling and v4/v5 split**: fractional evals (`0-1`) are scaled to percentages in `MODELS.md`. AA v4 (`aa4.*`) is frozen at v4.3; AA v5 (`aa5.*`) carries newer evals and higher default weight. `deprecated: true` means AA superseded the entry with a newer release, not that the model is unusable.
+- **Artificial Analysis scaling and v4/v5 split**: fractional evals (`0-1`) are scaled to percentages in `docs/models.md`. AA v4 (`aa4.*`) is frozen at v4.3; AA v5 (`aa5.*`) carries newer evals and higher default weight. `deprecated: true` means AA superseded the entry with a newer release, not that the model is unusable.
 - **Terminal-Bench metadata**: trial counts vary per submission (`tbench.json` keeps trial counts beside pass rates), and mislabelled upstream submission metadata pools under the declared model name.
 - **developer role in `llama-server`**: `llama.cpp` maps `developer` to `system` before rendering unless the template uses `<|channel|>` (gpt-oss), so GGUF-patched `developer` branches are only reached when a server passes `developer` directly.
 - **Jinja2 vs `llama.cpp` Jinja**: probes run in Python's `jinja2` (matching `transformers`), which can differ on edge cases from `llama.cpp`'s built-in renderer. `leading_system_max: unlimited` means four consecutive leading system messages survived.

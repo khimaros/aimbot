@@ -261,6 +261,18 @@ def key_spaces(data=None, listed=False):
                 seal.setdefault(norm(bm), bm)
     out["seal"] = seal
 
+    # openevals tests exact HF checkpoints and GGUF repos, so keying on the
+    # canonical ID plus each tested repo stem joins exact dated releases without
+    # colliding siblings like DeepSeek-V4.1-Flash-1214 vs 1017.
+    openevals = {}
+    for cid, r in ((load("openevals", data, listed) or {}).get("models") or {}).items():
+        openevals.setdefault(norm(cid), cid)
+        for repo in r.get("repos") or []:
+            stem = re.sub(r"-gguf$", "", repo.split("/")[-1], flags=re.I)
+            if stem:
+                openevals.setdefault(norm(stem), cid)
+    out["openevals"] = openevals
+
     speech = load("artificial-analysis-speech", data, listed)
     spoken = {
         "aa-stt": open_keys(speech.get("speech-to-text") or {}, "openWeights",
@@ -368,7 +380,7 @@ def key_spaces(data=None, listed=False):
 # additions are inert here and load-bearing there.
 BOARD_NEEDS = {
     "aa": "text", "aa4": "text", "aa5": "text", "aa-cyber": "text", "gbench": "text", "lmarena": "text", "swerebench": "text",
-    "epoch": "text", "livebench": "text", "livebench2": "text", "seal": "text",
+    "epoch": "text", "livebench": "text", "livebench2": "text", "seal": "text", "openevals": "text",
     "lang": "text", "card": "text",
     "aa-stt": "transcribes", "aa-stt-streaming": "transcribes",
     "voicearena": "transcribes", "open-asr": "transcribes",
@@ -461,7 +473,7 @@ def tiered(want, key):
 # so every join here is either that repo or the row named in `ids.livebench`.
 # the decision index names a family without its size too: "d1" is one row for
 # liquid's 2B and 3B alike.
-EXACT_ONLY = {"open-asr", "showdown-t2i", "showdown-edit", "livebench", "livebench2", "seal", "aa-decision"}
+EXACT_ONLY = {"open-asr", "showdown-t2i", "showdown-edit", "livebench", "livebench2", "seal", "openevals", "aa-decision"}
 
 
 def candidates(space, wants, sized=(), exact_only=False):

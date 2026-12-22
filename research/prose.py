@@ -52,7 +52,7 @@ LEDGER = os.path.join(HERE, "prose.json")
 ASSESSED = os.path.join(HERE, "usecase-assessed.json")
 USECASE = os.path.join(HERE, "data", "usecase.json")
 REGISTRY = os.path.join(ROOT, "registry", "models.yaml")
-MODELS_MD = os.path.join(ROOT, "MODELS.md")
+MODELS_MD = os.path.join(ROOT, "docs", "models.md")
 MODELS_MD_PROSE = os.path.join(HERE, "models-md.json")
 VIEWER = os.path.join(ROOT, "docs", "index.html")
 ABOUT_DIR = HERE
@@ -63,7 +63,7 @@ ABOUT_FILES = ["milestones.json", "quant-curves.json", "usecase-assessed.json",
 # the file each surface's words live in, so they can be read as of a commit
 SOURCE_PATHS = {"ASSESSED": "research/usecase-assessed.json",
                 "REGISTRY": "registry/models.yaml",
-                "MODELS_MD": "MODELS.md",
+                "MODELS_MD": "docs/models.md",
                 "VIEWER": "docs/index.html"}
 
 SURFACES = ["usecase", "registry-note", "models-md", "viewer-help", "about"]

@@ -86,4 +86,4 @@ make release              # local dist/ tarball + data payloads + SHA256SUMS
 make clean-intermediates  # drop heavy build intermediates, keep release binaries
 ```
 
-see [DESIGN.md](DESIGN.md), [CONTRIBUTING.md](CONTRIBUTING.md), [ROADMAP.md](ROADMAP.md), [MODELS.md](MODELS.md), and [research/README.md](research/README.md).
+see [REQUIREMENTS.md](REQUIREMENTS.md), [DESIGN.md](DESIGN.md), [CONTRIBUTING.md](CONTRIBUTING.md), [ROADMAP.md](ROADMAP.md), [docs/models.md](docs/models.md), and [research/README.md](research/README.md).

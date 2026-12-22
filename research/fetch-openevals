@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+
+"""Fetch OpenEvals Local LLM Leaderboard feeds into data/openevals.json.
+
+    fetch-openevals                # refresh cached OpenEvals JSON feeds
+    fetch-openevals --refresh      # bypass 24h httpcache window
+
+OpenEvals/local-llm-leaderboard is a static Hugging Face Space measuring exact
+GGUF quants and fine-tunes of local open-weights models on agentic benchmarks
+(DeepSWE-113, Terminal-Bench 2.1, Terminal-Bench 4.1, and PLE) using the Pi
+harness at 262k context.
+
+This collector writes two views into data/openevals.json:
+  models   per base-model headline scores (highest-precision base-model Pi run,
+           excluding fine-tunes/abliterations) for leaderboard facets
+  sweeps   per-(base model, quant repo) official Pi ladders plus any FP8/BF16
+           API reference arm, consumed by fetch-quant-sweeps
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+import capture
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = "data/openevals.json"
+SPACE_URL = "https://huggingface.co/spaces/OpenEvals/local-llm-leaderboard"
+BASE_URL = SPACE_URL + "/raw/main"
+FEEDS = ("index.json", "results.json", "tb21.json", "tb41.json", "ple.json")
+MAX_AGE = 24 * 3600
+
+# markers identifying fine-tunes, abliterations, or adapter merges rather than
+# pure quantizations of a base checkpoint
+FINETUNE_RE = re.compile(
+    r"\b(?:uncensored|abliterat\w*|heretic|super[- ]?adapter|"
+    r"thinkingcap|unbound|pi[- ]?adapted|swift)\b", re.I
+)
+SUFFIX_STRIP_RE = re.compile(
+    r"(?:-(?:GGUF|GSQ-RCO|EXL3(?:-v\d+)?(?:-\d+GB)?|AP|MC|QAT|NVFP4|FP8))+$", re.I
+)
+PREC_RULES = (
+    (re.compile(r"^(?:BF16|F16|FP16)$", re.I), 100, 16.0),
+    (re.compile(r"^(?:FP8|F8)$", re.I), 90, 8.0),
+    (re.compile(r"(?:^|-)I?Q8", re.I), 80, 8.0),
+    (re.compile(r"(?:^|-)I?Q6", re.I), 70, 6.0),
+    (re.compile(r"(?:^|-)I?Q5", re.I), 60, 5.0),
+    (re.compile(r"^(?:FP4|NVFP4|MXFP4)$", re.I), 55, 4.5),
+    (re.compile(r"(?:^|-)I?Q4", re.I), 50, 4.0),
+    (re.compile(r"(?:^|-)I?Q3", re.I), 40, 3.0),
+    (re.compile(r"(?:^|-)I?Q2", re.I), 30, 2.0),
+    (re.compile(r"(?:^|-)I?Q1", re.I), 20, 1.5),
+)
+
+
+def norm_key(text):
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
+def precision_rank(quant):
+    """(rank, nominal_bpw) so headline selection picks the least-quantized run."""
+    q = (quant or "").strip()
+    for pat, rank, bpw in PREC_RULES:
+        if pat.search(q):
+            return rank, bpw
+    return 10, None
+
+
+def is_base_run(row):
+    """True when a row evaluates a base checkpoint or pure quant of one."""
+    base = (row.get("base_model") or "").strip()
+    fam = (row.get("family") or "").strip()
+    if base and fam and norm_key(base) != norm_key(fam):
+        return False
+    for field in ("model", "repo", "family"):
+        if FINETUNE_RE.search(row.get(field) or ""):
+            return False
+    return True
+
+
+def fetch_feed(base_url, filename, max_age, refresh):
+    url = base_url.rstrip("/") + "/" + filename
+    key = "openevals-" + re.sub(r"[^a-z0-9]+", "-", filename.lower()).strip("-")
+    cmd = [os.path.join(HERE, "httpcache"), url, "--key", key, "--max-age", str(max_age)]
+    if refresh:
+        cmd.append("--refresh")
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+    if proc.returncode:
+        print("!!! %s: httpcache exited %d" % (filename, proc.returncode), file=sys.stderr)
+        return None
+    try:
+        return json.loads(proc.stdout)
+    except ValueError as err:
+        print("!!! %s: bad json (%s)" % (filename, err), file=sys.stderr)
+        return None
+
+
+def build_row_metadata(tb21_rows, tb41_rows, dswe_rows):
+    """Join per-run metadata (repo, quant, base_model, family) across feeds."""
+    by_model, by_dswe = {}, {}
+    for row in list(tb21_rows) + list(tb41_rows):
+        name = (row.get("model") or "").strip()
+        if not name:
+            continue
+        meta = by_model.setdefault(name, {})
+        for k in ("base_model", "family", "org", "repo", "quant",
+                  "engine", "harness", "reasoning_effort", "deepswe_model"):
+            if row.get(k) not in (None, "") and not meta.get(k):
+                meta[k] = row[k]
+        if meta.get("deepswe_model"):
+            by_dswe[meta["deepswe_model"]] = meta
+    for row in dswe_rows:
+        name = (row.get("model") or "").strip()
+        if not name:
+            continue
+        meta = by_dswe.get(name) or by_model.get(name)
+        if meta is None:
+            meta = {k: row.get(k) for k in ("base_model", "family", "org", "repo",
+                                            "quant", "engine", "harness", "reasoning_effort")
+                    if row.get(k) not in (None, "")}
+            by_dswe[name] = meta
+    return by_model, by_dswe
+
+
+def canonical_name(base_model, repos):
+    """Derive a version-accurate base model ID from tested HF repos when available."""
+    base_repos = [r for r in sorted(repos) if not r.lower().endswith("-gguf")
+                  and "gguf" not in r.lower() and "exl3" not in r.lower()]
+    if base_repos:
+        return base_repos[0].split("/")[-1]
+    gguf_repos = sorted(r for r in repos if "gguf" in r.lower())
+    if gguf_repos:
+        stem = gguf_repos[0].split("/")[-1]
+        return SUFFIX_STRIP_RE.sub("", stem) or stem
+    return (base_model or "").strip()
+
+
+def merge_row_meta(row, lookup):
+    merged = dict(lookup.get((row.get("model") or "").strip()) or {})
+    for k in ("base_model", "family", "org", "repo", "quant",
+              "engine", "harness", "reasoning_effort"):
+        if row.get(k) not in (None, "") and not merged.get(k):
+            merged[k] = row[k]
+    merged["model"] = (row.get("model") or "").strip()
+    return merged
+
+
+def collect_groups(feeds):
+    """Map every base-model alias to a unified canonical group ID and repo set."""
+    tb21 = (feeds.get("tb21.json") or {}).get("rows") or []
+    tb41 = (feeds.get("tb41.json") or {}).get("rows") or []
+    dswe = (feeds.get("results.json") or {}).get("rows") or []
+    by_model, by_dswe = build_row_metadata(tb21, tb41, dswe)
+
+    repos_by_key, raw_base = {}, {}
+    for row in list(tb21) + list(tb41):
+        if not is_base_run(row):
+            continue
+        bm = (row.get("base_model") or "").strip()
+        repo = (row.get("repo") or "").strip()
+        if not bm:
+            continue
+        key = norm_key(bm)
+        raw_base.setdefault(key, bm)
+        if repo:
+            repos_by_key.setdefault(key, set()).add(repo)
+
+    # link results.json aliases (e.g. "Muse Glimmer 1.5" -> "Muse-Glimmer-1.5-30B")
+    alias_map = {}
+    for row in list(tb21) + list(tb41):
+        if not is_base_run(row):
+            continue
+        dm = row.get("deepswe_model")
+        bm = (row.get("base_model") or "").strip()
+        if dm and bm:
+            alias_map[dm] = norm_key(bm)
+    for row in dswe:
+        bm = (row.get("base_model") or "").strip()
+        key = alias_map.get(row.get("model") or "")
+        if key and bm:
+            alias_map[norm_key(bm)] = key
+
+    canon = {k: canonical_name(raw_base[k], repos_by_key.get(k) or set()) for k in raw_base}
+    return by_model, by_dswe, alias_map, repos_by_key, canon
+
+
+def group_of(meta, alias_map, canon):
+    bm = (meta.get("base_model") or "").strip()
+    key = alias_map.get(meta.get("model") or "") or alias_map.get(norm_key(bm)) or norm_key(bm)
+    return canon.get(key)
+
+
+def pick_better(cur, cand):
+    """Prefer official Pi runs, then higher precision tier, then higher score."""
+    if cur is None:
+        return cand
+    return cand if cand["_rank"] > cur["_rank"] else cur
+
+
+def make_axis_entry(score, meta, ci_low=None, ci_high=None, scored=None, total=None,
+                    status=None, harness=None):
+    h = harness or meta.get("harness") or "Pi"
+    prec, _ = precision_rank(meta.get("quant"))
+    is_pi = 1 if h.lower() == "pi" else 0
+    is_off = 1 if (status or "official") == "official" else 0
+    entry = {
+        "score": round(float(score), 2),
+        "quant": meta.get("quant"),
+        "engine": meta.get("engine"),
+        "harness": h,
+        "repo": meta.get("repo"),
+        "reasoning_effort": meta.get("reasoning_effort"),
+        "run_model": meta.get("model"),
+        "_rank": (is_pi, is_off, prec, float(score)),
+    }
+    if ci_low is not None and ci_high is not None:
+        entry["ci_low"] = round(float(ci_low), 2)
+        entry["ci_high"] = round(float(ci_high), 2)
+    if scored is not None and total is not None:
+        entry["scored"] = int(scored)
+        entry["total"] = int(total)
+    return {k: v for k, v in entry.items() if v is not None}
+
+
+def strip_rank(entry):
+    return {k: v for k, v in entry.items() if k != "_rank"}
+
+
+def build_models_and_sweeps(feeds):
+    """Derive per-model headline scores and per-repo official Pi quant sweeps."""
+    by_model, by_dswe, alias_map, repos_by_key, canon = collect_groups(feeds)
+    models = {}
+    for key, cid in canon.items():
+        models[cid] = {"repos": sorted(repos_by_key.get(key) or set())}
+
+    def record(cid, axis, entry):
+        if cid and cid in models:
+            models[cid][axis] = pick_better(models[cid].get(axis), entry)
+
+    idx_rows = (feeds.get("index.json") or {}).get("rows") or []
+    sweep_rungs = {}
+    api_refs = {}
+
+    for row in idx_rows:
+        meta = merge_row_meta(row, by_model)
+        if not is_base_run(meta) or row.get("index") is None:
+            continue
+        cid = group_of(meta, alias_map, canon)
+        h = row.get("deepswe_harness") or meta.get("harness") or "Pi"
+        entry = make_axis_entry(row["index"], meta, row.get("index_ci_low"),
+                                row.get("index_ci_high"), status=row.get("status"), harness=h)
+        record(cid, "index", entry)
+        if not cid or row.get("status") != "official" or h.lower() != "pi":
+            continue
+        if (meta.get("reasoning_effort") or "default").lower() != "default":
+            continue
+        repo, quant = meta.get("repo"), meta.get("quant")
+        if not repo or not quant:
+            continue
+        point = {"quant": quant, "index": round(float(row["index"]), 2),
+                 "deepswe": row.get("deepswe"), "tb21": row.get("tb21")}
+        if (meta.get("engine") or "").lower() in ("api", "vllm"):
+            prec, bpw = precision_rank(quant)
+            if prec >= 90 and bpw:
+                prev = api_refs.get(cid)
+                if prev is None or (prec, point["index"]) > (prev["_prec"], prev["index"]):
+                    api_refs[cid] = {**point, "bpw": bpw, "repo": repo, "_prec": prec}
+        elif "gguf" in repo.lower():
+            by_q = sweep_rungs.setdefault((cid, repo), {})
+            prev = by_q.get(quant)
+            if prev is None or point["index"] > prev["index"]:
+                by_q[quant] = point
+
+    for row in (feeds.get("results.json") or {}).get("rows") or []:
+        meta = merge_row_meta(row, by_dswe)
+        if not is_base_run(meta) or row.get("pass_rate") is None:
+            continue
+        cid = group_of(meta, alias_map, canon)
+        record(cid, "deepswe", make_axis_entry(
+            row["pass_rate"], meta, row.get("ci_low"), row.get("ci_high"),
+            row.get("passed"), row.get("total"), harness=row.get("harness")))
+
+    for fn, axis, sk, ck_lo, ck_hi, sc_k, tot_k in (
+        ("tb21.json", "tb21", "tb21_score", "tb21_ci_low", "tb21_ci_high", "tb21_scored", "tb21_total"),
+        ("tb41.json", "tb41", "tb41_score", "tb41_ci_low", "tb41_ci_high", "tb41_scored", "tb41_total"),
+        ("ple.json", "ple", "ple_score", "ple_ci_low", "ple_ci_high", "ple_scored", "ple_total"),
+    ):
+        for row in (feeds.get(fn) or {}).get("rows") or []:
+            meta = merge_row_meta(row, by_model)
+            if not is_base_run(meta) or row.get(sk) is None:
+                continue
+            cid = group_of(meta, alias_map, canon)
+            record(cid, axis, make_axis_entry(
+                row[sk], meta, row.get(ck_lo), row.get(ck_hi),
+                row.get(sc_k), row.get(tot_k), harness=row.get("harness") or "Pi"))
+
+    out_models = {}
+    for cid, rec in sorted(models.items()):
+        cleaned = {"repos": rec["repos"]}
+        for ax in ("index", "deepswe", "tb21", "tb41", "ple"):
+            if ax in rec:
+                cleaned[ax] = strip_rank(rec[ax])
+        if len(cleaned) > 1:
+            out_models[cid] = cleaned
+
+    out_sweeps = {}
+    for (cid, repo), by_q in sorted(sweep_rungs.items()):
+        rungs = sorted(by_q.values(), key=lambda r: (precision_rank(r["quant"])[0], r["quant"]))
+        max_prec = max(precision_rank(r["quant"])[0] for r in rungs)
+        ref = api_refs.get(cid)
+        need_ref = ref is not None and max_prec < 80
+        if len(rungs) + (1 if need_ref else 0) < 2:
+            continue
+        item = {"model": cid, "rungs": rungs}
+        if need_ref:
+            item["reference"] = {k: v for k, v in ref.items() if k != "_prec"}
+        out_sweeps[repo] = item
+
+    return out_models, out_sweeps
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--base-url", default=BASE_URL)
+    ap.add_argument("--out", default=OUT)
+    ap.add_argument("--max-age", type=int, default=MAX_AGE)
+    ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--allow-shrink", action="store_true")
+    args = ap.parse_args()
+
+    feeds, failed = {}, []
+    for fn in FEEDS:
+        data = fetch_feed(args.base_url, fn, args.max_age, args.refresh)
+        if data is None:
+            failed.append(fn)
+        else:
+            feeds[fn] = data
+    if not feeds:
+        sys.exit("!!! no OpenEvals feeds captured")
+
+    fresh_models, fresh_sweeps = build_models_and_sweeps(feeds)
+    prev = capture.previous(args.out)
+    models, kept_m = capture.carry(prev.get("models") or {}, fresh_models)
+    sweeps, kept_s = capture.carry(prev.get("sweeps") or {}, fresh_sweeps)
+
+    payload = {
+        "source": SPACE_URL,
+        "models": dict(sorted(models.items())),
+        "sweeps": dict(sorted(sweeps.items())),
+    }
+    count = lambda p: len(p.get("models") or {}) + len(p.get("sweeps") or {})
+    written, now, before = capture.write(args.out, payload, count,
+                                         allow_shrink=args.allow_shrink,
+                                         sort_keys=True, label="entries")
+    if not written:
+        sys.exit(capture.refused(args.out, now, before, "entries"))
+    print("wrote %s: %d models, %d quant sweeps" % (args.out, len(models), len(sweeps)))
+    if kept_m + kept_s:
+        print(capture.carried(kept_m + kept_s))
+    if failed:
+        sys.exit("!!! %d OpenEvals feed(s) failed: %s" % (len(failed), ", ".join(failed)))
+
+
+if __name__ == "__main__":
+    main()

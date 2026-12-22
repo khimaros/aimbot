@@ -63,6 +63,8 @@ import rungs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = "quant-curves.json"
+OPENEVALS_PATH = os.path.join(HERE, "data", "openevals.json")
+OPENEVALS_URL = "https://huggingface.co/spaces/OpenEvals/local-llm-leaderboard"
 RAW = "https://huggingface.co/%s/raw/main/README.md"
 CARD_URL = "https://huggingface.co/%s"
 # the same card bodies fetch-model-cards keys, and `--check` reads every one of
@@ -344,8 +346,87 @@ def carry_curves(old, curves):
         have = {curve_key(c) for c in fresh}
         entry = old.get(repo) or []
         out[repo] = [c for c in (entry if isinstance(entry, list) else [entry])
-                     if c.get("kind") == "score" or c.get("hand_written")
-                     or curve_key(c) not in have] + fresh
+                     if c.get("hand_written") or curve_key(c) not in have] + fresh
+    return out
+
+
+def _lookup_size(repo_sizes, quant):
+    if quant in repo_sizes:
+        return repo_sizes[quant]
+    want = quant.upper()
+    for k, v in repo_sizes.items():
+        if k.upper() == want:
+            return v
+    return None
+
+
+def openevals_curves(reg, facts, sizes, openevals):
+    """Derive `kind: score` quantization curves from OpenEvals official Pi sweeps.
+
+    Uses OpenEvals' Intelligence Index v0.1 (50% DeepSWE-113 + 50% TB 2.1, 201
+    tasks under the Pi harness) normalized against the sweep's highest-precision
+    arm. Kept display-only (no `discounts: true`) so a single quantizer's 3-4
+    point agentic sweep never creates cross-publisher scale inversions against
+    other repos on the same model.
+    """
+    if not openevals or not openevals.get("sweeps"):
+        return {}
+    repo_to_model = {}
+    for model_key, m in reg.items():
+        for r in rungs.repo_names(m):
+            repo_to_model.setdefault(r, model_key)
+
+    source_url = openevals.get("source") or OPENEVALS_URL
+    out = {}
+    for quant_repo, sweep in sorted((openevals.get("sweeps") or {}).items()):
+        model_key = repo_to_model.get(quant_repo)
+        if not model_key:
+            continue
+        params_b = (facts.get(model_key) or {}).get("params_total_b")
+        repo_sizes = sizes.get(quant_repo) or {}
+        if not params_b or not repo_sizes:
+            continue
+
+        by_bpw = {}
+        for r in sweep.get("rungs") or []:
+            q, idx = r.get("quant"), r.get("index")
+            b = _lookup_size(repo_sizes, q) if q else None
+            if not b or idx is None or idx <= 0:
+                continue
+            bpw = round(b * 8 / (params_b * 1e9), 2)
+            prev = by_bpw.get(bpw)
+            if prev is None or idx > prev[1]:
+                by_bpw[bpw] = (bpw, float(idx), q)
+
+        ref = sweep.get("reference")
+        if ref and ref.get("bpw") and ref.get("index"):
+            max_bpw = max(by_bpw, default=0.0)
+            if max_bpw < 6.0 and float(ref["bpw"]) > max_bpw:
+                by_bpw[float(ref["bpw"])] = (float(ref["bpw"]), float(ref["index"]), ref["quant"])
+
+        pts = sorted(by_bpw.values(), key=lambda p: p[0])
+        if len(pts) < 2:
+            continue
+        ref_score = pts[-1][1]
+        if ref_score <= 0:
+            continue
+        norm_pts = [[bpw, min(1.0, round(val / ref_score, 4))] for bpw, val, _ in pts]
+        quants = [q for _, _, q in pts]
+
+        curve = {
+            "kind": "score",
+            "quant_repo": quant_repo,
+            "metric": "openevals intelligence index v0.1 (50% deepswe-113 + 50% terminal-bench 2.1, pi harness)",
+            "points": norm_pts,
+            "quants": quants,
+            "ref": {
+                "source": "OpenEvals/local-llm-leaderboard",
+                "url": source_url,
+                "note": "official Pi-harness agentic sweep across %d rungs normalized against %s (%.2f)"
+                        % (len(norm_pts), quants[-1], ref_score),
+            },
+        }
+        out.setdefault(model_key, []).append(curve)
     return out
 
 
@@ -437,6 +518,16 @@ def main():
                      % (len(ghost), ", ".join(ghost)) if ghost else ""),
                   file=sys.stderr)
             break
+
+    openevals = {}
+    try:
+        with open(OPENEVALS_PATH) as f:
+            openevals = json.load(f)
+    except (IOError, ValueError):
+        pass
+
+    for k, cs in openevals_curves(reg, facts, sizes, openevals).items():
+        curves.setdefault(k, []).extend(cs)
 
     curves = carry_curves(old.get("curves") or {}, curves)
     kept = {r: [c for c in v if c.get("kind") == "score" or c.get("hand_written")]
