@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const HF_BIN: &str = "hf";
-const WEIGHT_EXTS: [&str; 3] = ["gguf", "safetensors", "bin"];
+const GGUF_EXTS: [&str; 2] = ["gguf", "gguf_file"];
+const WEIGHT_EXTS: [&str; 4] = ["gguf", "gguf_file", "safetensors", "bin"];
 const PARTIAL_SUFFIXES: [&str; 2] = [".incomplete", ".downloadInProgress"];
 
 struct Repair {
@@ -50,7 +51,7 @@ fn gguf_files(dir: &Path) -> Vec<PathBuf> {
         .filter(|p| {
             p.extension()
                 .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
+                .is_some_and(|e| GGUF_EXTS.iter().any(|g| e.eq_ignore_ascii_case(g)))
         })
         .collect()
 }
@@ -581,12 +582,7 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
             Some(frags) => {
                 let mut stale = Vec::new();
                 for snap in &entry.snapshots {
-                    let mut keep = BTreeSet::new();
-                    for f in frags {
-                        let ref_s = format!("{}:{}", repo_id, f);
-                        let (matched, _) = cache::locate_all_in(&ref_s, Some(snap));
-                        keep.extend(matched);
-                    }
+                    let keep = cache::resolve_keep_in(snap, frags);
                     let ggufs = gguf_files(snap);
                     let candidates = if ggufs.is_empty() {
                         weight_files(snap)
@@ -599,6 +595,7 @@ pub fn run(argv: &[String]) -> Result<u8, String> {
                         }
                     }
                 }
+                stale.sort();
                 if stale.is_empty() {
                     full_keep.push(entry);
                 } else {

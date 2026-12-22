@@ -957,6 +957,385 @@ def prefetch_fails_when_requested_fragment_matches_zero_remote_files():
         eq(real_c, [], "cached shards skip download: %s" % real_c)
 
 
+@test
+def link_symlinks_and_retains_all_sibling_shards_for_sharded_gufo_model():
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        cache = tmp / "hub"
+        models_dir = tmp / "models"
+        repo = "unsloth/Sharded-Test-GGUF"
+        shards = [
+            "UD-IQ2_XXS/Sharded-Test-UD-IQ2_XXS-00001-of-00003.gguf",
+            "UD-IQ2_XXS/Sharded-Test-UD-IQ2_XXS-00002-of-00003.gguf",
+            "UD-IQ2_XXS/Sharded-Test-UD-IQ2_XXS-00003-of-00003.gguf",
+        ]
+        snaps = build_cache(cache, {repo: shards})
+        swap = tmp / "swap.yaml"
+        swap.write_text(textwrap.dedent(f"""\
+            macros:
+              models_dir: "{models_dir}"
+            models:
+              "ds:UD-IQ2_XXS":
+                cmd: |
+                  gufo serve --port ${{PORT}} llm
+                  --model ${{models_dir}}/{repo}/{shards[0]}
+        """))
+        env = dict(os.environ, HF_HUB_CACHE=str(cache), AIMBOT_MODELS_DIR=str(models_dir))
+
+        # refs expands shard 1 to wildcard glob covering all 3 shards
+        refs = set(aimbot(env, "refs", "--swap", str(swap)).stdout.splitlines())
+        eq("%s\tUD-IQ2_XXS/Sharded-Test-UD-IQ2_XXS-*-of-00003.gguf" % repo in refs, True,
+           "refs expands sharded link path to glob: %s" % refs)
+
+        # link creates symlinks for all 3 shards and --prune retains all 3
+        lk = aimbot(env, "link", "--swap", str(swap), "--prune")
+        eq(lk.returncode, 0, "aimbot link exits 0: %s" % lk.stderr)
+        for rel in shards:
+            lp = models_dir / repo / rel
+            eq(lp.is_symlink(), True, "created shard symlink: %s" % lp)
+            eq(lp.resolve(), (snaps[repo] / rel).resolve(), "shard symlink target matches: %s" % lp)
+
+
+@test
+def prefetch_and_cleanup_exclude_engram_gguf_file_subdir_sidecars_and_dup_mmproj():
+    qwen4_repo = "unsloth/Qwen4-35B-A3B-GGUF"
+    muse_repo = "unsloth/Muse-Glimmer-1.5-30B-GGUF"
+    flash_repo = "unsloth/Qwen3.8-Flash-Next-GGUF"
+    nemochonk_repo = "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF"
+    bundled_mtp_repo = "unsloth/Qwen3.6-35B-A3B-MTP-GGUF"
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        cache = tmp / "cache"
+        log_file = tmp / "hf.log"
+        cache_json = tmp / "cache.json"
+        rm_log = tmp / "rm.log"
+
+        hf = bindir / "hf"
+        hf.write_text(textwrap.dedent(f"""\
+            #!/usr/bin/env python3
+            import fnmatch, os, sys
+            from pathlib import Path
+            with open(os.environ["HF_LOG"], "a") as f:
+                f.write(" ".join(sys.argv[1:]) + "\\n")
+            if sys.argv[1:3] == ["cache", "ls"]:
+                sys.stdout.write(open(os.environ["HF_JSON"]).read())
+                sys.exit(0)
+            if sys.argv[1:3] == ["cache", "rm"]:
+                with open(os.environ["HF_RM_LOG"], "a") as f:
+                    f.write(" ".join(sys.argv[1:]) + "\\n")
+                sys.exit(0)
+            repo = sys.argv[2]
+            includes = []
+            i = 3
+            while i < len(sys.argv):
+                if sys.argv[i] == "--include" and i + 1 < len(sys.argv):
+                    includes.append(sys.argv[i + 1])
+                    i += 2
+                else:
+                    i += 1
+            trees = {{
+                "{qwen4_repo}": [
+                    ("Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf", "18.0G", 18 * 10**9),
+                    ("Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf", "18.0G", 18 * 10**9),
+                    ("engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file", "21.0G", 21 * 10**9),
+                    ("MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf", "1.9G", 19 * 10**8),
+                    ("MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf", "412.0M", 412 * 10**6),
+                    ("imatrix_unsloth.gguf_file", "50.0M", 50 * 10**6),
+                    ("mmproj-BF16.gguf", "900.0M", 900 * 10**6),
+                    ("mmproj-F16.gguf", "899.3M", 899300000),
+                    ("mmproj-F32.gguf", "1.8G", 18 * 10**8),
+                ],
+                "{muse_repo}": [
+                    ("Muse-Glimmer-1.5-30B-Q8_0.gguf", "29.6G", 296 * 10**8),
+                    ("dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf", "1.9G", 19 * 10**8),
+                    ("dflash/dflash-Muse-Glimmer-1.5-30B-Q8_0.gguf", "3.0G", 3 * 10**9),
+                    ("imatrix_unsloth.gguf_file", "40.0M", 40 * 10**6),
+                    ("mmproj-Muse-Glimmer-1.5-30B-BF16.gguf", "3.9G", 39 * 10**8),
+                    ("mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf", "1.7G", 17 * 10**8),
+                    ("mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf", "2.1G", 21 * 10**8),
+                ],
+                "{bundled_mtp_repo}": [
+                    ("Qwen3.6-35B-A3B-MTP-Q8_0.gguf", "36.0G", 36 * 10**9),
+                    ("mmproj-BF16.gguf", "900.0M", 900 * 10**6),
+                ],
+            }}
+            snap = Path(os.environ["HF_HUB_CACHE"]) / ("models--" + repo.replace("/", "--")) / "snapshots" / "rev_head"
+            all_matched = []
+            for path, hsz, bsz in trees.get(repo, []):
+                if not includes or any(fnmatch.fnmatchcase(path, p) for p in includes):
+                    will_dl = not (snap / path).exists()
+                    all_matched.append((path, hsz, bsz, will_dl))
+            if "--dry-run" in sys.argv:
+                to_dl = [x for x in all_matched if x[3]]
+                tot = sum(b for _, _, b, _ in to_dl)
+                tot_s = "%.1fG" % (tot / 1e9) if tot >= 1e9 else "%.1fM" % (tot / 1e6) if tot >= 1e6 else "0 B"
+                print("[dry-run] Will download %d files (out of %d) totalling %s." % (len(to_dl), len(all_matched), tot_s))
+                if all_matched:
+                    print("file\\tsize")
+                    for path, hsz, _, will_dl in all_matched:
+                        print("%s\\t%s" % (path, hsz if will_dl else "-"))
+                sys.exit(0)
+            sys.exit(0)
+        """))
+        hf.chmod(0o755)
+        swap = tmp / "swap.yaml"
+        swap.write_text(textwrap.dedent(f"""\
+            models:
+              "qwen4":
+                cmd: |
+                  llama-server --hf-repo {qwen4_repo}:Q8_0 --spec-type draft-mtp
+              "muse":
+                cmd: |
+                  llama-server --hf-repo {muse_repo}:Q8_0 --spec-type draft-dflash
+              "qwen36-mtp":
+                cmd: |
+                  llama-server --hf-repo {bundled_mtp_repo}:Q8_0 --spec-type draft-mtp
+        """))
+        env = dict(os.environ, PATH="%s:%s" % (bindir, os.environ["PATH"]),
+                   HF_HUB_CACHE=str(cache), HF_LOG=str(log_file),
+                   HF_JSON=str(cache_json), HF_RM_LOG=str(rm_log))
+
+        # 1. prefetch narrows to exact primary weights + single winning sidecars (no broad *Q8_0* leak)
+        r = aimbot(env, "prefetch", "--swap", str(swap), "--yes")
+        eq(r.returncode, 0, "prefetch exits 0: %s" % r.stderr)
+        real = [l for l in log_file.read_text().splitlines() if "--dry-run" not in l]
+        q4_dl = [l for l in real if qwen4_repo in l]
+        eq(len(q4_dl), 1, "one download for qwen4: %s" % q4_dl)
+        eq("Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf" in q4_dl[0], True, "qwen4 fetches shard 1: %s" % q4_dl[0])
+        eq("Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf" in q4_dl[0], True, "qwen4 fetches shard 2: %s" % q4_dl[0])
+        eq("mmproj-BF16.gguf" in q4_dl[0], True, "qwen4 fetches winning mmproj-BF16: %s" % q4_dl[0])
+        eq("*[Qq]8_0*" in q4_dl[0], False, "qwen4 must not pass broad *Q8_0* glob to real download: %s" % q4_dl[0])
+        eq("engram/" in q4_dl[0], False, "qwen4 must not fetch engram/*.gguf_file: %s" % q4_dl[0])
+        eq("MTP/" in q4_dl[0], False, "qwen4 must not fetch MTP/* sidecars: %s" % q4_dl[0])
+        eq("mmproj-F16.gguf" in q4_dl[0], False, "qwen4 must not fetch duplicate mmproj-F16: %s" % q4_dl[0])
+        eq("mmproj-F32.gguf" in q4_dl[0], False, "qwen4 must not fetch duplicate mmproj-F32: %s" % q4_dl[0])
+
+        muse_dl = [l for l in real if muse_repo in l]
+        eq(len(muse_dl), 1, "one download for muse: %s" % muse_dl)
+        eq("Muse-Glimmer-1.5-30B-Q8_0.gguf" in muse_dl[0], True, "muse fetches primary Q8_0: %s" % muse_dl[0])
+        eq("dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf" in muse_dl[0], True, "muse fetches root dflash: %s" % muse_dl[0])
+        eq("mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf" in muse_dl[0], True, "muse fetches matching Q8_0 mmproj: %s" % muse_dl[0])
+        eq("*[Qq]8_0*" in muse_dl[0], False, "muse must not pass broad *Q8_0* glob to real download: %s" % muse_dl[0])
+        eq("dflash/dflash-" in muse_dl[0], False, "muse must not fetch subdir dflash/Q8_0: %s" % muse_dl[0])
+        eq("mmproj-Muse-Glimmer-1.5-30B-BF16.gguf" in muse_dl[0], False, "muse must not fetch duplicate BF16 mmproj: %s" % muse_dl[0])
+        eq("mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf" in muse_dl[0], False, "muse must not fetch duplicate Q4_K_M mmproj: %s" % muse_dl[0])
+
+        q36_dl = [l for l in real if bundled_mtp_repo in l]
+        eq(len(q36_dl), 1, "one download for bundled-MTP primary model: %s" % q36_dl)
+        eq("Qwen3.6-35B-A3B-MTP-Q8_0.gguf" in q36_dl[0], True,
+           "primary model with -MTP- in filename is not misclassified as sidecar: %s" % q36_dl[0])
+
+        # 2. cleanup prunes engram/*.gguf_file, imatrix*.gguf_file, subdir MTP/dflash, and duplicate mmproj variants
+        snaps = build_cache(cache, {
+            qwen4_repo: [
+                "Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf",
+                "Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf",
+                "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
+                "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf",
+                "MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf",
+                "imatrix_unsloth.gguf_file",
+                "mmproj-BF16.gguf",
+                "mmproj-F16.gguf",
+                "mmproj-F32.gguf",
+            ],
+            muse_repo: [
+                "Muse-Glimmer-1.5-30B-Q8_0.gguf",
+                "dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+                "dflash/dflash-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+                "mmproj-Muse-Glimmer-1.5-30B-BF16.gguf",
+                "mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+                "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            ],
+            flash_repo: [
+                "UD-Q6_K_XL/Qwen3.8-Flash-Next-UD-Q6_K_XL-00001-of-00002.gguf",
+                "UD-Q6_K_XL/Qwen3.8-Flash-Next-UD-Q6_K_XL-00002-of-00002.gguf",
+                "engram/Qwen3.8-Flash-Next-engram-Q8_0.gguf_file",
+                "mtp-Qwen3.8-Flash-Next-Q8_0.gguf",
+                "mmproj-BF16.gguf",
+                "mmproj-F16.gguf",
+            ],
+            nemochonk_repo: [
+                "UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf",
+                "UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00002-of-00002.gguf",
+                "mmproj-BF16.gguf",
+                "mmproj-F16.gguf",
+                "mtp-NemoChonk-Nano-95B-A7B-Preview-Q8_0.gguf",
+                "mtp/mtp-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf",
+            ],
+            bundled_mtp_repo: [
+                "Qwen3.6-35B-A3B-MTP-Q8_0.gguf",
+                "mmproj-BF16.gguf",
+            ],
+        })
+        swap_cleanup = tmp / "swap_cleanup.yaml"
+        swap_cleanup.write_text(textwrap.dedent(f"""\
+            models:
+              "qwen4":
+                cmd: |
+                  llama-server --hf-repo {qwen4_repo}:Q8_0 --spec-type draft-mtp
+              "muse":
+                cmd: |
+                  llama-server --hf-repo {muse_repo}:Q8_0 --spec-type draft-dflash
+              "flash":
+                cmd: |
+                  llama-server --hf-repo {flash_repo}:UD-Q6_K_XL --spec-type draft-mtp
+              "nemochonk":
+                cmd: |
+                  llama-server --hf-repo {nemochonk_repo}:UD-Q4_K_XL --spec-type draft-mtp
+              "qwen36-mtp":
+                cmd: |
+                  llama-server --hf-repo {bundled_mtp_repo}:Q8_0 --spec-type draft-mtp
+        """))
+        cache_json.write_text(json.dumps([
+            {"repo_id": repo, "repo_type": "model", "size_on_disk": 4096,
+             "snapshot_path": str(snaps[repo])}
+            for repo in [qwen4_repo, muse_repo, flash_repo, nemochonk_repo, bundled_mtp_repo]
+        ]))
+
+        # locate --single on Q8_0 must not be ambiguous due to MTP/ or dflash/ or engram/
+        loc_q4 = aimbot(env, "locate", "--single", "%s:Q8_0" % qwen4_repo)
+        eq(loc_q4.returncode, 0, "locate --single qwen4:Q8_0 succeeds: %s" % loc_q4.stderr)
+        loc_muse = aimbot(env, "locate", "--single", "%s:Q8_0" % muse_repo)
+        eq(loc_muse.returncode, 0, "locate --single muse:Q8_0 succeeds: %s" % loc_muse.stderr)
+
+        rc = aimbot(env, "cleanup", "--swap", str(swap_cleanup), "--yes")
+        eq(rc.returncode, 0, "cleanup exits 0: %s" % rc.stderr)
+
+        # qwen4: kept Q8_0 shards + mmproj-BF16; pruned engram, MTP/*, imatrix, mmproj-F16/F32
+        eq((snaps[qwen4_repo] / "Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf").exists(), True, "keep qwen4 shard 1")
+        eq((snaps[qwen4_repo] / "Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf").exists(), True, "keep qwen4 shard 2")
+        eq((snaps[qwen4_repo] / "mmproj-BF16.gguf").exists(), True, "keep qwen4 mmproj-BF16")
+        eq((snaps[qwen4_repo] / "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file").exists(), False, "prune qwen4 engram .gguf_file")
+        eq((snaps[qwen4_repo] / "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf").exists(), False, "prune qwen4 MTP/mtp")
+        eq((snaps[qwen4_repo] / "MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf").exists(), False, "prune qwen4 MTP/dflash")
+        eq((snaps[qwen4_repo] / "imatrix_unsloth.gguf_file").exists(), False, "prune qwen4 imatrix .gguf_file")
+        eq((snaps[qwen4_repo] / "mmproj-F16.gguf").exists(), False, "prune qwen4 duplicate mmproj-F16")
+        eq((snaps[qwen4_repo] / "mmproj-F32.gguf").exists(), False, "prune qwen4 duplicate mmproj-F32")
+
+        # muse: kept primary + root dflash + Q8_0 mmproj; pruned subdir dflash/Q8_0 + BF16/Q4_K_M mmproj
+        eq((snaps[muse_repo] / "Muse-Glimmer-1.5-30B-Q8_0.gguf").exists(), True, "keep muse primary")
+        eq((snaps[muse_repo] / "dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf").exists(), True, "keep muse root dflash")
+        eq((snaps[muse_repo] / "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf").exists(), True, "keep muse Q8_0 mmproj")
+        eq((snaps[muse_repo] / "dflash/dflash-Muse-Glimmer-1.5-30B-Q8_0.gguf").exists(), False, "prune muse subdir dflash")
+        eq((snaps[muse_repo] / "mmproj-Muse-Glimmer-1.5-30B-BF16.gguf").exists(), False, "prune muse BF16 mmproj")
+        eq((snaps[muse_repo] / "mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf").exists(), False, "prune muse Q4_K_M mmproj")
+
+        # flash: kept UD-Q6_K_XL shards + root mtp + mmproj-BF16; pruned 51G engram .gguf_file + mmproj-F16
+        eq((snaps[flash_repo] / "UD-Q6_K_XL/Qwen3.8-Flash-Next-UD-Q6_K_XL-00001-of-00002.gguf").exists(), True, "keep flash shard 1")
+        eq((snaps[flash_repo] / "mtp-Qwen3.8-Flash-Next-Q8_0.gguf").exists(), True, "keep flash root mtp")
+        eq((snaps[flash_repo] / "mmproj-BF16.gguf").exists(), True, "keep flash mmproj-BF16")
+        eq((snaps[flash_repo] / "engram/Qwen3.8-Flash-Next-engram-Q8_0.gguf_file").exists(), False, "prune flash engram .gguf_file")
+        eq((snaps[flash_repo] / "mmproj-F16.gguf").exists(), False, "prune flash duplicate mmproj-F16")
+
+        # nemochonk: kept UD-Q4_K_XL shards + root mtp + mmproj-BF16; pruned subdir mtp/BF16 + mmproj-F16
+        eq((snaps[nemochonk_repo] / "UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf").exists(), True, "keep nemochonk shard 1")
+        eq((snaps[nemochonk_repo] / "mtp-NemoChonk-Nano-95B-A7B-Preview-Q8_0.gguf").exists(), True, "keep nemochonk root mtp")
+        eq((snaps[nemochonk_repo] / "mmproj-BF16.gguf").exists(), True, "keep nemochonk mmproj-BF16")
+        eq((snaps[nemochonk_repo] / "mtp/mtp-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf").exists(), False, "prune nemochonk subdir mtp")
+        eq((snaps[nemochonk_repo] / "mmproj-F16.gguf").exists(), False, "prune nemochonk duplicate mmproj-F16")
+
+        # bundled-MTP repo: primary file with -MTP- in filename is kept
+        eq((snaps[bundled_mtp_repo] / "Qwen3.6-35B-A3B-MTP-Q8_0.gguf").exists(), True, "keep bundled-MTP primary")
+        eq((snaps[bundled_mtp_repo] / "mmproj-BF16.gguf").exists(), True, "keep bundled-MTP mmproj")
+
+        # 3. explicit subdir .gguf_file reference is still kept by cleanup
+        explicit_repo = "unsloth/Explicit-Engram-GGUF"
+        snaps2 = build_cache(cache, {
+            explicit_repo: [
+                "Q8_0/Model-Q8_0.gguf",
+                "engram/Model-engram-Q8_0.gguf_file",
+                "engram/Model-engram-BF16.gguf_file",
+            ],
+        })
+        swap_explicit = tmp / "swap_explicit.yaml"
+        swap_explicit.write_text(textwrap.dedent(f"""\
+            models:
+              "exp":
+                cmd: |
+                  llama-server --hf-repo {explicit_repo}:Q8_0
+                  --engram hf://{explicit_repo}:engram/Model-engram-Q8_0.gguf_file
+        """))
+        cache_json.write_text(json.dumps([
+            {"repo_id": explicit_repo, "repo_type": "model", "size_on_disk": 2048,
+             "snapshot_path": str(snaps2[explicit_repo])},
+        ]))
+        rexp = aimbot(env, "cleanup", "--swap", str(swap_explicit), "--yes")
+        eq(rexp.returncode, 0, "explicit engram cleanup exits 0: %s" % rexp.stderr)
+        eq((snaps2[explicit_repo] / "Q8_0/Model-Q8_0.gguf").exists(), True, "keep explicit model primary")
+        eq((snaps2[explicit_repo] / "engram/Model-engram-Q8_0.gguf_file").exists(), True, "keep explicitly referenced .gguf_file")
+        eq((snaps2[explicit_repo] / "engram/Model-engram-BF16.gguf_file").exists(), False, "prune unreferenced .gguf_file")
+
+
+@test
+def prefetch_parses_space_padded_hf_1x_dry_run_table():
+    qwen4_repo = "unsloth/Qwen4-35B-A3B-GGUF"
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        cache = tmp / "cache"
+        log_file = tmp / "hf.log"
+        # primary shards + winning mmproj are already cached; bloat files are uncached
+        build_cache(cache, {
+            qwen4_repo: [
+                "Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf",
+                "Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf",
+                "mmproj-BF16.gguf",
+            ],
+        })
+        hf = bindir / "hf"
+        hf.write_text(textwrap.dedent("""\
+            #!/usr/bin/env python3
+            import os, sys
+            with open(os.environ["HF_LOG"], "a") as f:
+                f.write(" ".join(sys.argv[1:]) + "\\n")
+            if "--dry-run" in sys.argv:
+                print("[dry-run] Will download 5 files (out of 8) totalling 26.9G.")
+                print("FILE                                        SIZE  ")
+                print("------------------------------------------- ------")
+                print("MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf          431.1M")
+                print("MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf             2.0G  ")
+                print("Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf -     ")
+                print("Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf -     ")
+                print("engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file  21.8G ")
+                print("mmproj-BF16.gguf                            -     ")
+                print("mmproj-F16.gguf                             899.3M")
+                print("mmproj-F32.gguf                             1.8G  ")
+                sys.exit(0)
+            sys.exit(0)
+        """))
+        hf.chmod(0o755)
+        swap = tmp / "swap.yaml"
+        swap.write_text(textwrap.dedent(f"""\
+            models:
+              "qwen4":
+                cmd: |
+                  llama-server --hf-repo {qwen4_repo}:Q8_0 --spec-type draft-mtp
+        """))
+        env = dict(os.environ, PATH="%s:%s" % (bindir, os.environ["PATH"]),
+                   HF_HUB_CACHE=str(cache), HF_LOG=str(log_file))
+
+        # 1. when winning files are cached, space-padded hf 1.x table must report up to date and fetch nothing
+        r = aimbot(env, "prefetch", "--swap", str(swap), "--yes")
+        eq(r.returncode, 0, "prefetch exits 0: %s" % r.stderr)
+        eq("up to date" in r.stdout, True, "reports up to date instead of re-downloading pruned bloat:\n%s" % r.stdout)
+        real = [l for l in log_file.read_text().splitlines() if "--dry-run" not in l]
+        eq(real, [], "must not invoke real hf download when winning files are cached: %s" % real)
+
+        # 2. with --force, still passes exact narrowed paths rather than broad *Q8_0*
+        log_file.write_text("")
+        rf = aimbot(env, "prefetch", "--swap", str(swap), "--yes", "--force")
+        eq(rf.returncode, 0, "prefetch --force exits 0: %s" % rf.stderr)
+        real_f = [l for l in log_file.read_text().splitlines() if "--dry-run" not in l]
+        eq(len(real_f), 1, "one narrowed forced download: %s" % real_f)
+        eq("Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf" in real_f[0], True, "includes shard 1: %s" % real_f[0])
+        eq("mmproj-BF16.gguf" in real_f[0], True, "includes winning mmproj: %s" % real_f[0])
+        eq("*[Qq]8_0*" in real_f[0], False, "must not leak broad *Q8_0* glob: %s" % real_f[0])
+        eq("engram/" in real_f[0], False, "must not include engram .gguf_file: %s" % real_f[0])
+
+
 def main():
     build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
                            cwd=ROOT)

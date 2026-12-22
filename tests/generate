@@ -577,6 +577,133 @@ def chat_template_override_and_missing_mmproj_handled_in_generate_and_argv():
            True, "argv emits --chat-template-file:\n%s" % av.stdout)
 
 
+@test
+def gufo_backend_and_one_line_engine_switch_emit_native_flags_and_refs():
+    with tempfile.TemporaryDirectory() as out:
+        cfg_gufo = os.path.join(out, "gufo.yaml")
+        cfg_llama = os.path.join(out, "llama.yaml")
+        swap_gufo = os.path.join(out, "gufo-swap.yaml")
+        swap_llama = os.path.join(out, "llama-swap.yaml")
+        base_body = (
+            "hardware: {ram_gib: 192, reserve_gib: 12}\n"
+            "serve: {slots: 2}\n"
+            "engines:\n"
+            "  llama.cpp: {enabled: true}\n"
+            "  gufo: {enabled: true, binary: gufo}\n"
+            "selection:\n"
+            "  models:\n"
+            "    deepseek-v4.1-flash:UD-IQ2_XXS:\n"
+            "      model: deepseek-ai/DeepSeek-V4.1-Flash-1214\n"
+            "      quant: UD-IQ2_XXS\n"
+            "      engine: %s\n"
+            "      profile: thinking\n"
+            "      ctx: 262144\n"
+            "      slots: 1\n"
+            "      lazy: true\n"
+            "      preserve_thinking: true\n"
+            "      aliases: [llm-1-pro]\n"
+            "      engine_args:\n"
+            "        llama.cpp: [--extra-llama-flag]\n"
+            "        gufo: [--cache-disk /var/cache/gufo]\n"
+            "    qwen4-hierophant:UD-Q8_K_XL:\n"
+            "      model: Qwen/Qwen4-35B-A3B\n"
+            "      quant: UD-Q8_K_XL\n"
+            "      engine: gufo\n"
+            "      profile: thinking\n"
+            "      ctx: 65536\n"
+            "      adapters:\n"
+            "        - khimaros/unsloth-Qwen4-35B-A3B-hierophant-LoRA-GGUF:UD-Q8_K_XL:1.05\n"
+            "    embeddinggemma-2:\n"
+            "      model: google/embeddinggemma-2\n"
+            "      engine: gufo\n"
+            "      aliases: [embed-1]\n"
+        )
+        with open(cfg_gufo, "w") as f:
+            f.write(base_body % "gufo")
+        with open(cfg_llama, "w") as f:
+            f.write(base_body % "llama.cpp")
+
+        rg = aimbot("generate", "--config", cfg_gufo, "--out", swap_gufo)
+        eq(rg.returncode, 0, "generate gufo exits 0: %s" % rg.stderr)
+        doc = yaml.safe_load(open(swap_gufo))
+
+        # gufo-llm and gufo-embedding server macros
+        macros = doc["macros"]
+        eq("gufo-llm" in macros and "gufo-embedding" in macros, True,
+           "emits macros for used gufo modalities: %s" % list(macros))
+        eq("gufo\nserve\nllm\n--host 127.0.0.1\n--port ${PORT}" in macros["gufo-llm"]
+           and "--temperature ${temp}" in macros["gufo-llm"]
+           and "--sessions ${slots}" in macros["gufo-llm"],
+           True, "gufo-llm puts subcommand before --host/--port and uses gufo native flags:\n%s" % macros["gufo-llm"])
+
+        ds = doc["models"]["deepseek-v4.1-flash:UD-IQ2_XXS"]
+        eq(ds.get("checkEndpoint"), "/ready", "gufo defaults checkEndpoint to /ready")
+        eq(ds["macros"].get("slots"), 1, "per-entry slots override emitted for gufo-llm")
+        cmd = ds["cmd"]
+        eq("${gufo-llm}" in cmd, True, "uses gufo-llm macro:\n%s" % cmd)
+        eq("--model ${models_dir}/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/UD-IQ2_XXS/"
+           "DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-00001-of-00006.gguf" in cmd,
+           True, "passes first shard via models_dir link:\n%s" % cmd)
+        eq("--served-model-name deepseek-v4.1-flash:UD-IQ2_XXS" in cmd
+           and "--served-model-name llm-1-pro" in cmd,
+           True, "passes --served-model-name for primary and aliases:\n%s" % cmd)
+        eq("--mmproj ${models_dir}/unsloth/DeepSeek-V4.1-Flash-1214-GGUF/mmproj-BF16.gguf" in cmd,
+           True, "attaches gufo mmproj:\n%s" % cmd)
+        eq("--speculative dspark" in cmd
+           and "--dspark-model ${models_dir}/Lucebox/DeepSeek-V4.1-Flash-1214-ROCMFP-GGUF/"
+               "DeepSeek-V4.1-Flash-1214-DSpark-draft-Q2K-Q4K.gguf" in cmd,
+           True, "attaches Lucebox 1214 DSpark drafter:\n%s" % cmd)
+        eq("--preserve-thinking on" in cmd, True, "portable preserve_thinking maps to gufo flag")
+        eq("--cache-disk /var/cache/gufo" in cmd, True, "applies engine_args.gufo")
+        eq("--lazy-mode" not in cmd and "--extra-llama-flag" not in cmd, True,
+           "llama-only flags omitted under gufo:\n%s" % cmd)
+        eq("--stream-experts" not in cmd, True,
+           "192 GiB host runs UD-IQ2_XXS resident without --stream-experts:\n%s" % cmd)
+
+        # refs expands shard 1 to all 6 shards and includes Lucebox DSpark + mmproj
+        refs_g = set(aimbot("refs", "--config", cfg_gufo).stdout.splitlines())
+        eq("unsloth/DeepSeek-V4.1-Flash-1214-GGUF\tUD-IQ2_XXS/"
+           "DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-*-of-00006.gguf" in refs_g,
+           True, "refs expands gufo shard 1 to full shard glob:\n%s" % refs_g)
+        eq("Lucebox/DeepSeek-V4.1-Flash-1214-ROCMFP-GGUF\t"
+           "DeepSeek-V4.1-Flash-1214-DSpark-draft-Q2K-Q4K.gguf" in refs_g,
+           True, "refs includes gufo DSpark drafter:\n%s" % refs_g)
+
+        # LoRA adapter on gufo + checkpoint-only embeddinggemma-2
+        q4_cmd = doc["models"]["qwen4-hierophant:UD-Q8_K_XL"]["cmd"]
+        eq("--lora-scaled ${models_dir}/khimaros/unsloth-Qwen4-35B-A3B-hierophant-LoRA-GGUF/"
+           "UD-Q8_K_XL.gguf:1.05" in q4_cmd, True, "gufo emits --lora-scaled:\n%s" % q4_cmd)
+        emb = doc["models"]["embeddinggemma-2"]
+        eq(emb.get("checkEndpoint"), "/ready", "gufo-embedding sets checkEndpoint /ready")
+        eq("${gufo-embedding}" in emb["cmd"]
+           and "--model ${models_dir}/google/embeddinggemma-2" in emb["cmd"]
+           and "--served-model-name embed-1" in emb["cmd"],
+           True, "gufo-embedding serves checkpoint snapshot:\n%s" % emb["cmd"])
+
+        # 1-line switch back to llama.cpp translates portable flags cleanly
+        rl = aimbot("generate", "--config", cfg_llama, "--out", swap_llama)
+        eq(rl.returncode, 0, "generate llama.cpp exits 0: %s" % rl.stderr)
+        ds_l = yaml.safe_load(open(swap_llama))["models"]["deepseek-v4.1-flash:UD-IQ2_XXS"]
+        lcmd = ds_l["cmd"]
+        eq("--hf-repo unsloth/DeepSeek-V4.1-Flash-1214-GGUF:UD-IQ2_XXS" in lcmd, True,
+           "llama.cpp uses --hf-repo:\n%s" % lcmd)
+        eq("--lazy-mode on" in lcmd and "--reasoning-preserve" in lcmd and "--extra-llama-flag" in lcmd,
+           True, "portable flags and engine_args map to llama.cpp:\n%s" % lcmd)
+        eq("--preserve-thinking" not in lcmd and "--cache-disk" not in lcmd, True,
+           "gufo-only flags omitted under llama.cpp:\n%s" % lcmd)
+
+        # 128 GiB host automatically adds --stream-experts for DeepSeek-V4.1-Flash
+        cfg_128 = os.path.join(out, "gufo128.yaml")
+        swap_128 = os.path.join(out, "gufo128-swap.yaml")
+        with open(cfg_128, "w") as f:
+            f.write((base_body % "gufo").replace("ram_gib: 192", "ram_gib: 128"))
+        r128 = aimbot("generate", "--config", cfg_128, "--out", swap_128)
+        eq(r128.returncode, 0, "128 GiB gufo generate exits 0: %s" % r128.stderr)
+        cmd_128 = yaml.safe_load(open(swap_128))["models"]["deepseek-v4.1-flash:UD-IQ2_XXS"]["cmd"]
+        eq("--stream-experts" in cmd_128, True,
+           "128 GiB host auto-enables --stream-experts:\n%s" % cmd_128)
+
+
 def main():
     build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
                            cwd=ROOT)

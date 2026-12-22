@@ -1198,6 +1198,18 @@ const COLUMNS = [
        ? ' data-help="no default: sending nothing injects no directive at all, so the model\'s own behaviour applies"'
        : ''}>${levels(t, ' / ')}${undef ? '<span class="sub"> ?</span>' : ''}</td>`;
    }},
+  {k: 'infill', t: 'infill', num: false, get: m => infillStatus(m),
+   help: 'fill-in-the-middle code completion support: native (fim-trained) or tokens (tokenizer tokens only)',
+   cell: m => {
+     const st = infillStatus(m);
+     if (!st) return '<td class="faint">-</td>';
+     const toks = (m.infill || {}).tokens;
+     const tokStr = toks ? `${toks.prefix} / ${toks.suffix} / ${toks.middle}` : '';
+     if (st === 'native') {
+       return `<td class="dim" data-help="trained for fill-in-the-middle code completion (/infill)${tokStr ? ': ' + esc(tokStr) : ''}">native</td>`;
+     }
+     return `<td class="faint" data-help="tokenizer carries fim tokens (${esc(tokStr)}) but model is not marked fim-trained">tokens</td>`;
+   }},
   {k: 'profiles', t: 'profiles', num: false, get: m => Object.keys(m.sampling).join(','),
    help: 'the sampling profiles the registry defines for it',
    cell: m => `<td class="dim">${esc(Object.keys(m.sampling).join(' ')) || '-'}</td>`},
@@ -1424,14 +1436,17 @@ function relevant(key) {
   return !about || about.has(need);
 }
 
-// `shown: false` keeps the filter without the button. speculative and the
-// thinking knob are columns and detail-page facts as well, and as toggles they
-// answered a question nobody was asking of the whole roster -- a shared link
-// carrying one still applies, which is why the test stays here.
+const infillTrained = m => (m.infill || {}).trained
+  ?? Object.values(m.sampling || {}).some(p => (p.tuned || []).includes('fim'));
+const infillStatus = m => (m.infill || {}).status || (infillTrained(m) ? 'native' : '');
+
+// boolean capability and fit flags (`fits` lives in the limit row; the rest populate `#features-ms`)
 const FLAGS = [
-  {k: 'draft', t: 'speculative', shown: false, test: m => !!m.speculative.type,
+  {k: 'fim', t: 'infill (fim)', test: m => infillTrained(m),
+   help: 'trained for fill-in-the-middle code completion (/infill)'},
+  {k: 'draft', t: 'speculative', test: m => !!m.speculative.type,
    help: 'the registry records a speculative decoding method for it'},
-  {k: 'think', t: 'thinking knob', shown: false, test: m => !!m.thinking.knob,
+  {k: 'think', t: 'thinking knob', test: m => !!m.thinking.knob,
    help: 'its chat template reads a thinking control'},
   {k: 'fits', t: 'fits vram', test: m => fitsBudget(m),
    help: 'hide models with no quant that fits available memory'},
@@ -1450,7 +1465,8 @@ function haystack(m) {
   return m._hay || (m._hay = [m.repo, m.short, m.match, m.facts.arch, m.facts.model_type,
     proseText(m.notes), m.card.summary, (m.derived.best_for || []).join(' '),
     ((m.card.hub || {}).tags || []).join(' '), Object.keys(m.tasks).join(' '),
-    (m.repos || []).map(r => r.repo).join(' ')].join(' ').toLowerCase());
+    (m.repos || []).map(r => r.repo).join(' '),
+    infillTrained(m) ? 'fim infill' : ''].join(' ').toLowerCase());
 }
 
 // whether a selected runtime serves the model. where the model has files, one of

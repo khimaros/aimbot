@@ -4,7 +4,7 @@
 
 use crate::cache::{self, Locate};
 use crate::load_swap_doc;
-use aimbot_core::links::{DEFAULT_MODELS_REL, MODELS_DIR_MACRO, link_rel};
+use aimbot_core::links::{DEFAULT_MODELS_REL, MODELS_DIR_MACRO, link_rel, shard_siblings};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
@@ -70,41 +70,43 @@ pub fn sync_links(doc: &Value) -> Result<(usize, usize, Vec<String>), String> {
     let (mut updated, mut unchanged) = (0usize, 0usize);
     let mut missing = Vec::new();
     for (repo, frag) in refs {
-        let link_path = dir.join(link_rel(&repo, &frag));
-        let target = if frag.is_empty() {
-            match cache::scan_snapshot(&repo) {
-                Some(p) => Ok(p),
-                None => Err(format!("{}: not cached", repo)),
-            }
-        } else {
-            let spec = format!("{}:{}", repo, frag);
-            match cache::locate_single(&spec) {
-                Locate::Found(p) => Ok(p),
-                Locate::Missing => Err(format!("{}: not cached", spec)),
-                Locate::Incomplete => Err(format!("{}: incomplete download in cache", spec)),
-                Locate::Ambiguous(names) => Err(format!(
-                    "{}: matches {} files ({})",
-                    spec,
-                    names.len(),
-                    names.join(", ")
-                )),
-                Locate::Partial { declared, missing } => Err(format!(
-                    "{}: missing {} of {} shards",
-                    spec,
-                    missing.len(),
-                    declared
-                )),
-            }
-        };
-        match target {
-            Ok(t) => {
-                if atomic_symlink(&t, &link_path)? {
-                    updated += 1;
-                } else {
-                    unchanged += 1;
+        for sib in shard_siblings(&frag) {
+            let link_path = dir.join(link_rel(&repo, &sib));
+            let target = if sib.is_empty() {
+                match cache::scan_snapshot(&repo) {
+                    Some(p) => Ok(p),
+                    None => Err(format!("{}: not cached", repo)),
                 }
+            } else {
+                let spec = format!("{}:{}", repo, sib);
+                match cache::locate_single(&spec) {
+                    Locate::Found(p) => Ok(p),
+                    Locate::Missing => Err(format!("{}: not cached", spec)),
+                    Locate::Incomplete => Err(format!("{}: incomplete download in cache", spec)),
+                    Locate::Ambiguous(names) => Err(format!(
+                        "{}: matches {} files ({})",
+                        spec,
+                        names.len(),
+                        names.join(", ")
+                    )),
+                    Locate::Partial { declared, missing } => Err(format!(
+                        "{}: missing {} of {} shards",
+                        spec,
+                        missing.len(),
+                        declared
+                    )),
+                }
+            };
+            match target {
+                Ok(t) => {
+                    if atomic_symlink(&t, &link_path)? {
+                        updated += 1;
+                    } else {
+                        unchanged += 1;
+                    }
+                }
+                Err(msg) => missing.push(msg),
             }
-            Err(msg) => missing.push(msg),
         }
     }
     Ok((updated, unchanged, missing))
@@ -134,9 +136,14 @@ pub fn find_stale_links(doc: &Value) -> Vec<PathBuf> {
     if !dir.is_dir() {
         return vec![];
     }
+    let dir_ref = dir.as_path();
     let want: BTreeSet<PathBuf> = aimbot_core::refs::link_refs_from_swap(doc)
         .into_iter()
-        .map(|(repo, frag)| dir.join(link_rel(&repo, &frag)))
+        .flat_map(|(repo, frag)| {
+            shard_siblings(&frag)
+                .into_iter()
+                .map(move |sib| dir_ref.join(link_rel(&repo, &sib)))
+        })
         .collect();
     let mut all = Vec::new();
     walk_symlinks(&dir, true, &mut all);

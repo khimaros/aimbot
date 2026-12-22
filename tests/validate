@@ -212,6 +212,72 @@ selection:
 
 
 @test
+def validate_checks_gufo_rungs_adapters_and_stream_experts():
+    good = """hardware: {ram_gib: 128, reserve_gib: 12}
+engines:
+  llama.cpp: {enabled: true}
+  gufo: {enabled: true}
+selection:
+  groups: {default: {default: true, swap: true}}
+  models:
+    ds:UD-IQ2_XXS:
+      model: deepseek-ai/DeepSeek-V4.1-Flash-1214
+      quant: UD-IQ2_XXS
+      engine: gufo
+      profile: thinking
+      ctx: 262144
+      slots: 1
+      lazy: true
+      preserve_thinking: true
+      engine_args:
+        gufo: [--expert-cache-bytes 98784247808]
+    q4:UD-Q8_K_XL:
+      model: Qwen/Qwen4-35B-A3B
+      quant: UD-Q8_K_XL
+      engine: gufo
+      profile: thinking
+      ctx: 65536
+      adapters:
+        - khimaros/unsloth-Qwen4-35B-A3B-hierophant-LoRA-GGUF:UD-Q8_K_XL:1.05
+    emb:
+      model: google/embeddinggemma-2
+      engine: gufo
+      profile: instruct
+"""
+    rg = validate_text(good, ("--json",))
+    eq(rg.returncode, 0, "valid gufo config passes even on 128 GiB with stream-experts: %s" % rg.stdout)
+
+    bad = """hardware: {ram_gib: 192, reserve_gib: 12}
+engines:
+  llama.cpp: {enabled: true}
+  gufo: {enabled: true}
+selection:
+  groups: {default: {default: true, swap: true}}
+  models:
+    wrong_quant:Q8_0:
+      model: Qwen/Qwen4-35B-A3B
+      quant: Q8_0
+      engine: gufo
+      profile: thinking
+    wrong_emb:Q8_0:
+      model: google/embeddinggemma-2
+      quant: Q8_0
+      engine: gufo
+    bad_ea:UD-Q8_K_XL:
+      model: Qwen/Qwen4-35B-A3B
+      quant: UD-Q8_K_XL
+      engine: gufo
+      profile: thinking
+      engine_args: not-a-map
+"""
+    rb = validate_text(bad, ("--json",))
+    eq(rb.returncode, 1, "unsupported gufo rungs and bad engine_args fail validate")
+    msgs = "\n".join(x["error"] for x in json.loads(rb.stdout))
+    for needle in ("engine gufo cannot load", "engine_args must be a mapping"):
+        eq(needle in msgs, True, "expected %r in findings:\n%s" % (needle, msgs))
+
+
+@test
 def groups_lists_membership_and_checks_against_golden_yaml():
     r = aimbot("groups", "--config", str(FIXTURE))
     eq(r.returncode, 0, "groups exits clean: %s" % r.stderr)

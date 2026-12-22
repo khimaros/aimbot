@@ -12,9 +12,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const HF_BIN: &str = "hf";
-const MMPROJ_GLOB: &str = "mmproj*";
+const SIDECAR_MMPROJ: &str = "mmproj";
 const WEIGHT_SUFFIXES: [&str; 3] = [".gguf", ".safetensors", ".bin"];
+const GGUF_FILE_SUFFIX: &str = ".gguf_file";
 const DRAFT_SIDECAR_PREFIXES: [&str; 4] = ["dspark-", "dflash-", "mtp-", "eagle3-"];
+const AUX_DIRS: [&str; 5] = ["engram", "mtp", "dflash", "dspark", "eagle3"];
 
 pub const EXIT_MISSING: u8 = 1;
 pub const EXIT_INCOMPLETE: u8 = 2;
@@ -147,42 +149,56 @@ fn as_glob(fragment: &str) -> String {
     }
 }
 
-fn iglob(snapshot: &Path, pattern: &str) -> Vec<PathBuf> {
-    let mut all = Vec::new();
-    collect_files(snapshot, &mut all);
-    let mut matched: Vec<PathBuf> = all
-        .into_iter()
-        .filter(|p| {
-            let name = p.file_name().and_then(OsStr::to_str).unwrap_or("");
-            let mut haystacks = vec![name.to_string()];
-            if let Some(parent) = p.parent().filter(|par| *par != snapshot) {
-                if let Some(pname) = parent.file_name().and_then(OsStr::to_str) {
-                    haystacks.push(pname.to_string());
-                }
-                if let Ok(rel) = p.strip_prefix(snapshot) {
-                    haystacks.push(rel.to_string_lossy().replace('\\', "/"));
-                }
-            }
-            haystacks.iter().any(|h| glob_match(pattern, h))
-        })
-        .collect();
-    matched.sort();
-    matched
+fn rel_matches_glob(rel: &str, pattern: &str) -> bool {
+    let name = rel.rsplit('/').next().unwrap_or(rel);
+    if glob_match(pattern, name) {
+        return true;
+    }
+    if let Some((parent, _)) = rel.rsplit_once('/') {
+        let pname = parent.rsplit('/').next().unwrap_or(parent);
+        if glob_match(pattern, pname) || glob_match(pattern, rel) {
+            return true;
+        }
+    }
+    false
 }
 
-fn is_mmproj(p: &Path) -> bool {
-    p.file_name()
-        .and_then(OsStr::to_str)
-        .is_some_and(|n| n.starts_with("mmproj"))
+fn dir_parts(path: &str) -> Vec<&str> {
+    let mut parts: Vec<&str> = path.split('/').collect();
+    parts.pop();
+    parts
 }
 
-fn is_weight(p: &Path) -> bool {
-    let name = p
-        .file_name()
-        .and_then(OsStr::to_str)
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    WEIGHT_SUFFIXES.iter().any(|s| name.ends_with(s))
+fn is_mmproj_name(rel: &str) -> bool {
+    rel.rsplit('/')
+        .next()
+        .unwrap_or(rel)
+        .to_ascii_lowercase()
+        .contains(SIDECAR_MMPROJ)
+}
+
+fn is_draft_sidecar_name(rel: &str) -> bool {
+    let name = rel.rsplit('/').next().unwrap_or(rel).to_ascii_lowercase();
+    DRAFT_SIDECAR_PREFIXES.iter().any(|p| name.starts_with(p))
+}
+
+fn is_sidecar_name(rel: &str) -> bool {
+    is_mmproj_name(rel) || is_draft_sidecar_name(rel)
+}
+
+fn is_aux_dir_path(rel: &str) -> bool {
+    dir_parts(rel)
+        .iter()
+        .any(|d| AUX_DIRS.iter().any(|a| d.eq_ignore_ascii_case(a)))
+}
+
+fn is_gguf_file_ext(rel: &str) -> bool {
+    rel.to_ascii_lowercase().ends_with(GGUF_FILE_SUFFIX)
+}
+
+fn is_weight_rel(rel: &str) -> bool {
+    let lower = rel.to_ascii_lowercase();
+    WEIGHT_SUFFIXES.iter().any(|s| lower.ends_with(s))
 }
 
 /// whether a fragment is an auto-emitted root draft sidecar glob (`dspark-*`, `mtp-*`, etc.).
@@ -195,26 +211,232 @@ pub fn is_draft_sidecar_glob(fragment: &str) -> bool {
 
 /// whether a fragment is the auto-emitted `mmproj` sidecar token.
 pub fn is_mmproj_fragment(fragment: &str) -> bool {
-    fragment.eq_ignore_ascii_case("mmproj")
+    fragment.eq_ignore_ascii_case(SIDECAR_MMPROJ)
 }
 
-/// relative `/` paths of all files currently present in a repo's cached snapshot.
-pub fn cached_rel_files(repo_base: &str) -> Vec<String> {
-    let Some(snapshot) = scan_snapshot(repo_base) else {
-        return vec![];
-    };
+/// `(keyword, is_draft)` for an auto-emitted sidecar fragment (`mmproj`, `dspark-*`, etc.).
+pub fn sidecar_keyword(frag: &str) -> Option<(&'static str, bool)> {
+    if is_mmproj_fragment(frag) {
+        return Some((SIDECAR_MMPROJ, false));
+    }
+    if !is_draft_sidecar_glob(frag) {
+        return None;
+    }
+    let lower = frag.to_ascii_lowercase();
+    DRAFT_SIDECAR_PREFIXES
+        .iter()
+        .find(|kw| lower.starts_with(**kw))
+        .map(|kw| (*kw, true))
+}
+
+/// relative `/` paths of all files present in a snapshot directory.
+pub fn snapshot_rel_files(snapshot: &Path) -> Vec<String> {
     let mut all = Vec::new();
-    collect_files(&snapshot, &mut all);
+    collect_files(snapshot, &mut all);
     let mut out: Vec<String> = all
         .into_iter()
         .filter_map(|p| {
-            p.strip_prefix(&snapshot)
+            p.strip_prefix(snapshot)
                 .ok()
                 .map(|rel| rel.to_string_lossy().replace('\\', "/"))
         })
         .collect();
     out.sort();
     out
+}
+
+/// relative `/` paths of all files currently present in a repo's cached snapshot.
+pub fn cached_rel_files(repo_base: &str) -> Vec<String> {
+    scan_snapshot(repo_base)
+        .map(|snap| snapshot_rel_files(&snap))
+        .unwrap_or_default()
+}
+
+/// mirror llama.cpp's `extract_quant_bits`: first digit run inside the quant token.
+fn extract_quant_bits(name: &str) -> i32 {
+    let base = name.rsplit('/').next().unwrap_or(name);
+    let stem = base
+        .strip_suffix(".gguf")
+        .or_else(|| base.strip_suffix(".GGUF"))
+        .unwrap_or(base);
+    let stem = if stem.len() > 15 && &stem.as_bytes()[stem.len() - 9..stem.len() - 5] == b"-of-" {
+        &stem[..stem.len() - 15]
+    } else {
+        stem
+    };
+    let stem = stem
+        .strip_suffix("_Old")
+        .or_else(|| stem.strip_suffix("_old"))
+        .unwrap_or(stem);
+    let token = stem
+        .rsplit('-')
+        .find(|t| t.bytes().any(|b| b.is_ascii_digit()))
+        .unwrap_or(stem);
+    let digits: String = token
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    digits.parse::<i32>().unwrap_or(0)
+}
+
+/// pick the single sidecar gguf llama.cpp's `find_best_sibling` loads for `(model_dir, tag)`.
+pub fn best_sibling(
+    candidates: &[String],
+    model_dir: &[&str],
+    tag: &str,
+    keyword: &str,
+    is_draft: bool,
+) -> Option<String> {
+    let model_bits = extract_quant_bits(tag);
+    let tag_needle = format!("-{}.", tag.to_ascii_uppercase());
+    let mut best: Option<(usize, bool, bool, i32, String)> = None;
+    for path in candidates {
+        let lower = path.to_ascii_lowercase();
+        let name = lower.rsplit('/').next().unwrap_or(&lower);
+        let name_matches = if is_draft {
+            name.starts_with(keyword)
+        } else {
+            name.contains(keyword)
+        };
+        if !lower.ends_with(".gguf") || !name_matches {
+            continue;
+        }
+        let sib_dir = dir_parts(path);
+        if sib_dir.len() > model_dir.len() || model_dir[..sib_dir.len()] != sib_dir[..] {
+            continue;
+        }
+        let depth = sib_dir.len();
+        let exact = is_draft && !tag.is_empty() && path.to_ascii_uppercase().contains(&tag_needle);
+        let not_old = !lower.ends_with("_old.gguf");
+        let neg_diff = -(extract_quant_bits(path) - model_bits).abs();
+        let key = (depth, exact, not_old, neg_diff);
+        if best.as_ref().is_none_or(|b| key > (b.0, b.1, b.2, b.3)) {
+            best = Some((depth, exact, not_old, neg_diff, path.clone()));
+        }
+    }
+    best.map(|b| b.4)
+}
+
+/// match relative repo paths for a single fragment, excluding auxiliary dirs,
+/// sidecars, and `.gguf_file` entries unless explicitly named by the fragment.
+pub fn match_primary_paths(all_files: &[String], fragment: &str) -> Vec<String> {
+    if fragment.is_empty() {
+        return all_files.to_vec();
+    }
+    let lower = fragment.to_ascii_lowercase();
+    let pat = as_glob(fragment);
+    if fragment.contains('/') {
+        return all_files
+            .iter()
+            .filter(|rel| glob_match(&pat, rel))
+            .cloned()
+            .collect();
+    }
+    if lower.starts_with(SIDECAR_MMPROJ) {
+        return all_files
+            .iter()
+            .filter(|rel| {
+                !rel.contains('/')
+                    && is_mmproj_name(rel)
+                    && !is_gguf_file_ext(rel)
+                    && rel_matches_glob(rel, &pat)
+            })
+            .cloned()
+            .collect();
+    }
+    if is_draft_sidecar_glob(fragment)
+        || DRAFT_SIDECAR_PREFIXES.iter().any(|p| lower.starts_with(p))
+    {
+        return all_files
+            .iter()
+            .filter(|rel| {
+                !rel.contains('/')
+                    && rel.to_ascii_lowercase().ends_with(".gguf")
+                    && rel_matches_glob(rel, &pat)
+            })
+            .cloned()
+            .collect();
+    }
+    if lower.ends_with(GGUF_FILE_SUFFIX) {
+        return all_files
+            .iter()
+            .filter(|rel| rel_matches_glob(rel, &pat))
+            .cloned()
+            .collect();
+    }
+    let primary: Vec<String> = all_files
+        .iter()
+        .filter(|rel| {
+            rel_matches_glob(rel, &pat)
+                && !is_sidecar_name(rel)
+                && !is_aux_dir_path(rel)
+                && !is_gguf_file_ext(rel)
+        })
+        .cloned()
+        .collect();
+    let weights: Vec<String> = primary
+        .iter()
+        .filter(|rel| is_weight_rel(rel))
+        .cloned()
+        .collect();
+    if weights.is_empty() { primary } else { weights }
+}
+
+/// select the exact relative paths in `all_files` needed to satisfy `frags`,
+/// narrowing auto-sidecars (`mmproj`, `dspark-*`, etc.) via `best_sibling`.
+pub fn select_files(all_files: &[String], frags: &[String]) -> BTreeSet<String> {
+    let sidecars: Vec<(&'static str, bool)> =
+        frags.iter().filter_map(|f| sidecar_keyword(f)).collect();
+    let primaries: Vec<&str> = frags
+        .iter()
+        .filter(|f| !f.is_empty() && sidecar_keyword(f).is_none())
+        .map(String::as_str)
+        .collect();
+    let mut selected = BTreeSet::new();
+    let mut primary_ctx: Vec<(&str, String)> = Vec::new();
+    for p in &primaries {
+        let matched = match_primary_paths(all_files, p);
+        if !is_sidecar_name(p) {
+            let first = matched.first().cloned().unwrap_or_default();
+            primary_ctx.push((*p, first));
+        }
+        selected.extend(matched);
+    }
+    for (kw, is_draft) in sidecars {
+        if primary_ctx.is_empty() {
+            if let Some(w) = best_sibling(all_files, &[], "", kw, is_draft) {
+                selected.insert(w);
+            }
+            continue;
+        }
+        for (ptag, first) in &primary_ctx {
+            let pdir = if first.is_empty() {
+                vec![]
+            } else {
+                dir_parts(first)
+            };
+            let bits_src = if !is_draft && !first.is_empty() {
+                first.as_str()
+            } else {
+                *ptag
+            };
+            if let Some(w) = best_sibling(all_files, &pdir, bits_src, kw, is_draft) {
+                selected.insert(w);
+            }
+        }
+    }
+    selected
+}
+
+/// resolve the exact on-disk paths inside `snapshot` to keep for `frags`.
+pub fn resolve_keep_in(snapshot: &Path, frags: &BTreeSet<String>) -> BTreeSet<PathBuf> {
+    let rel_files = snapshot_rel_files(snapshot);
+    let frag_vec: Vec<String> = frags.iter().cloned().collect();
+    select_files(&rel_files, &frag_vec)
+        .into_iter()
+        .map(|rel| snapshot.join(rel))
+        .collect()
 }
 
 fn resolve_primary(snapshot: &Path, quant: Option<&str>) -> Vec<PathBuf> {
@@ -228,27 +450,11 @@ fn resolve_primary(snapshot: &Path, quant: Option<&str>) -> Vec<PathBuf> {
         items.sort();
         return items;
     };
-    let matches = iglob(snapshot, &as_glob(quant));
-    if quant.to_ascii_lowercase().starts_with("mmproj") {
-        return matches
-            .into_iter()
-            .filter(|p| is_mmproj(p) && p.parent() == Some(snapshot))
-            .collect();
-    }
-    if is_draft_sidecar_glob(quant) {
-        return matches
-            .into_iter()
-            .filter(|p| {
-                p.parent() == Some(snapshot)
-                    && p.extension()
-                        .and_then(OsStr::to_str)
-                        .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
-            })
-            .collect();
-    }
-    let primary: Vec<PathBuf> = matches.into_iter().filter(|p| !is_mmproj(p)).collect();
-    let weights: Vec<PathBuf> = primary.iter().filter(|p| is_weight(p)).cloned().collect();
-    if weights.is_empty() { primary } else { weights }
+    let rel_files = snapshot_rel_files(snapshot);
+    match_primary_paths(&rel_files, quant)
+        .into_iter()
+        .map(|rel| snapshot.join(rel))
+        .collect()
 }
 
 /// parse `<stem>-00001-of-00004.<ext>` into `(stem, part, declared)`.
@@ -380,11 +586,17 @@ pub fn locate_all_in(ref_str: &str, snapshot_dir: Option<&Path>) -> (Vec<PathBuf
         return (vec![], false);
     }
     let mut files = primary;
-    if let Some(q) =
-        quant.filter(|q| !q.is_empty() && !q.to_ascii_lowercase().starts_with("mmproj"))
-    {
-        let _ = q;
-        files.extend(iglob(&snapshot, MMPROJ_GLOB));
+    if quant.is_some_and(|q| !q.is_empty() && !q.to_ascii_lowercase().starts_with(SIDECAR_MMPROJ)) {
+        let rel_files = snapshot_rel_files(&snapshot);
+        let first_rel = files[0]
+            .strip_prefix(&snapshot)
+            .ok()
+            .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let pdir = dir_parts(&first_rel);
+        if let Some(winner) = best_sibling(&rel_files, &pdir, &first_rel, SIDECAR_MMPROJ, false) {
+            files.push(snapshot.join(winner));
+        }
     }
     let complete = is_complete(&files);
     (files, complete)

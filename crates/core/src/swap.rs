@@ -7,7 +7,10 @@
 
 use crate::engine::crispasr_fact;
 use crate::groups;
-use crate::hostmem::{companions_gib, entry_gib, item_slots, prompt_cache_gib};
+use crate::hostmem::{
+    LAZY_ARG, companions_gib, entry_gib, gufo_sidecar, gufo_supports_stream_experts,
+    gufo_weight_for, item_slots, prompt_cache_gib,
+};
 use crate::ladder::{self, Registry, qfile};
 use crate::links;
 use crate::py::{self, dumps, get, list, num, show, str_of, truthy};
@@ -31,6 +34,14 @@ const BACKEND_SERVERS: [&str; 2] = ["crispasr-server", "crispasr-tts-server"];
 const FAMILY_SERVERS: [&str; 1] = ["audiocpp-server"];
 const CLONING_CAP: &str = "voice cloning";
 const LLAMA_SERVERS: [&str; 2] = ["llama-server", "unsloth-llama-server"];
+const GUFO_LLM_SERVERS: [&str; 1] = ["gufo-llm"];
+const LORA_SERVERS: [&str; 3] = ["llama-server", "unsloth-llama-server", "gufo-llm"];
+const PRESERVE_THINKING_LLAMA_ARG: &str = "--reasoning-preserve";
+const PRESERVE_THINKING_GUFO_ARG: &str = "--preserve-thinking on";
+
+fn is_gufo_server(server: &str) -> bool {
+    server.starts_with("gufo-")
+}
 const HEAD_RAW: [&str; 2] = ["--embeddings", "--embd-normalize -1"];
 /// the architectures whose native head is read over a prompt evaluated in one batch
 const NATIVE_ONE_BATCH: [&str; 2] = ["clef", "modern-bert"];
@@ -228,8 +239,52 @@ fn crispasr_macros(engine: &Value, vars: &Value) -> Vec<(String, Vec<String>)> {
     ]
 }
 
+/// gufo server macros for every gufo modality used by this host (defaulting to `gufo-llm`).
+fn gufo_macros(engine: &Value, sel: &Selection, extra: &[String]) -> Vec<(String, Vec<String>)> {
+    let mut kinds: Vec<String> = sel
+        .items
+        .iter()
+        .filter_map(|(_, item)| get(item, "server").as_str())
+        .filter_map(|s| s.strip_prefix("gufo-"))
+        .map(String::from)
+        .collect();
+    kinds.sort();
+    kinds.dedup();
+    if kinds.is_empty() {
+        kinds.push("llm".into());
+    }
+    let has_host = extra.iter().any(|a| matches!(head(a), "--host" | "-i"));
+    kinds
+        .into_iter()
+        .map(|kind| {
+            let mut argv = vec![binary(engine, "gufo"), "serve".into(), kind.clone()];
+            if !has_host {
+                argv.push("--host 127.0.0.1".into());
+            }
+            argv.push("--port ${PORT}".into());
+            if kind == "llm" {
+                argv.extend(
+                    [
+                        "--context ${ctx}",
+                        "--sessions ${slots}",
+                        "--temperature ${temp}",
+                        "--top-p ${top_p}",
+                        "--top-k ${top_k}",
+                        "--min-p ${min_p}",
+                        "--presence-penalty ${pp}",
+                        "--repeat-penalty ${rp}",
+                    ]
+                    .into_iter()
+                    .map(String::from),
+                );
+            }
+            (format!("gufo-{}", kind), argv)
+        })
+        .collect()
+}
+
 /// {macro name: argv lines} for every enabled engine, in the config's order.
-fn server_macros(cfg: &Value) -> Result<Vec<(String, Vec<String>)>, String> {
+fn server_macros(cfg: &Value, sel: &Selection) -> Result<Vec<(String, Vec<String>)>, String> {
     let (vars, serve) = (get(cfg, "vars"), get(cfg, "serve"));
     let mut out: Vec<(String, Vec<String>)> = vec![];
     let mut put = |name: String, argv: Vec<String>| match out.iter_mut().find(|(n, _)| *n == name) {
@@ -274,6 +329,10 @@ fn server_macros(cfg: &Value) -> Result<Vec<(String, Vec<String>)>, String> {
                 argv.push(format!("--threads {}", t as i64));
             }
             put("audiocpp-server".into(), with(argv));
+        } else if key == "gufo" {
+            for (name, argv) in gufo_macros(engine, sel, &extra) {
+                put(name, with(argv));
+            }
         } else {
             return Err(format!("engine {}: no argv known for it here", key));
         }
@@ -609,9 +668,9 @@ fn lora_args(item: &Value, m: &Value, server: &str) -> Result<Vec<String>, Strin
     let mut out = Vec::new();
     let lora = get(m, "adapter");
     if truthy(lora) {
-        if !LLAMA_SERVERS.contains(&server) {
+        if !LORA_SERVERS.contains(&server) {
             return Err(format!(
-                "{}: its lora loads on llama-server, and {} takes none",
+                "{}: its lora loads on llama-server or gufo-llm, and {} takes none",
                 show(get(item, "model")),
                 server
             ));
@@ -626,9 +685,9 @@ fn lora_args(item: &Value, m: &Value, server: &str) -> Result<Vec<String>, Strin
     let default_quant = get(item, "quant").as_str().unwrap_or("");
     let host_adapters = crate::selection::parse_adapters(get(item, "adapters"), default_quant)?;
     if !host_adapters.is_empty() {
-        if !LLAMA_SERVERS.contains(&server) {
+        if !LORA_SERVERS.contains(&server) {
             return Err(format!(
-                "{}: adapters load on llama-server, and {} takes none",
+                "{}: adapters load on llama-server or gufo-llm, and {} takes none",
                 show(get(item, "model")),
                 server
             ));
@@ -642,6 +701,92 @@ fn lora_args(item: &Value, m: &Value, server: &str) -> Result<Vec<String>, Strin
         }
     }
     Ok(out)
+}
+
+/// model, sidecar, alias, and runtime flags for a `gufo-*` server entry.
+#[allow(clippy::too_many_arguments)]
+fn gufo_entry_args(
+    served: &str,
+    item: &Value,
+    m: &Value,
+    q: Option<&Value>,
+    prof: &Value,
+    server: &str,
+    room: Option<f64>,
+    args: &[String],
+) -> Vec<String> {
+    let has = |f: &str| args.iter().any(|a| head(a) == f);
+    let mut out = Vec::new();
+    if !has("--model") && !has("-m") {
+        let w = gufo_weight_for(m, q);
+        if let Some(w) = w
+            && let Some(repo) = get(w, "repo").as_str().filter(|s| !s.is_empty())
+        {
+            let file = get(w, "file").as_str().unwrap_or("");
+            out.push(format!("--model {}", links::swap_path(repo, file)));
+        } else if let Some(q) = q {
+            out.push(format!(
+                "--model {}",
+                links::swap_path(&show(get(q, "repo")), qfile(q))
+            ));
+        } else if let Some(repo) = get(item, "model").as_str().filter(|s| !s.is_empty()) {
+            out.push(format!("--model {}", links::swap_path(repo, "")));
+        }
+    }
+    if !has("--served-model-name") {
+        out.push(format!("--served-model-name {}", served));
+        for alias in list(get(item, "aliases")).iter().filter_map(Value::as_str) {
+            if alias != served {
+                out.push(format!("--served-model-name {}", alias));
+            }
+        }
+    }
+    if GUFO_LLM_SERVERS.contains(&server) {
+        if !has("--mmproj")
+            && let Some(mm) = gufo_sidecar(m, q, &["mmproj"])
+            && let (Some(r), Some(f)) = (get(mm, "repo").as_str(), get(mm, "file").as_str())
+        {
+            out.push(format!("--mmproj {}", links::swap_path(r, f)));
+        }
+        let spec_off = get(item, "speculative") == &Value::Bool(false)
+            || q.is_some_and(|q| get(q, "speculative") == &Value::Bool(false));
+        let serve = get(get(m, "gufo"), "serve");
+        if !spec_off
+            && !has("--speculative")
+            && let Some(mode) = get(serve, "speculative").as_str().filter(|s| !s.is_empty())
+        {
+            let draft_flag = list(get(serve, "flags"))
+                .iter()
+                .filter_map(Value::as_str)
+                .find(|f| *f != "model" && f.ends_with("-model"));
+            let parts: &[&str] = match mode {
+                "dflash2" | "dflash" => &["dflash2", "dflash"],
+                "dspark" => &["dspark"],
+                "mtp" => &["mtp"],
+                other => &[other],
+            };
+            if let (Some(df), Some(d)) = (draft_flag, gufo_sidecar(m, q, parts))
+                && let (Some(r), Some(f)) = (get(d, "repo").as_str(), get(d, "file").as_str())
+            {
+                out.push(format!("--speculative {}", mode));
+                out.push(format!("--{} {}", df, links::swap_path(r, f)));
+            }
+        }
+        if !has("--think") && get(prof, "thinking").as_str() == Some("off") {
+            out.push("--think off".into());
+        }
+        if truthy(get(item, "preserve_thinking")) && !has("--preserve-thinking") {
+            out.push(PRESERVE_THINKING_GUFO_ARG.into());
+        }
+        if gufo_supports_stream_experts(m)
+            && room.is_some_and(|r| r < 0.0)
+            && !has("--stream-experts")
+            && !has("--expert-cache-bytes")
+        {
+            out.push("--stream-experts".into());
+        }
+    }
+    out
 }
 
 /// the generation flags an image profile sets, less any argv already sets.
@@ -772,15 +917,27 @@ struct Block {
 }
 
 /// one llama-swap model entry.
-fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, String> {
+fn model_block(ctx: &Ctx, served: &str, item: &Value, room: Option<f64>) -> Result<Block, String> {
     let key = get(item, "model").as_str().unwrap_or("");
     let m = ctx.reg.get(key).unwrap_or(&py::NULL);
     let facts = ctx.facts(key);
     let prof = profile(m, item);
     let mods = get(m, "modalities");
+    let server = get(item, "server")
+        .as_str()
+        .unwrap_or("llama-server")
+        .to_string();
+    let gufo = is_gufo_server(&server);
+    let gufo_checkpoint = gufo && list(get(get(m, "gufo"), "rungs")).is_empty();
+    let has_quant = get(item, "quant").as_str().is_some_and(|s| !s.is_empty())
+        || get(item, "repo").as_str().is_some_and(|s| !s.is_empty());
     let found = ladder::resolve(item, m);
-    let q = found.first();
-    if q.is_none() && truthy(get(m, "rungs")) {
+    let q = if gufo_checkpoint && !has_quant {
+        None
+    } else {
+        found.first()
+    };
+    if q.is_none() && truthy(get(m, "rungs")) && !gufo_checkpoint {
         let has: Vec<String> = list(get(m, "rungs"))
             .iter()
             .map(|w| {
@@ -806,10 +963,6 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
             macros.push((k.to_string(), v));
         }
     };
-    let server = get(item, "server")
-        .as_str()
-        .unwrap_or("llama-server")
-        .to_string();
     let server_body = ctx.base.get(&server).and_then(Value::as_str).unwrap_or("");
     put("ctx", item.get("context").filter(|v| !v.is_null()).cloned());
     if server_body.contains(&format!("${{{}}}", CTX_SIZE_MACRO)) {
@@ -821,6 +974,12 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
             .map(|c| c as i64)
             .unwrap_or(DEFAULT_CTX);
         put(CTX_SIZE_MACRO, Some(json!(per_slot_ctx * slots)));
+        put(SLOTS_MACRO, Some(json!(slots)));
+    } else if server_body.contains(&format!("${{{}}}", SLOTS_MACRO)) {
+        let slots = num(get(item, "slots"))
+            .map(|s| s as i64)
+            .unwrap_or(ctx.sel.serve_slots)
+            .max(1);
         put(SLOTS_MACRO, Some(json!(slots)));
     }
     for (field, macro_) in SAMPLER_MACRO {
@@ -954,7 +1113,11 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
     }
     let weight_flags: Vec<&str> = ROLE_FLAG.iter().map(|(_, f)| *f).chain(["-m"]).collect();
     let resolves_own = !weights.is_empty() || args.iter().any(|a| weight_flags.contains(&head(a)));
-    if let (Some(q), false) = (q, resolves_own) {
+    if gufo {
+        cmd.extend(gufo_entry_args(
+            served, item, m, q, prof, &server, room, &args,
+        ));
+    } else if let (Some(q), false) = (q, resolves_own) {
         cmd.push(format!("--hf-repo {}:{}", show(get(q, "repo")), qfile(q)));
     }
     // a drafter is a property of the gguf, and a line can still opt out
@@ -983,6 +1146,14 @@ fn model_block(ctx: &Ctx, item: &Value, room: Option<f64>) -> Result<Block, Stri
         cmd.extend(rope_args(item, facts));
         if let Some(arg) = chat_template_arg(ctx, item, q, &args) {
             cmd.push(arg);
+        }
+        if truthy(get(item, "lazy")) && !args.iter().any(|a| head(a) == "--lazy-mode") {
+            cmd.push(LAZY_ARG.into());
+        }
+        if truthy(get(item, "preserve_thinking"))
+            && !args.iter().any(|a| head(a) == PRESERVE_THINKING_LLAMA_ARG)
+        {
+            cmd.push(PRESERVE_THINKING_LLAMA_ARG.into());
         }
     }
     cmd.extend(lora_args(item, m, &server)?);
@@ -1089,7 +1260,7 @@ pub fn generate(
     raw: &Registry,
     runtime: &Value,
 ) -> Result<String, String> {
-    let macros = server_macros(cfg)?;
+    let macros = server_macros(cfg, sel)?;
     let models_dir = links::host_models_dir(cfg);
     let base_text = base_text(cfg, &macros, sel.serve_slots, &models_dir)?;
     let mut base = base_defaults(sel.serve_slots);
@@ -1124,7 +1295,7 @@ pub fn generate(
         .entries()
         .into_iter()
         .map(|(served, item)| {
-            model_block(&ctx, item, rooms.get(&served).copied()).map(|b| (served, b))
+            model_block(&ctx, &served, item, rooms.get(&served).copied()).map(|b| (served, b))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let groups: Vec<(String, Value)> = sel

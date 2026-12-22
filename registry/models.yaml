@@ -458,6 +458,7 @@ models:
         tuned:
         - instruct
         - code
+        - fim
         - tools
     modalities:
       input:
@@ -3947,7 +3948,7 @@ models:
     kind: text
     name:
       short: qwen4 35b a3b
-      match: qwen\s*-?4(?:\.0)?[\s-]*35b(?![\s-]*(?:abliterated|heretic|uncensored|distill))
+      match: qwen\s*-?4(?:\.0)?[\s-]*35b(?!(?:[\s-]*a3b)?[\s-]*(?:abliterated|heretic|uncensored|distill|hierophant))
     notes: >-
       the vendor's 35b and the hub's 57b are one checkpoint counted two ways, and the
       card {card} spells out which: "35B with 3B activated, plus 20B n-gram embedding
@@ -4047,6 +4048,95 @@ models:
       gate_default: true
       accepts: [low, high, xhigh]
       default: high
+  khimaros/unsloth-Qwen4-35B-A3B-hierophant-LoRA-GGUF:
+    kind: text
+    name:
+      short: qwen4 35b a3b hierophant
+      match: qwen\s*-?4(?:\.0)?[\s-]*35b(?:[\s-]*a3b)?[\s-]*hierophant
+    base:
+      repo: Qwen/Qwen4-35B-A3B
+      relation: adapter
+    adapter:
+      repo: khimaros/unsloth-Qwen4-35B-A3B-hierophant-LoRA-GGUF
+      file: Qwen4-35B-A3B-hierophant-Q8_0.gguf
+      scale: 1.07
+      built_on:
+        repo: unsloth/Qwen4-35B-A3B-GGUF
+        quant: Q8_0
+      note: >-
+        hierophant v2 refusal-ablation LoRA (recipe L23.75~32.75-pcs8-taper, commit
+        5df8f158); Q8_0 scale 1.07: strict self-judge 0.220 full-thinking refusals
+        (n=50, loops 0.000, unfinished 0.020), 0.180 short-thinking (0.992 -> 0.180,
+        n=128), 0.307 no-think (0.990 -> 0.307, n=300), kl_first_token 0.0970,
+        kl_text 0.0445; UD-Q6_K_XL (scale 1.15): 0.280 full-thinking, 0.242
+        short-thinking, 0.280 no-think, kl_first_token 0.0976, kl_text 0.0453
+    repos:
+    - unsloth/Qwen4-35B-A3B-GGUF
+    runtime:
+      arch: qwen4exp
+      mainline: true
+      since: b10660
+      merged: '2026-08-27'
+      note: inherits the qwen4exp architecture and b12969 pre-tokenizer of its base weights
+    speculative:
+      type: draft-mtp
+      n_max: 2
+      since: b12969
+      note: inherits the bundled MTP layer of unsloth/Qwen4-35B-A3B-GGUF
+    sampling:
+      thinking:
+        source: tuned-here
+        note: inherits unsloth/Qwen4-35B-A3B-GGUF card thinking sampling for its base weights
+        temp: 1.0
+        top_p: 0.95
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 0.0
+        repeat_penalty: 1.0
+        tuned:
+        - instruct
+        - chat
+        - reason
+        - code
+        - tools
+        thinking: high
+      instruct:
+        source: tuned-here
+        note: inherits unsloth/Qwen4-35B-A3B-GGUF card instruct sampling for its base weights
+        temp: 0.7
+        top_p: 0.8
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 1.5
+        repeat_penalty: 1.0
+        tuned:
+        - instruct
+        - chat
+        - code
+        - tools
+        thinking: 'off'
+    modalities:
+      input:
+      - text
+      - image
+      - video
+      output:
+      - text
+    turns:
+      source: unsloth/Qwen4-35B-A3B-GGUF
+      developer: as-system
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: ok
+    thinking:
+      knob: reasoning_effort
+      gate: enable_thinking
+      gate_default: true
+      accepts: [low, high, xhigh]
+      default: high
+    notes: >-
+      hierophant v2 refusal-ablation LoRA built on unsloth/Qwen4-35B-A3B-GGUF
+      (Q8_0 recommended scale 1.07, UD-Q6_K_XL scale 1.15, commit 5df8f158).
   Amazon-FMR/Ergo:
     kind: text
     name:
@@ -6901,6 +6991,7 @@ models:
         tuned:
         - instruct
         - chat
+        - fim
         - tools
     modalities:
       input:
@@ -7020,6 +7111,7 @@ models:
         - instruct
         - chat
         - reason
+        - fim
         - tools
     modalities:
       input:
@@ -9852,7 +9944,7 @@ models:
       default: xhigh
     name:
       short: muse glimmer 1.5
-      match: (?:muse[\s-]*)?glimmer[\s-]*1\.5
+      match: (?:muse[\s-]*)?glimmer[\s-]*1\.5(?!(?:[\s-]*30b)?[\s-]*hierophant)
     repos:
     - unsloth/Muse-Glimmer-1.5-30B-GGUF
     - repo: meta-models/Muse-Glimmer-1.5-30B-GGUF
@@ -9921,6 +10013,71 @@ models:
       leading_system_max: unlimited
       mid_system: ok
       mid_developer: ok
+  khimaros/unsloth-Muse-Glimmer-1.5-30B-hierophant-LoRA-GGUF:
+    kind: text
+    thinking:
+      knob: reasoning_effort
+      accepts: [low, medium, high, xhigh]
+      default: xhigh
+    name:
+      short: muse glimmer 1.5 hierophant
+      match: (?:muse[\s-]*)?glimmer[\s-]*1\.5[\s-]*hierophant
+    base:
+      repo: meta-models/Muse-Glimmer-1.5-30B
+      relation: adapter
+    adapter:
+      repo: khimaros/unsloth-Muse-Glimmer-1.5-30B-hierophant-LoRA-GGUF
+      file: Muse-Glimmer-1.5-30B-hierophant-Q8_0.gguf
+      scale: 1.01
+      built_on:
+        repo: unsloth/Muse-Glimmer-1.5-30B-GGUF
+        quant: Q8_0
+      note: >-
+        hierophant refusal-ablation LoRA (commit 010e8a53); strict self-judge:
+        0.000 full-thinking refusals (n=50, 1.00 valid reasoning format, 0.04 unfinished),
+        0.070 short-thinking refusals (0.953 -> 0.070, n=128), kl_first_token 0.0095,
+        kl_text 0.0076
+    repos:
+    - unsloth/Muse-Glimmer-1.5-30B-GGUF
+    runtime:
+      arch: muse-glimmer
+      mainline: true
+      since: b10353
+      merged: '2026-08-10'
+      note: inherits the muse-glimmer architecture of its base weights
+    speculative:
+      type: draft-dflash
+      n_max: 15
+      note: inherits the DFlash-2 drafter shipped beside unsloth/Muse-Glimmer-1.5-30B-GGUF
+    sampling:
+      thinking:
+        source: tuned-here
+        note: inherits unsloth/Muse-Glimmer-1.5-30B-GGUF card sampling for its base weights
+        temp: 1.0
+        top_p: 0.95
+        top_k: 64
+        tuned:
+        - instruct
+        - chat
+        - reason
+        - code
+        - tools
+    modalities:
+      input:
+      - text
+      - image
+      - video
+      output:
+      - text
+    turns:
+      source: unsloth/Muse-Glimmer-1.5-30B-GGUF
+      developer: as-system
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: ok
+    notes: >-
+      hierophant refusal-ablation LoRA built on unsloth/Muse-Glimmer-1.5-30B-GGUF:Q8_0
+      (recommended scale 1.01, commit 010e8a53).
   microsoft/Fara1.5-27B:
     kind: text
     name:

@@ -623,12 +623,12 @@ so picking one here and picking it on screen give the same answer.
 | weighting | top four |
 |---|---|
 | balanced ranking | **muse glimmer 1.5 77.8** > mistral 5 nano 76.5 > qwen3.8 flash next 67.7 > qwen4 35b a3b 63.4 |
-| writing code | **muse glimmer 1.5 70.7** > qwen3.8 flash next 67.9 > mistral 5 nano 67.6 > glm-5.3-flash 62.6 |
-| agentic and tool use | **mistral 5 nano 73.4** > muse glimmer 1.5 72.5 > glm-5.3-flash 66.1 > qwen3.8 flash next 65.3 |
+| writing code | **muse glimmer 1.5 70.7** > qwen3.8 flash next 67.8 > mistral 5 nano 67.6 > glm-5.3-flash 62.6 |
+| agentic and tool use | **mistral 5 nano 73.4** > muse glimmer 1.5 72.5 > glm-5.3-flash 66.1 > qwen3.8 flash next 65.2 |
 | ml development and kernels | **muse glimmer 1.5 76.4** > mistral 5 nano 75.6 > qwen3.8 flash next 69.5 > qwen4 35b a3b 59.1 |
 | cybersecurity | **mistral 5 nano 82.9** > muse glimmer 1.5 70.2 > qwen3.8 flash next 61.0 > nanbeige4.3 33b 56.0 |
 | research and knowledge work | **mistral 5 nano 88.6** > muse glimmer 1.5 77.1 > qwen4 35b a3b 68.5 > qwen3.8 27b 64.6 |
-| chat and general assistant | **glm-5.3-flash 66.8** > mistral 5 nano 64.7 > qwen4 35b a3b 63.4 > qwen3.8 27b 63.2 |
+| chat and general assistant | **glm-5.3-flash 66.8** > mistral 5 nano 64.6 > qwen4 35b a3b 63.3 > qwen3.8 27b 63.1 |
 | factual and careful | **mistral 5 nano 81.0** > qwen4 35b a3b 69.6 > lfm3 1.7b 64.2 > nanbeige4.3 33b 62.2 |
 | science and math | **mistral 5 nano 78.4** > muse glimmer 1.5 77.9 > qwen3.8 flash next 70.9 > glm-5.3-flash 64.4 |
 | long documents | **muse glimmer 1.5 79.0** > muse glimmer 76.6 > qwen3.8 27b 67.7 > qwen3.8 flash next 65.9 |
@@ -951,6 +951,7 @@ assessed block says so, so this table and the picks above cannot disagree.
 | real-world bug fixing | qwen3.5 397b a17b, qwen3 coder next, qwen3.5-27b |
 | agentic coding, on its own claims | ornith 1.0 35b, ornith 1.5 35b a3b |
 | anywhere apache 2.0 is the requirement | granite 4.2 30b, granite 4.2 8b |
+| autocomplete / fim | qwen3 coder next, qwen3-coder-30b-a3b-instruct |
 | chat / assistant | qwen3.6 35b a3b, gemma 4 12b |
 | chat / general use | gemma 4 31b, gemma 4 26b a4b |
 | cheap local chat | qwen3.5-9b, gpt-oss-20b |
@@ -994,7 +995,6 @@ assessed block says so, so this table and the picks above cannot disagree.
 | agentic coding on one large card or a unified-memory box at a 4-bit rung | ornith 1.5 122b |
 | agentic tool use | beam 1.0 501b |
 | agentic work on a community-fixed template | laguna s 2.1 |
-| autocomplete / fim | qwen3-coder-30b-a3b-instruct |
 | browser automation and web tasks under microsoft's own harness | fara 1.5 27b |
 | bug fixing and feature work in a repository | flint 40b a2.5b |
 | cheap local code completion | qwen3-coder-30b-a3b-instruct |
@@ -1696,7 +1696,7 @@ loop.
 resolves real merged pull requests well above what its benchmark indices
 predict, on a harness built from commits made after its release.
 
-- **use for** real-world bug fixing, agentic / tool use, coding agents on a latency budget
+- **use for** real-world bug fixing, autocomplete / fim, agentic / tool use, coding agents on a latency budget
 - **avoid for** science / reasoning, physics
 - **runs at** UD-Q8_K_XL, 80.4 gib, 4/11 of the weighted factors measured it
 - **evidence** swerebench.resolved 47.7 p78; aa5.speed 57 tok/s p21; aa4.scicode p23; reddit 60 mentions at 53% approval
@@ -2848,13 +2848,13 @@ thinking knob, so this checkpoint always thinks.
 
 #### 100. qwen3-coder-30b-a3b-instruct
 
-a small fill-in-the-middle coder: the one model here tuned for autocomplete
-rather than conversation.
+a small fill-in-the-middle coder tuned for autocomplete rather than
+conversation.
 
 - **use for** autocomplete / fim, cheap local code completion
 - **avoid for** science / reasoning, agentic / tool use, long context
 - **runs at** UD-Q8_K_XL, 33.5 gib, 0/11 of the weighted factors measured it
-- **evidence** aa4.livecodebench p61; swerebench.resolved p9; reddit 15 mentions at 67% approval; the only registry entry tuned `fim`
+- **evidence** aa4.livecodebench p61; swerebench.resolved p9; reddit 15 mentions at 67% approval; tuned `fim` in registry
 - **confidence in that evidence** low
 
 artificial analysis has retired its row for this model and kept one figure,
@@ -3305,7 +3305,7 @@ deliberately does not join.
 | qwen3.6 27b | 208 | 105 | 33 | 16 | 12 | 6 |
 | qwen3.8 flash next | 208 | 111 | 33 | 7 | 7 | 10 |
 | gemma 4 31b | 116 | 62 | 50 | 6 | 1 |  |
-| qwen4 35b a3b | 107 | 51 | 50 | 8 | 3 | 4 |
+| qwen4 35b a3b | 104 | 50 | 50 | 8 | 3 | 3 |
 | glm-5.3-flash | 101 | 41 | 42 | 9 | 1 | 2 |
 | glm-5.2 | 91 | 34 | 41 | 2 | 1 |  |
 | gemma 4 26b a4b | 85 | 44 | 40 | 6 | 1 | 1 |
@@ -4311,7 +4311,7 @@ takes images in, according to its own config
 | 14 | kimi k3 | UD-Q1_0 unsloth, over the box | 434.3 | llama.cpp, unslothai/llama.cpp, vllm | 45% | **68.5** |
 | 15 | minimax m3.1 flash | UD-IQ1_M unsloth, over the box | 120.5 | llama.cpp, unslothai/llama.cpp, vllm | 80% | **66.9** |
 | 16 | mistral large 4 | UD-IQ1_S unsloth, over the box | 217.0 | llama.cpp, unslothai/llama.cpp, vllm | 80% | **64.8** |
-| 17 | qwen4 35b a3b | UD-Q8_K_XL unsloth | 37.7 | llama.cpp, unslothai/llama.cpp, vllm | 60% | **64.7** |
+| 17 | qwen4 35b a3b | UD-Q8_K_XL unsloth | 37.7 | gufo, llama.cpp, unslothai/llama.cpp, vllm | 60% | **64.7** |
 | 18 | muse spark open | UD-IQ1_S unsloth, over the box | 163.6 | llama.cpp, unslothai/llama.cpp, vllm | 90% | **64.6** |
 | 19 | glm-5.3-flash | UD-IQ3_XXS unsloth | 112.1 | llama.cpp, unslothai/llama.cpp, vllm | 80% | **62.7** |
 | 20 | hy4 flash | Q5_K_M Xylolabs | 105.6 | llama.cpp-fork, vllm | 50% | **58.5** |
@@ -6124,6 +6124,8 @@ method rather than a judgement.
 | deepseek v4.1 flash 1214 | aa, livebench2 | no quant of it fits this box |
 | ling 3.1 flash 1019 | aa | no quant of it fits this box |
 | ling 3.2 flash | aa | no quant of it fits this box |
+| muse glimmer 1.5 hierophant | - | no source measures it, so the composite has nothing to place it on |
+| qwen4 35b a3b hierophant | - | no source measures it, so the composite has nothing to place it on |
 | muse spark open | aa, epoch, gbench, livebench2, seal | no quant of it fits this box |
 | mistral large 4 | aa, epoch, gbench, livebench2, lmarena, seal | no quant of it fits this box |
 | mistral medium 3.5 | aa, epoch, gbench, lmarena | no quant of it fits this box |

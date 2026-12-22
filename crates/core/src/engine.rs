@@ -58,6 +58,28 @@ fn row<'a>(m: &'a Value, q: &Value) -> &'a Value {
         .unwrap_or(&NULL)
 }
 
+/// whether gufo's catalog claims it loads this model (and rung, when named).
+/// gufo loads specific GGUF rungs for quantized models, or the hub checkpoint
+/// itself when `gufo.rungs` is empty (e.g. embeddinggemma-2 BF16 safetensors).
+pub fn gufo_loads(m: &Value, q: Option<&Value>) -> bool {
+    let g = get(m, "gufo");
+    if !truthy(g) {
+        return false;
+    }
+    let rungs = list(get(g, "rungs"));
+    match q {
+        None => rungs.is_empty() || !rungs.is_empty(),
+        Some(q) => {
+            if rungs.is_empty() {
+                return false;
+            }
+            rungs
+                .iter()
+                .any(|r| get(r, "repo") == get(q, "repo") && get(r, "quant") == get(q, "quant"))
+        }
+    }
+}
+
 /// the model's engines less those the rung's own conversion rules out.
 pub fn capable(m: &Value, q: Option<&Value>) -> Vec<String> {
     let not = q
@@ -66,7 +88,9 @@ pub fn capable(m: &Value, q: Option<&Value>) -> Vec<String> {
     list(get(m, "engines"))
         .iter()
         .filter(|e| !not.contains(e))
-        .filter_map(|e| e.as_str().map(String::from))
+        .filter_map(Value::as_str)
+        .filter(|e| *e != "gufo" || gufo_loads(m, q))
+        .map(String::from)
         .collect()
 }
 

@@ -14,6 +14,8 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const LLAMA_ENGINES: [&str; 2] = ["llama.cpp", "unslothai/llama.cpp"];
+pub const GUFO_ENGINE: &str = "gufo";
+pub const LORA_ENGINES: [&str; 3] = ["llama.cpp", "unslothai/llama.cpp", "gufo"];
 /// the swap group every text model lands in, whose solo line is one number
 const DEFAULT_GROUP: &str = "default";
 /// a floor nothing reaches, so the first derivation puts nobody in `solo`
@@ -242,7 +244,17 @@ pub fn choose_engine(
     query: &Value,
     cfg: &Value,
 ) -> Result<String, String> {
-    let rung = ladder::resolve(query, model).into_iter().next();
+    let has_quant = get(query, "quant").as_str().is_some_and(|s| !s.is_empty())
+        || get(query, "repo").as_str().is_some_and(|s| !s.is_empty());
+    let gufo_ckpt = str_of(get(entry, "engine")) == Some(GUFO_ENGINE)
+        && !has_quant
+        && truthy(get(model, "gufo"))
+        && list(get(get(model, "gufo"), "rungs")).is_empty();
+    let rung = if gufo_ckpt {
+        None
+    } else {
+        ladder::resolve(query, model).into_iter().next()
+    };
     let capable = engine::capable(model, rung.as_ref());
     let on = |e: &str| get(cfg, "engines").get(e).is_some_and(enabled);
     let usable: Vec<&str> = capable
@@ -298,6 +310,13 @@ pub fn server_for(key: &str, model: &Value, cfg: &Value) -> Result<String, Strin
         .into()),
         "stable-diffusion.cpp" => Ok("sd-server".into()),
         "audio.cpp" => Ok("audiocpp-server".into()),
+        "gufo" => {
+            let kind = get(get(get(model, "gufo"), "serve"), "kind")
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("llm");
+            Ok(format!("gufo-{}", kind))
+        }
         _ => die(format!("engine {}: no server known for it here", key)),
     }
 }
@@ -345,15 +364,15 @@ fn select_entry(served: &str, e: &Value, model: &Value, cfg: &Value) -> Result<V
             parse_slots(v).ok_or_else(|| format!("{}: slots must be a positive integer", served))
         })
         .transpose()?;
-    if LLAMA_ENGINES.contains(&key.as_str()) {
+    if LLAMA_ENGINES.contains(&key.as_str()) || key == GUFO_ENGINE {
         out.insert("slots".into(), json!(entry_slots.unwrap_or(serve_slots)));
     }
     if let Some(raw_adapters) = e.get("adapters") {
         let specs =
             parse_adapters(raw_adapters, tag).map_err(|err| format!("{}: {}", served, err))?;
-        if !specs.is_empty() && !LLAMA_ENGINES.contains(&key.as_str()) {
+        if !specs.is_empty() && !LORA_ENGINES.contains(&key.as_str()) {
             return die(format!(
-                "{}: adapters only load on llama.cpp engines, not {}",
+                "{}: adapters only load on llama.cpp or gufo engines, not {}",
                 served, key
             ));
         }
@@ -366,6 +385,8 @@ fn select_entry(served: &str, e: &Value, model: &Value, cfg: &Value) -> Result<V
         ("groups", "groups"),
         ("extended", "extended"),
         ("speculative", "speculative"),
+        ("lazy", "lazy"),
+        ("preserve_thinking", "preserve_thinking"),
         ("unlisted", "unlisted"),
         ("check_endpoint", "checkEndpoint"),
         ("use_model_name", "useModelName"),
@@ -374,15 +395,43 @@ fn select_entry(served: &str, e: &Value, model: &Value, cfg: &Value) -> Result<V
             out.insert(old.into(), v.clone());
         }
     }
+    if let Some(raw_ea) = e.get("engine_args") {
+        let Some(map) = raw_ea.as_object() else {
+            return die(format!(
+                "{}: engine_args must be a mapping of engine name to arg list",
+                served
+            ));
+        };
+        let extra = map.get(&key).or_else(|| {
+            if LLAMA_ENGINES.contains(&key.as_str()) {
+                map.get("llama.cpp")
+            } else {
+                None
+            }
+        });
+        if let Some(val) = extra {
+            let Some(arr) = val.as_array() else {
+                return die(format!(
+                    "{}: engine_args.{} must be a list of args",
+                    served, key
+                ));
+            };
+            let mut merged = list(out.get("args").unwrap_or(&Value::Null)).to_vec();
+            merged.extend(arr.iter().cloned());
+            out.insert("args".into(), Value::Array(merged));
+        }
+    }
     if truthy(get(e, "timeouts")) {
         out.insert(
             "timeouts".into(),
             json!({"responseHeader": get(get(e, "timeouts"), "response_header")}),
         );
     }
-    // sd-server answers only `/`
+    // sd-server answers only `/`, and gufo exposes readiness on `/ready`
     if server == "sd-server" && !out.contains_key("checkEndpoint") {
         out.insert("checkEndpoint".into(), json!("/"));
+    } else if key == GUFO_ENGINE && !out.contains_key("checkEndpoint") {
+        out.insert("checkEndpoint".into(), json!("/ready"));
     }
     out.insert("engine".into(), json!(key));
     Ok(Value::Object(out))

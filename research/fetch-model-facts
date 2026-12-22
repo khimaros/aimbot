@@ -137,15 +137,57 @@ def gguf_context(gguf_repo, max_age, refresh):
     return ((info or {}).get("gguf") or {}).get("context_length")
 
 
-def thinking_facts(repo, max_age, refresh):
+# known fill-in-the-middle token triplets: (prefix, suffix, middle, optional pad).
+# carrying these tokens in tokenizer_config.json means the tokenizer can encode
+# /infill prompts, not that the model was FIM-post-trained; build-viewer pairs
+# this with the registry's `tuned: fim` tag so the two are never conflated.
+FIM_TOKEN_SETS = (
+    ("<|fim_prefix|>", "<|fim_suffix|>", "<|fim_middle|>", "<|fim_pad|>"),
+    ("<fim_prefix>", "<fim_suffix>", "<fim_middle>", "<fim_pad>"),
+    ("<|fim_begin|>", "<|fim_end|>", "<|fim_hole|>", "<|fim_pad|>"),
+    ("<\uff5cfim\u2581begin\uff5c>", "<\uff5cfim\u2581end\uff5c>", "<\uff5cfim\u2581hole\uff5c>", None),
+    ("[PREFIX]", "[SUFFIX]", "[MIDDLE]", None),
+    ("<|code_prefix|>", "<|code_suffix|>", "<|code_middle|>", None),
+    ("<PRE>", "<SUF>", "<MID>", None),
+)
+
+
+def infill_facts(tokcfg):
+    """Extract FIM special tokens (prefix/suffix/middle[/pad]) from tokenizer_config.json."""
+    if not isinstance(tokcfg, dict):
+        return None
+    tokens = set()
+    dec = tokcfg.get("added_tokens_decoder")
+    if isinstance(dec, dict):
+        for entry in dec.values():
+            if isinstance(entry, dict) and isinstance(entry.get("content"), str):
+                tokens.add(entry["content"])
+    extra = tokcfg.get("additional_special_tokens")
+    if isinstance(extra, list):
+        for item in extra:
+            if isinstance(item, str):
+                tokens.add(item)
+            elif isinstance(item, dict) and isinstance(item.get("content"), str):
+                tokens.add(item["content"])
+    for pre, suf, mid, pad in FIM_TOKEN_SETS:
+        if pre in tokens and suf in tokens and mid in tokens:
+            out = {"prefix": pre, "suffix": suf, "middle": mid}
+            if pad and pad in tokens:
+                out["pad"] = pad
+            return out
+    return None
+
+
+def thinking_facts(repo, max_age, refresh, tokcfg=None):
     """Which knob the chat template accepts, and its legal values."""
     tpl = get(RAW % (repo, "chat_template.jinja"), slug(repo, "tpl"), max_age, refresh)
     # a missing file is an empty body from httpcache. do NOT sniff the content:
     # a jinja template legitimately starts with "{%", which an "is this json"
     # check reads as json and silently discards
     if not tpl:
-        cfg = as_json(get(RAW % (repo, "tokenizer_config.json"),
-                          slug(repo, "tokcfg"), max_age, refresh))
+        cfg = tokcfg if tokcfg is not None else as_json(
+            get(RAW % (repo, "tokenizer_config.json"), slug(repo, "tokcfg"), max_age, refresh)
+        )
         tpl = (cfg or {}).get("chat_template")
         if isinstance(tpl, list):
             tpl = json.dumps(tpl)
@@ -703,9 +745,14 @@ def main():
         if active:
             facts["params_active_b"] = float(active.group(1))
         index_answered = info is not None
-        think = thinking_facts(repo, args.max_age, args.refresh)
+        tokcfg = as_json(get(RAW % (repo, "tokenizer_config.json"),
+                             slug(repo, "tokcfg"), args.max_age, args.refresh))
+        think = thinking_facts(repo, args.max_age, args.refresh, tokcfg=tokcfg)
         if think:
             facts["thinking"] = think
+        infill = infill_facts(tokcfg)
+        if infill:
+            facts["infill"] = infill
         gen = sampler_facts(as_json(get(RAW % (repo, "generation_config.json"),
                                         slug(repo, "gen"), args.max_age, args.refresh)))
         if gen:

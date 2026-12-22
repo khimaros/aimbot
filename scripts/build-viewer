@@ -1835,6 +1835,27 @@ def base_block(model, card, keys):
     return {k: v for k, v in out.items() if v is not None}
 
 
+def infill_info(model, facts):
+    """Fill-in-the-middle (/infill) capability: distinguishes models tuned for
+    FIM (`status: native`) from text models whose tokenizer merely carries FIM
+    special tokens (`status: tokens`)."""
+    sampling = model.get("sampling") or {}
+    trained = any(
+        isinstance(p, dict) and "fim" in (p.get("tuned") or ())
+        for p in sampling.values()
+    )
+    tokens = (facts or {}).get("infill") or None
+    if not trained and (not tokens or model.get("kind", "text") != "text"):
+        return {}
+    out = {
+        "trained": trained,
+        "status": "native" if trained else "tokens",
+    }
+    if tokens:
+        out["tokens"] = tokens
+    return out
+
+
 def build_model(repo, model, ctx):
     facts = dict(ctx["facts"].get(repo) or {})
     use = (ctx["usecase"].get("models") or {}).get(repo) or {}
@@ -1964,6 +1985,7 @@ def build_model(repo, model, ctx):
         "speculative": rendered_notes(speculative(model, ctx["sizes"]), repo),
         "adapter": rendered_notes(lora, repo) if lora else None,
         "sampling": rendered_notes(model.get("sampling") or {}, repo),
+        "infill": infill_info(model, facts),
         "thinking": rendered_notes(model.get("thinking") or {}, repo),
         "turns": rendered_notes(model.get("turns") or {}, repo),
         "templates": per_repo_templates(
@@ -2256,7 +2278,7 @@ RUNTIME_REGISTRY_FIELDS = ("kind", "name", "repos", "runtime", "speculative", "s
                            "modalities", "thinking", "turns", "readout", "adapter", "base",
                            "components", "crispasr", "audiocpp", "engine", "gguf_only")
 RUNTIME_FACTS = ("attn", "context_native", "context_gguf", "rope", "params_total_b",
-                 "thinking", "layers", "hidden")
+                 "thinking", "infill", "layers", "hidden")
 RUNTIME_TENSOR_FIELDS = ("lookup", "elements", "bpw", "core_bpw")
 RUNTIME_DROPPED = ("note", "notes", "types", "url", "match", "source")
 RUNTIME_CAPTURES = ("model-facts", "gguf-sizes", "gguf-tensors", "gguf-voices", "crispasr",
@@ -2313,6 +2335,7 @@ def runtime_export(registry, payload, data):
         if (row.get("adapter") or {}).get("gib") is not None:
             m["adapter"] = dict(m.get("adapter") or {}, gib=row["adapter"]["gib"])
         for k, v in (("rows", row.get("repos")), ("engines", row.get("engines")),
+                     ("gufo", row.get("gufo")),
                      ("facts", {f: facts[key][f] for f in RUNTIME_FACTS
                                 if f in (facts.get(key) or {})})):
             if v:

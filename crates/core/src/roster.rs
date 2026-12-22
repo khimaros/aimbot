@@ -232,6 +232,12 @@ pub const COLUMNS: &[ColumnDef] = &[
         help: "the thinking levels its chat template takes, with the default in bold",
     },
     ColumnDef {
+        k: "infill",
+        t: "infill",
+        num: false,
+        help: "fill-in-the-middle code completion support: native (fim-trained) or tokens (tokenizer tokens only)",
+    },
+    ColumnDef {
         k: "profiles",
         t: "profiles",
         num: false,
@@ -380,6 +386,11 @@ pub const FLAGS: &[FlagDef] = &[
         help: "its chat template reads a thinking control",
     },
     FlagDef {
+        k: "fim",
+        t: "infill (fim)",
+        help: "trained for fill-in-the-middle code completion (/infill)",
+    },
+    FlagDef {
         k: "fits",
         t: "fits vram",
         help: "hide models with no quant that fits available memory",
@@ -475,6 +486,8 @@ pub struct Model {
     pub think_kind: String,
     pub think_accepts: Vec<String>,
     pub think_has_default: bool,
+    pub infill_trained: bool,
+    pub infill_status: String,
     pub profiles: Vec<String>,
     pub license_id: Option<String>,
     pub license_tier: String,
@@ -1316,6 +1329,32 @@ fn parse_model(idx: usize, v: &Value) -> Model {
         .and_then(Value::as_object)
         .map(|o| o.keys().cloned().collect())
         .unwrap_or_default();
+    let infill = v.get("infill").unwrap_or(&Value::Null);
+    let tuned_fim = v
+        .get("sampling")
+        .and_then(Value::as_object)
+        .is_some_and(|o| {
+            o.values().any(|p| {
+                p.get("tuned")
+                    .and_then(Value::as_array)
+                    .is_some_and(|a| a.iter().any(|x| x.as_str() == Some("fim")))
+            })
+        });
+    let infill_trained = infill
+        .get("trained")
+        .and_then(Value::as_bool)
+        .unwrap_or(tuned_fim);
+    let infill_status = infill
+        .get("status")
+        .and_then(Value::as_str)
+        .map(String::from)
+        .unwrap_or_else(|| {
+            if infill_trained {
+                "native".to_string()
+            } else {
+                String::new()
+            }
+        });
     let tasks_str = v
         .get("tasks")
         .and_then(Value::as_object)
@@ -1344,6 +1383,11 @@ fn parse_model(idx: usize, v: &Value) -> Model {
         str_list(hub.get("tags")).join(" "),
         tasks_str,
         repo_order.join(" "),
+        if infill_trained {
+            "fim infill".to_string()
+        } else {
+            String::new()
+        },
     ];
     let haystack = hay_parts.join(" ").to_lowercase();
 
@@ -1429,6 +1473,8 @@ fn parse_model(idx: usize, v: &Value) -> Model {
             .to_string(),
         think_accepts: str_list(think.get("accepts")),
         think_has_default,
+        infill_trained,
+        infill_status,
         profiles,
         license_id: lic.get("id").and_then(Value::as_str).map(String::from),
         license_tier: lic
@@ -4171,6 +4217,7 @@ impl Roster {
         match k {
             "draft" => !m.spec_type.is_empty(),
             "think" => m.think_knob,
+            "fim" => m.infill_trained,
             "fits" => self.fits_budget(m),
             _ => true,
         }
@@ -4427,6 +4474,7 @@ impl Roster {
                     json!("")
                 }
             }
+            "infill" => json!(m.infill_status),
             "profiles" => json!(m.profiles.join(",")),
             "spec" => json!(m.spec_type),
             "license" => json!(m.license_id.as_deref().unwrap_or("")),
@@ -4686,6 +4734,13 @@ impl Roster {
                     } else {
                         lv
                     }
+                }
+            }
+            "infill" => {
+                if m.infill_status.is_empty() {
+                    "-".to_string()
+                } else {
+                    m.infill_status.clone()
                 }
             }
             "profiles" => {

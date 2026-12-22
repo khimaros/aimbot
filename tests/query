@@ -330,6 +330,24 @@ def lazy_tables_fit_qwen38_flash_next_q8_at_192g_and_no_lazy_drops_it():
 
 
 @test
+def fim_flag_and_infill_column_filter_and_report_infill_support():
+    args = ["--flag", "fim", "--all", "--columns", "short,infill,quant,size"]
+    assert_json_parity(
+        args,
+        {"flags": ["fim"], "all": True, "columns": ["short", "infill", "quant", "size"]},
+        "fim flag and infill column",
+    )
+    res = json.loads(aimbot(*args, "--json").stdout)
+    repos = {r["repo"]: r for r in res["rows"]}
+    eq("Qwen/Qwen3-Coder-Next" in repos, True, "Qwen3-Coder-Next matches --flag fim")
+    eq("Qwen/Qwen3-Coder-30B-A3B-Instruct" in repos, True, "Qwen3-Coder-30B-A3B matches --flag fim")
+    eq(repos["Qwen/Qwen3-Coder-Next"]["infill"]["text"], "native",
+       "Qwen3-Coder-Next reports native infill")
+    eq("Qwen/Qwen4-35B-A3B" in repos, False,
+       "tokenizer-only Qwen4-35B-A3B must not match --flag fim")
+
+
+@test
 def invalid_options_fail_with_helpful_errors():
     for args, needle in (
         (["--columns", "short,nosuchcol"], "nosuchcol"),

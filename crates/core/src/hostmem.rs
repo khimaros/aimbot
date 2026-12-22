@@ -191,6 +191,88 @@ pub fn drafter_gib(model: &Value, sizes: &Value, enabled: bool) -> f64 {
     drafter_gib_for(model, None, sizes, enabled)
 }
 
+/// whether a gufo guide supports streaming routed experts from SSD.
+pub fn gufo_supports_stream_experts(model: &Value) -> bool {
+    list(get(get(get(model, "gufo"), "serve"), "flags"))
+        .iter()
+        .any(|f| f.as_str() == Some("stream-experts"))
+}
+
+/// install-id prefix of a gufo lock weight entry (`"deepseek41 weights"` -> `"deepseek41"`).
+pub fn gufo_install_id(w: &Value) -> Option<&str> {
+    get(w, "label")
+        .as_str()
+        .and_then(|s| s.split_whitespace().next())
+        .filter(|s| !s.is_empty())
+}
+
+/// the gufo lock weight entry matching a resolved rung, if any.
+pub fn gufo_weight_for<'a>(model: &'a Value, q: Option<&Value>) -> Option<&'a Value> {
+    let g = get(model, "gufo");
+    let weights = list(get(g, "weights"));
+    if let Some(q) = q
+        && let Some(rung) = list(get(g, "rungs"))
+            .iter()
+            .find(|r| get(r, "repo") == get(q, "repo") && get(r, "quant") == get(q, "quant"))
+        && let Some(hit) = weights
+            .iter()
+            .find(|w| get(w, "repo") == get(rung, "repo") && get(w, "file") == get(rung, "file"))
+    {
+        return Some(hit);
+    }
+    weights.first()
+}
+
+/// the gufo sidecar (`dspark`, `dflash`, `dflash2`, `mtp`, `mmproj`) matching a rung.
+pub fn gufo_sidecar<'a>(model: &'a Value, q: Option<&Value>, parts: &[&str]) -> Option<&'a Value> {
+    let weights = list(get(get(model, "gufo"), "weights"));
+    let primary = gufo_weight_for(model, q);
+    let want_id = primary.and_then(gufo_install_id);
+    let matches_part = |w: &&Value| {
+        get(w, "part")
+            .as_str()
+            .is_some_and(|p| parts.iter().any(|want| p.eq_ignore_ascii_case(want)))
+    };
+    if let Some(id) = want_id
+        && let Some(hit) = weights
+            .iter()
+            .find(|w| matches_part(w) && gufo_install_id(w) == Some(id))
+    {
+        return Some(hit);
+    }
+    if let Some(repo) = q.and_then(|q| get(q, "repo").as_str())
+        && let Some(hit) = weights
+            .iter()
+            .find(|w| matches_part(w) && get(w, "repo").as_str() == Some(repo))
+    {
+        return Some(hit);
+    }
+    weights.iter().find(|w| matches_part(w))
+}
+
+/// what a gufo speculative drafter costs beside the weights, from gufo's lock sizes.
+pub fn gufo_drafter_gib(model: &Value, q: Option<&Value>, enabled: bool) -> f64 {
+    if !enabled {
+        return 0.0;
+    }
+    let Some(mode) = get(get(get(model, "gufo"), "serve"), "speculative")
+        .as_str()
+        .filter(|s| !s.is_empty())
+    else {
+        return 0.0;
+    };
+    let parts: &[&str] = match mode {
+        "dflash2" | "dflash" => &["dflash2", "dflash"],
+        "dspark" => &["dspark"],
+        "mtp" => &["mtp"],
+        other => &[other],
+    };
+    gufo_sidecar(model, q, parts)
+        .and_then(|w| num(get(w, "bytes")))
+        .map(|b| b / GIB)
+        .unwrap_or(0.0)
+}
+
 /// what a lora over the weights costs, as the page sized it.
 pub fn adapter_gib(model: &Value) -> f64 {
     num(get(get(model, "adapter"), "gib")).unwrap_or(0.0)
@@ -204,9 +286,11 @@ pub fn lazy_gib(item: &Value, q: &Value, tensors: &Value) -> f64 {
         get(q, "quant").as_str().unwrap_or("")
     );
     let t = get(tensors, &key);
-    let lazy = list(get(item, "args"))
-        .iter()
-        .any(|a| a.as_str() == Some(LAZY_ARG));
+    let lazy = truthy(get(item, "lazy"))
+        || get(item, "engine").as_str() == Some("gufo")
+        || list(get(item, "args"))
+            .iter()
+            .any(|a| a.as_str() == Some(LAZY_ARG));
     if !lazy || !truthy(get(t, "lookup")) {
         return 0.0;
     }
@@ -227,9 +311,12 @@ pub fn entry_gib(
     let n = ladder::size(&q, sizes)?;
     let enabled = get(item, "speculative") != &Value::Bool(false);
     let weights = n / GIB - lazy_gib(item, &q, tensors);
-    let held = weights
-        + drafter_gib_for(model, get(&q, "repo").as_str(), sizes, enabled)
-        + adapter_gib(model);
+    let draft = if get(item, "engine").as_str() == Some("gufo") {
+        gufo_drafter_gib(model, Some(&q), enabled)
+    } else {
+        drafter_gib_for(model, get(&q, "repo").as_str(), sizes, enabled)
+    };
+    let held = weights + draft + adapter_gib(model);
     let ctx = num(get(item, "context"));
     Some(held + kv_gib_slots(facts, ctx, item_slots(item)).unwrap_or(0.0))
 }

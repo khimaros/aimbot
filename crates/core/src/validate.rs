@@ -2,7 +2,8 @@
 //! windows, per-entry memory budgets, and the resident loadout.
 
 use crate::hostmem::{
-    GIB, adapter_gib, drafter_gib_for, entry_gib, item_slots, kv_gib_slots, lazy_gib,
+    GIB, adapter_gib, drafter_gib_for, entry_gib, gufo_drafter_gib, gufo_supports_stream_experts,
+    item_slots, kv_gib_slots, lazy_gib,
 };
 use crate::ladder::{self, Registry};
 use crate::py::{NULL, get, list, num, truthy};
@@ -86,6 +87,12 @@ fn split_quant(entry: &Value, serve_slots: i64) -> (String, String, Value) {
     if let Some(spec) = entry.get("speculative") {
         q.insert("speculative".into(), spec.clone());
     }
+    if let Some(lazy) = entry.get("lazy") {
+        q.insert("lazy".into(), lazy.clone());
+    }
+    if let Some(eng) = entry.get("engine") {
+        q.insert("engine".into(), eng.clone());
+    }
     let slots = entry
         .get("slots")
         .and_then(selection::parse_slots)
@@ -162,12 +169,20 @@ fn check_entry_budget(where_: &str, ctx: &BudgetCtx, budget: f64, report: &mut R
     let raw_weights = bytes / GIB;
     let repo = get(ctx.rung, "repo").as_str().unwrap_or("");
     let enabled = get(ctx.entry, "speculative") != &Value::Bool(false);
-    let draft = drafter_gib_for(ctx.model, Some(repo), sizes, enabled);
+    let is_gufo = get(ctx.query, "engine").as_str() == Some(selection::GUFO_ENGINE);
+    let draft = if is_gufo {
+        gufo_drafter_gib(ctx.model, Some(ctx.rung), enabled)
+    } else {
+        drafter_gib_for(ctx.model, Some(repo), sizes, enabled)
+    };
     let lora = adapter_gib(ctx.model);
     let lazy = lazy_gib(ctx.query, ctx.rung, get(ctx.runtime, "tensors"));
     let gib = raw_weights + draft + lora - lazy;
     let served_ctx = num(get(ctx.entry, "ctx"));
     let slots = item_slots(ctx.query);
+    if is_gufo && gufo_supports_stream_experts(ctx.model) {
+        return;
+    }
     match kv_gib_slots(ctx.facts, served_ctx, slots) {
         None => {
             if gib > budget {
@@ -375,7 +390,7 @@ pub fn check(cfg: &Value, runtime: &Value, origin: &str) -> Report {
             report.add(&where_, format!("model '{}' is not in the registry", key));
             continue;
         };
-        let (want_r, want_q, query) = split_quant(entry, serve_slots);
+        let (want_r, want_q, mut query) = split_quant(entry, serve_slots);
         let matched = if !want_q.is_empty() || !want_r.is_empty() {
             let found = ladder::resolve(&query, m);
             if found.is_empty() {
@@ -414,22 +429,48 @@ pub fn check(cfg: &Value, runtime: &Value, origin: &str) -> Report {
             None
         };
         let chosen_engine = match selection::choose_engine(served, entry, m, &query, cfg) {
-            Ok(e) => Some(e),
+            Ok(e) => {
+                if let Some(obj) = query.as_object_mut() {
+                    obj.insert("engine".into(), json!(e));
+                }
+                Some(e)
+            }
             Err(e) => {
                 report.add(&where_, e);
                 None
             }
         };
+        if let Some(raw_ea) = entry.get("engine_args") {
+            match raw_ea.as_object() {
+                Some(map) => {
+                    for (eng_k, val) in map {
+                        if !val.is_array() {
+                            report.add(
+                                &where_,
+                                format!("engine_args.{} must be a list of args", eng_k),
+                            );
+                        }
+                    }
+                }
+                None => report.add(
+                    &where_,
+                    "engine_args must be a mapping of engine name to arg list",
+                ),
+            }
+        }
         if let Some(raw_adapters) = entry.get("adapters") {
             match selection::parse_adapters(raw_adapters, &want_q) {
                 Ok(specs) => {
                     if !specs.is_empty()
                         && let Some(eng) = &chosen_engine
-                        && !selection::LLAMA_ENGINES.contains(&eng.as_str())
+                        && !selection::LORA_ENGINES.contains(&eng.as_str())
                     {
                         report.add(
                             &where_,
-                            format!("adapters only load on llama.cpp engines, not {}", eng),
+                            format!(
+                                "adapters only load on llama.cpp or gufo engines, not {}",
+                                eng
+                            ),
                         );
                     }
                 }

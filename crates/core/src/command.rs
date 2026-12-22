@@ -531,10 +531,13 @@ fn gufo_command(m: &Value, pick: Option<&Value>) -> Value {
     let draft = match (mode, draft_flag) {
         (Some(mode), Some(df)) => {
             let part_want = df.trim_end_matches("-model");
-            weights.iter().find(|x| {
+            let want_id = get(w, "label")
+                .as_str()
+                .and_then(|s| s.split_whitespace().next());
+            let matches_draft = |x: &&Value| {
                 !std::ptr::eq(*x, w)
                     && if let Some(p) = get(x, "part").as_str().filter(|s| !s.is_empty()) {
-                        p == part_want
+                        p == part_want || p == mode
                     } else {
                         get(x, "label")
                             .as_str()
@@ -542,7 +545,18 @@ fn gufo_command(m: &Value, pick: Option<&Value>) -> Value {
                             .to_ascii_lowercase()
                             .contains(&mode.to_ascii_lowercase())
                     }
-            })
+            };
+            want_id
+                .and_then(|id| {
+                    weights.iter().find(|x| {
+                        matches_draft(x)
+                            && get(x, "label")
+                                .as_str()
+                                .and_then(|s| s.split_whitespace().next())
+                                == Some(id)
+                    })
+                })
+                .or_else(|| weights.iter().find(matches_draft))
         }
         _ => None,
     };

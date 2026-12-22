@@ -54,7 +54,7 @@ RAW = "https://raw.githubusercontent.com/%s/%s/" % (UPSTREAM, REF)
 # pinned hugging face links. `docs/models/README.md` is a shorter index of the
 # same seven rows and names no repo at all, so it cannot be the join
 INDEX = "README.md"
-SERVER = "docs/server.md"
+SERVER = "docs/server/README.md"
 # what `gufo model install <id>` downloads, one file per model family, found
 # through the repo's tree because their directories are named for the code
 TREE = "https://api.github.com/repos/%s/git/trees/%s?recursive=1" % (UPSTREAM, REF)
@@ -73,7 +73,7 @@ DOC_LINK = re.compile(r"\[([^\]]+)\]\((docs/models/([\w.-]+?)(?:/README)?\.md)(?
 # the one line per model that starts a server, with the flags it was measured
 # with. only the flag NAMES are kept: the values in the guides are shell
 # variables and local paths, which say nothing a command could use
-SERVE = re.compile(r"gufo serve ([a-z]+)((?:[ \t]+--[a-z-]+(?:[ \t]+\S+)?)*)")
+SERVE = re.compile(r"gufo serve ([a-z]+)((?:[ \t]+--[a-z-]+(?:[ \t]+(?!-)\S+)?)*)")
 FLAG = re.compile(r"--([a-z][a-z-]*)")
 # the server kinds, from the server guide's table of `gufo serve <kind>` rows
 SUBCOMMANDS = re.compile(r"`gufo serve ([a-z]+)`")
@@ -203,11 +203,15 @@ def lock_weights(text, locks):
                     "label": "%s %s" % (iid, part), "part": part}
             # a gguf is a file a rung can be; anything else is a checkpoint
             # snapshot, which is the repo at its revision and not its LICENSE
-            files = [f.get("path") for f in (spec or {}).get("files") or []
+            files = [(f.get("path"), f.get("size")) for f in (spec or {}).get("files") or []
                      if (f.get("path") or "").endswith(".gguf")]
             # two install ids share their drafter and projector: one entry each
             seen = {(o["repo"], o["revision"], o.get("file")) for o in out}
-            for w in ([dict(base, file=f) for f in files] or [base]):
+            entries = [
+                {**base, "file": path, **({"bytes": sz} if sz else {})}
+                for path, sz in files
+            ] or [base]
+            for w in entries:
                 if w["repo"] and (w["repo"], w["revision"], w.get("file")) not in seen:
                     out.append(w)
     return out

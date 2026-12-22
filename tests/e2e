@@ -1457,11 +1457,14 @@ test('audio.cpp and gufo are engines their own catalogs claim', () => {
      'the warnings survive as their own lines: ' + head.join('|'));
 
   ops = {runtime: 'gufo', repo: null, quant: null, profile: null};
-  const flash = snippets(model('qwen3.8 flash next')).map(s => s.text).join('\n');
-  ok(flash.includes('--speculative mtp') && flash.includes('--mtp-model'),
-     'the mtp build gets the mtp flag: ' + flash);
-  ok(!flash.includes('--dflash-model'),
-     'and not the dflash one: ' + flash);
+  const nano = snippets(model('mistral 5 nano')).map(s => s.text).join('\n');
+  ok(nano.includes('--speculative mtp') && nano.includes('--mtp-model'),
+     'the mtp build gets the mtp flag: ' + nano);
+  ok(!nano.includes('--dflash-model'),
+     'and not the dflash one: ' + nano);
+  const ds41 = snippets(model('deepseek v4.1 flash 1214')).map(s => s.text).join('\n');
+  ok(ds41.includes('--speculative dspark') && ds41.includes('--dspark-model'),
+     'the dspark build gets the dspark flag: ' + ds41);
 
   // the engine filter asks the same question the chips do, in the other
   // direction: picking gufo is asking what THAT loads
@@ -2463,7 +2466,7 @@ test('the page says when it last changed, and so does every model', () => {
 });
 
 test('boots against the real data.json and draws every row', () => {
-  eq(D.models.length, REGISTRY_MODELS, 'models in the payload');
+  eq(D.models.length + D.adapters.length, REGISTRY_MODELS, 'models and adapters in the payload');
   const rows = (html('#rows').match(/<tr data-repo=/g) || []).length;
   eq(rows, visible().length, 'rows drawn');
   ok(rows > 20, 'a filtered-to-text roster is still most of the registry');
@@ -5866,6 +5869,58 @@ test('drawFactors is fast and toggling a group folds in place without rebuilding
   eq(mark.textContent, !wasShut ? '+' : '-', 'toggling group updates fold indicator text');
   eq(html('#factors'), beforeHtml, 'toggling group updates in place without rebuilding #factors DOM');
   ok(dtClick < 20, `toggling a group completes under 20ms (was ${dtClick.toFixed(1)}ms)`);
+  RESET();
+});
+
+test('infill (fim) metadata, flag, column, search haystack, and overview facts', () => {
+  RESET();
+  ok(FLAGS.some(f => f.k === 'fim'), 'FLAGS includes fim');
+  ok(COLUMNS.some(c => c.k === 'infill'), 'COLUMNS includes infill');
+  const next = D.models.find(m => m.repo === 'Qwen/Qwen3-Coder-Next');
+  const c30 = D.models.find(m => m.repo === 'Qwen/Qwen3-Coder-30B-A3B-Instruct');
+  const q4 = D.models.find(m => m.repo === 'Qwen/Qwen4-35B-A3B');
+  ok(next && next.infill && next.infill.trained && next.infill.status === 'native',
+     'Qwen3-Coder-Next has native trained infill');
+  ok(c30 && c30.infill && c30.infill.trained && c30.infill.status === 'native',
+     'Qwen3-Coder-30B-A3B has native trained infill');
+  ok(!q4 || !(q4.infill && q4.infill.trained),
+     'Qwen4-35B-A3B is not marked fim-trained');
+  const fimFlag = FLAGS.find(f => f.k === 'fim');
+  eq(fimFlag.test(next), true, 'fim flag matches Qwen3-Coder-Next');
+  eq(fimFlag.test(c30), true, 'fim flag matches Qwen3-Coder-30B-A3B');
+  if (q4) eq(fimFlag.test(q4), false, 'fim flag excludes Qwen4-35B-A3B');
+  ok(haystack(next).includes('infill') && haystack(next).includes('fim'),
+     'haystack for fim-trained model includes fim and infill');
+  const ov = tabOverview(next);
+  ok(ov.includes('infill (fim)') && ov.includes('native'),
+     'overview tab shows infill (fim) native row');
+  RESET();
+});
+
+test('features dropdown filters by infill (fim) without disturbing fits', () => {
+  RESET();
+  ok(PAGE_HTML.includes('id="features-ms"'), 'filter row includes #features-ms dropdown');
+  drawFeatures();
+  const initial = html('#features-ms');
+  ok(initial.includes('any feature'), 'default feature button reads any feature: ' + initial);
+  ok(initial.includes('data-feature="fim"') && initial.includes('infill (fim)'),
+     'features menu lists infill (fim) option: ' + initial);
+  ok(!initial.includes('data-feature="fits"'),
+     'features menu omits fits (lives in limit row)');
+
+  filters.flags.add('fim');
+  drawFeatures();
+  const active = html('#features-ms');
+  ok(active.includes('infill (fim)'), 'single selected feature shows its label');
+  const shown = visible();
+  ok(shown.length > 0, 'filtering by fim leaves at least one model');
+  ok(shown.every(m => m.infill && m.infill.trained),
+     'every visible model under fim filter is fim-trained');
+  eq(filters.flags.has('fits'), true, 'fits remains active alongside fim');
+
+  SECTIONS.filter.back();
+  eq(filters.flags.has('fim'), false, 'filter reset clears fim feature flag');
+  eq(filters.flags.has('fits'), true, 'filter reset preserves fits flag');
   RESET();
 });
 """

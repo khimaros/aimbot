@@ -50,6 +50,42 @@ pub fn is_quant_tag(stem: &str) -> bool {
     first.is_ascii_digit() && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// split `<prefix>-00001-of-00006.gguf` into `(prefix, part, total, ext)`.
+pub fn parse_shard_fragment(frag: &str) -> Option<(&str, usize, usize, &str)> {
+    let dot = frag.rfind('.')?;
+    let body = &frag[..dot];
+    if body.len() < 15 {
+        return None;
+    }
+    let suffix = &body[body.len() - 15..];
+    let b = suffix.as_bytes();
+    if b[0] != b'-' || &b[6..10] != b"-of-" {
+        return None;
+    }
+    let part: usize = std::str::from_utf8(&b[1..6]).ok()?.parse().ok()?;
+    let total: usize = std::str::from_utf8(&b[10..15]).ok()?.parse().ok()?;
+    if total <= 1 || part == 0 || part > total {
+        return None;
+    }
+    Some((&body[..body.len() - 15], part, total, &frag[dot..]))
+}
+
+/// glob matching every shard of a split GGUF reference (`...-*-of-00006.gguf`).
+pub fn shard_glob(frag: &str) -> Option<String> {
+    let (prefix, _, total, ext) = parse_shard_fragment(frag)?;
+    Some(format!("{}-*-of-{:05}{}", prefix, total, ext))
+}
+
+/// every sibling shard path for a split GGUF reference, or `[frag]` for a single file.
+pub fn shard_siblings(frag: &str) -> Vec<String> {
+    match parse_shard_fragment(frag) {
+        Some((prefix, _, total, ext)) => (1..=total)
+            .map(|i| format!("{}-{:05}-of-{:05}{}", prefix, i, total, ext))
+            .collect(),
+        None => vec![frag.to_string()],
+    }
+}
+
 /// relative path under `models_dir` for one `(repo, fragment)` reference.
 pub fn link_rel(repo: &str, fragment: &str) -> String {
     if fragment.is_empty() {

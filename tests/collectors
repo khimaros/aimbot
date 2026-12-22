@@ -9758,6 +9758,10 @@ def an_adapter_is_sized_narrowed_and_kept_off_the_dashboard():
     eq(([m["repo"] for m in listed], [m["repo"] for m in adapters]), (["a", "c"], ["b"]),
        "adapters leave the model list and nothing else does")
 
+    bt = load_script_with_research("build_tables", "build-tables")
+    eq([row[1] for row in bt.roster() if row[4].get("adapter")], [],
+       "build-tables roster skips adapter entries")
+
 
 @test
 def transcribe_cpp_is_an_engine_a_speech_model_can_name():
@@ -9926,6 +9930,14 @@ def gufos_serve_line_survives_a_continuation_and_keeps_its_mode():
     eq("context" in got["flags"], True, "flags after the continuation too")
     eq(mod.serve(GUFO_TTS_GUIDE)["kind"], "tts", "a tts guide starts tts")
     eq(mod.serve("no command here"), None, "and a guide with none says so")
+    stream_cmd = (
+        'gufo serve llm --model deepseek41 --stream-experts --sessions 1 \\\n'
+        '  --expert-cache-bytes 98784247808 --speculative dspark --dspark-model "$DSPARK"\n'
+    )
+    sg = mod.serve(stream_cmd)
+    eq(sg["speculative"], "dspark", "boolean --stream-experts does not eat following flags")
+    eq("dspark-model" in sg["flags"], True, "dspark-model flag preserved after boolean flag")
+    eq("expert-cache-bytes" in sg["flags"], True, "expert-cache-bytes flag preserved")
 
 
 @test
@@ -11262,6 +11274,89 @@ def review_and_forum_judging_filter_non_quality_weight_tiers_and_support_agent_a
     eq(fn_pairs, 1, "forum speed aspect dropped, 1 quality pair kept: got %d" % fn_pairs)
     eq(fmodels["Qwen/Qwen4-35B-A3B"]["elo"] > fmodels["Qwen/Qwen3.8-27B"]["elo"], True,
        "forum agent-applied quality pair ranks winner above loser")
+
+
+@test
+def infill_facts_extracts_fim_tokens_and_build_viewer_distinguishes_trained_vs_tokens():
+    """fetch-model-facts extracts FIM special tokens from tokenizer_config.json
+    and build-viewer separates fim-trained models (status='native') from models
+    that merely carry tokenizer FIM tokens (status='tokens')."""
+    fmf = load_script_with_research("fmf_infill", "fetch-model-facts")
+    bv = load_script("build_viewer_infill", os.path.join(ROOT, "scripts", "build-viewer"))
+    eq(callable(getattr(fmf, "infill_facts", None)), True, "fetch-model-facts exposes infill_facts()")
+    eq(callable(getattr(bv, "infill_info", None)), True, "build-viewer exposes infill_info()")
+
+    qwen_tok = {
+        "added_tokens_decoder": {
+            "151659": {"content": "<|fim_prefix|>"},
+            "151660": {"content": "<|fim_middle|>"},
+            "151661": {"content": "<|fim_suffix|>"},
+            "151662": {"content": "<|fim_pad|>"},
+        }
+    }
+    eq(fmf.infill_facts(qwen_tok), {
+        "prefix": "<|fim_prefix|>", "suffix": "<|fim_suffix|>",
+        "middle": "<|fim_middle|>", "pad": "<|fim_pad|>",
+    }, "qwen fim tokens extracted")
+
+    mellum_tok = {
+        "added_tokens_decoder": {
+            "1": {"content": "<fim_prefix>"},
+            "2": {"content": "<fim_suffix>"},
+            "3": {"content": "<fim_middle>"},
+        }
+    }
+    eq(fmf.infill_facts(mellum_tok), {
+        "prefix": "<fim_prefix>", "suffix": "<fim_suffix>", "middle": "<fim_middle>",
+    }, "mellum fim tokens extracted")
+
+    mistral_tok = {
+        "added_tokens_decoder": {
+            "10": {"content": "[PREFIX]"},
+            "11": {"content": "[MIDDLE]"},
+            "12": {"content": "[SUFFIX]"},
+        }
+    }
+    eq(fmf.infill_facts(mistral_tok), {
+        "prefix": "[PREFIX]", "suffix": "[SUFFIX]", "middle": "[MIDDLE]",
+    }, "mistral fim tokens extracted")
+
+    glm_tok = {
+        "added_tokens_decoder": {
+            "20": {"content": "<|code_prefix|>"},
+            "21": {"content": "<|code_suffix|>"},
+            "22": {"content": "<|code_middle|>"},
+        }
+    }
+    eq(fmf.infill_facts(glm_tok), {
+        "prefix": "<|code_prefix|>", "suffix": "<|code_suffix|>", "middle": "<|code_middle|>",
+    }, "glm code fim tokens extracted")
+
+    eq(fmf.infill_facts({"added_tokens_decoder": {"1": {"content": "<|fim_prefix|>"}}}), None,
+       "partial fim tokens without suffix+middle returns None")
+    eq(fmf.infill_facts({}), None, "empty tokenizer returns None")
+
+    # build-viewer distinguishes fim-trained vs tokens-only vs none
+    trained = bv.infill_info(
+        {"sampling": {"instruct": {"tuned": ["instruct", "code", "fim", "tools"]}}},
+        {"infill": {"prefix": "<|fim_prefix|>", "suffix": "<|fim_suffix|>", "middle": "<|fim_middle|>"}},
+    )
+    eq(trained.get("trained"), True, "tuned fim marks trained=True")
+    eq(trained.get("status"), "native", "tuned fim marks status='native'")
+    eq(trained.get("tokens", {}).get("prefix"), "<|fim_prefix|>", "carries fim tokens")
+
+    tokens_only = bv.infill_info(
+        {"sampling": {"instruct": {"tuned": ["instruct", "chat", "code"]}}},
+        {"infill": {"prefix": "<|fim_prefix|>", "suffix": "<|fim_suffix|>", "middle": "<|fim_middle|>"}},
+    )
+    eq(tokens_only.get("trained"), False, "untrained model with fim tokens marks trained=False")
+    eq(tokens_only.get("status"), "tokens", "untrained model with fim tokens marks status='tokens'")
+    eq(bv.infill_info(
+        {"kind": "speech", "sampling": {"instruct": {"tuned": ["base"]}}},
+        {"infill": {"prefix": "<|fim_prefix|>", "suffix": "<|fim_suffix|>", "middle": "<|fim_middle|>"}},
+    ), {}, "non-text model inheriting qwen fim tokens emits empty infill")
+    eq(bv.infill_info({"sampling": {"instruct": {"tuned": ["instruct"]}}}, {}), {},
+       "model with neither fim tuning nor tokens emits empty infill")
 
 
 def _run_case(idx):

@@ -88,12 +88,16 @@ fn scan_hf_uris(tok: &str, out: &mut RefMap) {
     }
 }
 
-fn scan_link_paths(tok: &str, models_dir: Option<&str>, out: &mut RefMap) {
+fn scan_link_paths(tok: &str, models_dir: Option<&str>, out: &mut RefMap, expand_shards: bool) {
     for item in tok.split(',') {
         if let Some((repo, frag)) = links::parse_link_path(item, models_dir) {
             let entry = out.entry(repo).or_default();
             if !frag.is_empty() {
-                entry.insert(frag);
+                if expand_shards && let Some(glob) = links::shard_glob(&frag) {
+                    entry.insert(glob);
+                } else {
+                    entry.insert(frag);
+                }
             }
         }
     }
@@ -150,7 +154,7 @@ fn parse_cmd_with_dir(cmd: &str, models_dir: Option<&str>) -> RefMap {
         if tok.contains(HF_SCHEME) {
             scan_hf_uris(tok, &mut out);
         }
-        scan_link_paths(tok, models_dir, &mut out);
+        scan_link_paths(tok, models_dir, &mut out, true);
     }
 
     if let Some(first) = repos_in_order.first() {
@@ -229,7 +233,7 @@ pub fn link_refs_from_swap(doc: &Value) -> BTreeSet<(String, String)> {
     let mut scan_str = |text: &str| {
         let clean = strip_comments(&expand_macros(text, &macros));
         for tok in clean.split_whitespace() {
-            scan_link_paths(tok, models_dir, &mut found);
+            scan_link_paths(tok, models_dir, &mut found, false);
         }
     };
     for (_, cfg) in get(doc, "models").as_object().into_iter().flatten() {

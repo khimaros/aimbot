@@ -63,8 +63,45 @@ struct DryRun {
     files: Vec<DryRunFile>,
 }
 
+fn is_table_header(trimmed: &str) -> bool {
+    let mut parts = trimmed.split_whitespace();
+    matches!(
+        (parts.next(), parts.next(), parts.next()),
+        (Some(a), Some(b), None)
+            if a.eq_ignore_ascii_case("file") && b.eq_ignore_ascii_case("size")
+    )
+}
+
+fn is_table_rule(trimmed: &str) -> bool {
+    !trimmed.is_empty()
+        && trimmed
+            .bytes()
+            .all(|b| b == b'-' || b.is_ascii_whitespace())
+}
+
+fn parse_table_row(trimmed: &str) -> Option<(String, String)> {
+    if let Some((path, sz)) = trimmed.split_once('\t') {
+        let (path, sz) = (path.trim(), sz.trim());
+        return (!path.is_empty() && !sz.is_empty()).then(|| (path.to_string(), sz.to_string()));
+    }
+    let (left, right) = trimmed.rsplit_once(char::is_whitespace)?;
+    let (left, right) = (left.trim_end(), right.trim());
+    if left.is_empty() || right.is_empty() {
+        return None;
+    }
+    // handle space-separated size units such as "1.5 GB" or "0 B"
+    if right.bytes().all(|b| b.is_ascii_alphabetic())
+        && let Some((p, num)) = left.rsplit_once(char::is_whitespace)
+        && num.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        && !p.trim_end().is_empty()
+    {
+        return Some((p.trim_end().to_string(), format!("{} {}", num, right)));
+    }
+    Some((left.to_string(), right.to_string()))
+}
+
 /// parse `"Will download N file(s) (out of M) totalling <size>."` and the optional
-/// `file\tsize` table emitted by `hf download --dry-run`.
+/// `file\tsize` (hf 2.x) or space-padded `FILE  SIZE` (hf 1.x) table.
 fn parse_dry_run(out: &str) -> Option<DryRun> {
     let after = out.split("Will download ").nth(1)?;
     let count: u64 = after.split_whitespace().next()?.parse().ok()?;
@@ -85,21 +122,26 @@ fn parse_dry_run(out: &str) -> Option<DryRun> {
     let mut in_table = false;
     for line in out.lines() {
         let trimmed = line.trim();
-        if trimmed == "file\tsize" {
-            in_table = true;
+        if !in_table {
+            if is_table_header(trimmed) {
+                in_table = true;
+            }
             continue;
         }
-        if in_table && let Some((path, sz)) = trimmed.split_once('\t') {
-            let path = path.trim();
-            let sz = sz.trim();
-            if !path.is_empty() {
-                let will_download = sz != "-";
-                files.push(DryRunFile {
-                    path: path.to_string(),
-                    bytes: if will_download { parse_size(sz) } else { 0 },
-                    will_download,
-                });
-            }
+        if trimmed.is_empty() {
+            in_table = false;
+            continue;
+        }
+        if is_table_rule(trimmed) {
+            continue;
+        }
+        if let Some((path, sz)) = parse_table_row(trimmed) {
+            let will_download = sz != "-";
+            files.push(DryRunFile {
+                path,
+                bytes: if will_download { parse_size(&sz) } else { 0 },
+                will_download,
+            });
         }
     }
     Some(DryRun {
@@ -128,98 +170,8 @@ fn dry_run(repo: &str, includes: &[String]) -> Option<DryRun> {
     parse_dry_run(&combined)
 }
 
-fn sidecar_keyword(frag: &str) -> Option<(&'static str, bool)> {
-    let lower = frag.to_ascii_lowercase();
-    if lower == SIDECAR_FRAGMENT {
-        return Some(("mmproj", false));
-    }
-    if !cache::is_draft_sidecar_glob(frag) {
-        return None;
-    }
-    for kw in ["dspark-", "dflash-", "mtp-", "eagle3-"] {
-        if lower.starts_with(kw) {
-            return Some((kw, true));
-        }
-    }
-    None
-}
-
-fn is_any_sidecar_file(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
-    ["mmproj", "dspark-", "dflash-", "mtp-", "eagle3-"]
-        .iter()
-        .any(|kw| name.contains(kw))
-}
-
-/// mirror llama.cpp's `extract_quant_bits`: first digit run inside the quant token.
-fn extract_quant_bits(name: &str) -> i32 {
-    let base = name.rsplit('/').next().unwrap_or(name);
-    let stem = base
-        .strip_suffix(".gguf")
-        .or_else(|| base.strip_suffix(".GGUF"))
-        .unwrap_or(base);
-    let stem = if stem.len() > 15 && &stem.as_bytes()[stem.len() - 9..stem.len() - 5] == b"-of-" {
-        &stem[..stem.len() - 15]
-    } else {
-        stem
-    };
-    let stem = stem
-        .strip_suffix("_Old")
-        .or_else(|| stem.strip_suffix("_old"))
-        .unwrap_or(stem);
-    let token = stem
-        .rsplit('-')
-        .find(|t| t.bytes().any(|b| b.is_ascii_digit()))
-        .unwrap_or(stem);
-    let digits: String = token
-        .chars()
-        .skip_while(|c| !c.is_ascii_digit())
-        .take_while(|c| c.is_ascii_digit())
-        .collect();
-    digits.parse::<i32>().unwrap_or(0)
-}
-
-fn dir_parts(path: &str) -> Vec<&str> {
-    let mut parts: Vec<&str> = path.split('/').collect();
-    parts.pop();
-    parts
-}
-
-/// pick the single sidecar gguf llama.cpp's `find_best_sibling` loads for `(model_dir, tag)`.
-fn best_sibling(
-    candidates: &[String],
-    model_dir: &[&str],
-    tag: &str,
-    keyword: &str,
-    is_draft: bool,
-) -> Option<String> {
-    let model_bits = extract_quant_bits(tag);
-    let tag_needle = format!("-{}.", tag.to_ascii_uppercase());
-    let mut best: Option<(usize, bool, bool, i32, String)> = None;
-    for path in candidates {
-        let lower = path.to_ascii_lowercase();
-        let name = lower.rsplit('/').next().unwrap_or(&lower);
-        if !lower.ends_with(".gguf") || !name.contains(keyword) {
-            continue;
-        }
-        let sib_dir = dir_parts(path);
-        if sib_dir.len() > model_dir.len() || model_dir[..sib_dir.len()] != sib_dir[..] {
-            continue;
-        }
-        let depth = sib_dir.len();
-        let exact = is_draft && !tag.is_empty() && path.to_ascii_uppercase().contains(&tag_needle);
-        let not_old = !lower.ends_with("_old.gguf");
-        let neg_diff = -(extract_quant_bits(path) - model_bits).abs();
-        let key = (depth, exact, not_old, neg_diff);
-        if best.as_ref().is_none_or(|b| key > (b.0, b.1, b.2, b.3)) {
-            best = Some((depth, exact, not_old, neg_diff, path.clone()));
-        }
-    }
-    best.map(|b| b.4)
-}
-
-/// narrow broad auto-sidecar globs (`mmproj`, `dspark-*`, etc.) to the exact
-/// single file(s) llama-server loads, dropping duplicate variants before fetch.
+/// narrow broad quant and auto-sidecar globs (`Q8_0`, `mmproj`, `dspark-*`, etc.)
+/// to the exact primary and single winning sidecar files before fetch.
 fn narrow_job(
     repo: &str,
     frags: &[String],
@@ -229,102 +181,30 @@ fn narrow_job(
     if dry.files.is_empty() || frags.is_empty() {
         return (includes.to_vec(), dry.count, dry.bytes);
     }
-    let sidecars: Vec<(&str, (&'static str, bool))> = frags
-        .iter()
-        .filter_map(|f| Some((f.as_str(), sidecar_keyword(f)?)))
-        .collect();
-    let primaries: Vec<&str> = frags
-        .iter()
-        .filter(|f| !f.is_empty() && sidecar_keyword(f).is_none())
-        .map(String::as_str)
-        .collect();
-    if sidecars.is_empty() || primaries.is_empty() {
-        return (includes.to_vec(), dry.count, dry.bytes);
-    }
-    let cached = cache::cached_rel_files(repo);
-    let mut all_files: Vec<String> = cached
-        .iter()
-        .cloned()
-        .chain(dry.files.iter().map(|f| f.path.clone()))
-        .collect();
+    let mut all_files = cache::cached_rel_files(repo);
+    all_files.extend(dry.files.iter().map(|f| f.path.clone()));
     all_files.sort();
     all_files.dedup();
 
-    let primary_dirs: Vec<(&str, Vec<&str>)> = primaries
-        .iter()
-        .map(|p| {
-            let pat = format!("*{}*", p);
-            let dir = all_files
-                .iter()
-                .find(|f| {
-                    f.to_ascii_lowercase().ends_with(".gguf")
-                        && !is_any_sidecar_file(f)
-                        && cache::glob_match(&pat, f)
-                })
-                .map(|f| dir_parts(f.as_str()))
-                .unwrap_or_default();
-            (*p, dir)
-        })
-        .collect();
-
-    let mut narrowed_inc: Vec<String> = primaries
-        .iter()
-        .flat_map(|p| cache::includes_for(p))
-        .collect();
-    let mut dropped: BTreeSet<String> = BTreeSet::new();
-    for (sfrag, (kw, is_draft)) in sidecars {
-        let mut winners: BTreeSet<String> = BTreeSet::new();
-        for (ptag, pdir) in &primary_dirs {
-            if let Some(w) = best_sibling(&all_files, pdir, ptag, kw, is_draft) {
-                winners.insert(w);
-            }
-        }
-        if winners.is_empty() {
-            narrowed_inc.extend(cache::includes_for(sfrag));
-            continue;
-        }
-        for f in &dry.files {
-            let lower = f.path.to_ascii_lowercase();
-            let name = lower.rsplit('/').next().unwrap_or(&lower);
-            if lower.ends_with(".gguf") && name.contains(kw) && !winners.contains(&f.path) {
-                dropped.insert(f.path.clone());
-            }
-        }
-        narrowed_inc.extend(winners);
+    let selected = cache::select_files(&all_files, frags);
+    if selected.is_empty() {
+        return (includes.to_vec(), dry.count, dry.bytes);
     }
-    narrowed_inc.sort();
-    narrowed_inc.dedup();
-
-    if dropped.is_empty() {
-        return (narrowed_inc, dry.count, dry.bytes);
-    }
-    let kept_files: Vec<&DryRunFile> = dry
+    let kept_dl: Vec<&DryRunFile> = dry
         .files
         .iter()
-        .filter(|f| f.will_download && !dropped.contains(&f.path))
+        .filter(|f| f.will_download && selected.contains(&f.path))
         .collect();
-    let new_count = kept_files.len() as u64;
-    let new_bytes: u64 = kept_files.iter().map(|f| f.bytes).sum();
-    (narrowed_inc, new_count, new_bytes)
-}
-
-fn fragment_matches_path(fragment: &str, path: &str) -> bool {
-    if fragment.contains('*') {
-        if fragment.contains('/') {
-            cache::glob_match(fragment, path)
-        } else {
-            cache::glob_match(fragment, path) || cache::glob_match(&format!("*/{}", fragment), path)
-        }
-    } else {
-        cache::glob_match(&format!("*{}*", fragment), path)
-    }
+    let new_count = kept_dl.len() as u64;
+    let new_bytes: u64 = kept_dl.iter().map(|f| f.bytes).sum();
+    (selected.into_iter().collect(), new_count, new_bytes)
 }
 
 /// primary fragments matching zero remote files, or `Some(vec![])` for an empty whole-repo match.
 fn unmatched_fragments(repo: &str, frags: &[String], dry: &DryRun) -> Option<Vec<String>> {
     let primaries: Vec<String> = frags
         .iter()
-        .filter(|f| !f.is_empty() && sidecar_keyword(f).is_none())
+        .filter(|f| !f.is_empty() && cache::sidecar_keyword(f).is_none())
         .cloned()
         .collect();
     if dry.matched == 0 {
@@ -337,13 +217,13 @@ fn unmatched_fragments(repo: &str, frags: &[String], dry: &DryRun) -> Option<Vec
     if dry.files.is_empty() || primaries.is_empty() {
         return None;
     }
-    let cached = cache::cached_rel_files(repo);
+    let mut all_files = cache::cached_rel_files(repo);
+    all_files.extend(dry.files.iter().map(|f| f.path.clone()));
+    all_files.sort();
+    all_files.dedup();
     let missing: Vec<String> = primaries
         .into_iter()
-        .filter(|p| {
-            !dry.files.iter().any(|f| fragment_matches_path(p, &f.path))
-                && !cached.iter().any(|c| fragment_matches_path(p, c))
-        })
+        .filter(|p| cache::match_primary_paths(&all_files, p).is_empty())
         .collect();
     (!missing.is_empty()).then_some(missing)
 }
