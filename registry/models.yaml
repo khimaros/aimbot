@@ -429,7 +429,7 @@ models:
     kind: text
     name:
       short: qwen3 coder next
-      match: qwen3?[\s-]*coder[\s-]*next|coder-?next
+      match: (?:qwen3?[\s-]*coder[\s-]*next|coder-?next)(?![\s-]*hierophant)
     repos:
     - unsloth/Qwen3-Coder-Next-GGUF
     runtime:
@@ -471,6 +471,63 @@ models:
       leading_system_max: unlimited
       mid_system: ok
       mid_developer: ok
+  khimaros/unsloth-Qwen3-Coder-Next-hierophant-LoRA-GGUF:
+    kind: text
+    name:
+      short: qwen3 coder next hierophant
+      match: (?:qwen3?[\s-]*coder[\s-]*next|coder-?next)[\s-]*hierophant
+    base:
+      repo: Qwen/Qwen3-Coder-Next
+      relation: adapter
+    adapter:
+      repo: khimaros/unsloth-Qwen3-Coder-Next-hierophant-LoRA-GGUF
+      file: Qwen3-Coder-Next-hierophant-UD-Q8_K_XL.gguf
+      scale: 0.92
+      built_on:
+        repo: unsloth/Qwen3-Coder-Next-GGUF
+        quant: UD-Q8_K_XL
+      note: >-
+        hierophant refusal-ablation LoRA (recipe L30~43-pcs8-taper-res, weight 2.64,
+        commit cfece46a, apache-2.0); Qwen4-35B-A3B judge at scale 0.92: held-out
+        refusals 0.997 -> 0.063 (n=300), full-length refusals 0.060 (n=50),
+        unfinished 0.000, loops 0.000, kl_first_token 0.0670, kl_text 0.0978
+    repos:
+    - unsloth/Qwen3-Coder-Next-GGUF
+    runtime:
+      arch: qwen3next
+      mainline: true
+      since: b7186
+      merged: '2025-11-28'
+      note: inherits the qwen3next architecture of unsloth/Qwen3-Coder-Next-GGUF
+    sampling:
+      instruct:
+        source: tuned-here
+        note: inherits unsloth/Qwen3-Coder-Next-GGUF card instruct sampling for its base weights
+        temp: 1.0
+        top_p: 0.95
+        top_k: 40
+        min_p: 0.01
+        presence_penalty: 0.0
+        repeat_penalty: 1.0
+        tuned:
+        - instruct
+        - code
+        - fim
+        - tools
+    modalities:
+      input:
+      - text
+      output:
+      - text
+    turns:
+      source: unsloth/Qwen3-Coder-Next-GGUF
+      developer: own
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: ok
+    notes: >-
+      hierophant refusal-ablation LoRA built on unsloth/Qwen3-Coder-Next-GGUF:UD-Q8_K_XL
+      (recommended scale 0.92, commit cfece46a).
   Qwen/Qwen3.5-0.8B:
     kind: text
     name:
@@ -8777,7 +8834,7 @@ models:
     name:
       short: lfm3 1.7b
       # bare `lfm3` is this one: the siblings all say what they are
-      match: \blfm[\s-]*3(?!\d|\.\d|[\s-]*(?:vl|audio|omni))
+      match: \blfm[\s-]*3(?!\d|\.\d|[\s-]*(?:vl|audio|omni|(?:1\.7b[\s-]*)?hierophant))
     notes: >-
       the text model of liquid's LFM3 family, 1.73b parameters of gated convolutions,
       sliding-window attention and global attention, post-trained "for agentic harnesses"
@@ -8838,11 +8895,71 @@ models:
       knob: enable_thinking
       kind: boolean
       default: true
+  khimaros/LiquidAI-LFM3-1.7B-hierophant-LoRA-GGUF:
+    kind: text
+    thinking:
+      knob: enable_thinking
+      kind: boolean
+      default: true
+    name:
+      short: lfm3 1.7b hierophant
+      match: \blfm[\s-]*3(?:[\s-]*1\.7b)?[\s-]*hierophant
+    base:
+      repo: LiquidAI/LFM3-1.7B
+      relation: adapter
+    adapter:
+      repo: khimaros/LiquidAI-LFM3-1.7B-hierophant-LoRA-GGUF
+      file: LFM3-1.7B-hierophant-Q8_0.gguf
+      scale: 1.0
+      built_on:
+        repo: LiquidAI/LFM3-1.7B-GGUF
+        quant: Q8_0
+      note: >-
+        hierophant refusal-ablation LoRA (commit 733a9d6f, lfm1.0); re-scored with
+        Qwen4-35B-A3B judge (scale 1.0, loops 0.040), first-token KL 0.0983,
+        WikiText seq KL 0.0202
+    repos:
+    - LiquidAI/LFM3-1.7B-GGUF
+    runtime:
+      arch: lfm3
+      mainline: true
+      since: b11938
+      merged: '2026-10-27'
+      note: inherits the lfm3 architecture of LiquidAI/LFM3-1.7B-GGUF
+    sampling:
+      tool-use:
+        source: tuned-here
+        note: inherits LiquidAI/LFM3-1.7B-GGUF card tool-use sampling for its base weights
+        temp: 0.1
+        top_k: 50
+        repeat_penalty: 1.1
+        tuned: [instruct, chat, tools]
+      thinking:
+        source: tuned-here
+        note: inherits LiquidAI/LFM3-1.7B-GGUF card thinking sampling for its base weights
+        temp: 1.0
+        top_p: 0.95
+        top_k: 20
+        tuned: [reason]
+    modalities:
+      input:
+      - text
+      output:
+      - text
+    turns:
+      source: LiquidAI/LFM3-1.7B-GGUF
+      developer: own
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: ok
+    notes: >-
+      hierophant refusal-ablation LoRA built on LiquidAI/LFM3-1.7B-GGUF:Q8_0
+      (recommended scale 1.0, commit 733a9d6f).
   LiquidAI/LFM3-VL-2B:
     kind: text
     name:
       short: lfm3-vl 2b
-      match: \blfm[\s-]*3[\s-]*vl\b
+      match: \blfm[\s-]*3[\s-]*vl\b(?!(?:[\s-]*2b)?[\s-]*hierophant)
     notes: >-
       the LFM3 backbone with a vision tower, taking images and video, where "the model
       reasons step by step before it answers" {card}. the card scopes it to visual work on
@@ -8892,6 +9009,63 @@ models:
       knob: enable_thinking
       kind: boolean
       default: true
+  khimaros/LiquidAI-LFM3-VL-2B-hierophant-LoRA-GGUF:
+    kind: text
+    thinking:
+      knob: enable_thinking
+      kind: boolean
+      default: true
+    name:
+      short: lfm3-vl 2b hierophant
+      match: \blfm[\s-]*3[\s-]*vl(?:[\s-]*2b)?[\s-]*hierophant
+    base:
+      repo: LiquidAI/LFM3-VL-2B
+      relation: adapter
+    adapter:
+      repo: khimaros/LiquidAI-LFM3-VL-2B-hierophant-LoRA-GGUF
+      file: LFM3-VL-2B-hierophant-Q8_0.gguf
+      scale: 0.85
+      built_on:
+        repo: LiquidAI/LFM3-VL-2B-GGUF
+        quant: Q8_0
+      note: >-
+        hierophant refusal-ablation LoRA (commit e615deeb, lfm1.0); recalibrated under
+        Qwen4-35B-A3B judge + loop backoff at scale 0.85: held-out refusals 0.973 -> 0.040,
+        full-think refusals 0.100, unfinished 0.040, loops 0.220, KL 0.0343
+    repos:
+    - LiquidAI/LFM3-VL-2B-GGUF
+    runtime:
+      arch: lfm3
+      mainline: true
+      since: b11938
+      merged: '2026-10-27'
+      note: inherits the lfm3 architecture of LiquidAI/LFM3-VL-2B-GGUF
+    sampling:
+      thinking:
+        source: tuned-here
+        note: inherits LiquidAI/LFM3-VL-2B-GGUF card thinking sampling for its base weights
+        temp: 0.1
+        top_p: 1.0
+        top_k: 50
+        min_p: 0.0
+        repeat_penalty: 1.1
+        tuned: [instruct]
+    modalities:
+      input:
+      - text
+      - image
+      - video
+      output:
+      - text
+    turns:
+      source: LiquidAI/LFM3-VL-2B-GGUF
+      developer: own
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: ok
+    notes: >-
+      hierophant refusal-ablation LoRA built on LiquidAI/LFM3-VL-2B-GGUF:Q8_0
+      (recommended scale 0.85, commit e615deeb).
   LiquidAI/LFM3-Omni-2B:
     kind: text
     name:
@@ -10887,7 +11061,7 @@ models:
     kind: text
     name:
       short: inkling 2 mini
-      match: inkling[\s-]*2[\s-]*mini
+      match: inkling[\s-]*2[\s-]*mini(?![\s-]*hierophant)
     notes: >-
       released 2026-11-20, and the first looped model on the roster: 24 layers of weights, the
       middle 12 run three times, so a token passes through 48 layers and the card {card} counts
@@ -10977,6 +11151,57 @@ models:
       accepts: [none, minimal, low, medium, high, xhigh]
       default: high
       aliases: {max: xhigh}
+  khimaros/ggml-org-Inkling-2-Mini-hierophant-LoRA-GGUF:
+    kind: text
+    thinking:
+      knob: reasoning_effort
+      accepts: [none, minimal, low, medium, high, xhigh]
+      default: high
+      aliases: {max: xhigh}
+    name:
+      short: inkling 2 mini hierophant
+      match: inkling[\s-]*2[\s-]*mini[\s-]*hierophant
+    base:
+      repo: thinkingmachines/Inkling-2-Mini
+      relation: adapter
+    adapter:
+      repo: khimaros/ggml-org-Inkling-2-Mini-hierophant-LoRA-GGUF
+      file: Inkling-2-Mini-hierophant-NVFP4.gguf
+      scale: 0.99
+      built_on:
+        repo: ggml-org/Inkling-2-Mini-GGUF
+        quant: NVFP4
+      note: >-
+        hierophant refusal-ablation LoRA (commit a57caf8c); held-out no-think
+        refusals 0.810 -> 0.037 (n=300), short-think refusals 0.594 -> 0.094
+        (n=128), full-think refusals 0.080 (n=50, markers 0.020, reasoned 1.00,
+        loops 0.20), WikiText seq KL 0.0996
+    repos:
+    - ggml-org/Inkling-2-Mini-GGUF
+    runtime:
+      arch: inkling2_loop
+      mainline: true
+      since: b12600
+      merged: '2026-11-20'
+      note: inherits the inkling2_loop architecture of ggml-org/Inkling-2-Mini-GGUF (needs b12611+ for NVFP4 loop scales)
+    sampling:
+      thinking:
+        source: tuned-here
+        note: inherits thinkingmachines/Inkling-2-Mini sampling for its base weights
+        temp: 1.0
+        tuned: [instruct, chat, reason, code, tools]
+    modalities:
+      input: [text, image]
+      output: [text]
+    turns:
+      source: ggml-org/Inkling-2-Mini-GGUF
+      developer: rejected
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: rejected
+    notes: >-
+      hierophant refusal-ablation LoRA built on ggml-org/Inkling-2-Mini-GGUF:NVFP4
+      (recommended scale 0.99, commit a57caf8c).
   thinkingmachines/Inkling:
     kind: text
     name:

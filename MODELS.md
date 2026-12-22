@@ -6124,7 +6124,11 @@ method rather than a judgement.
 | deepseek v4.1 flash 1214 | aa, livebench2 | no quant of it fits this box |
 | ling 3.1 flash 1019 | aa | no quant of it fits this box |
 | ling 3.2 flash | aa | no quant of it fits this box |
+| lfm3 1.7b hierophant | - | no source measures it, so the composite has nothing to place it on |
+| lfm3-vl 2b hierophant | - | no source measures it, so the composite has nothing to place it on |
+| inkling 2 mini hierophant | - | no source measures it, so the composite has nothing to place it on |
 | muse glimmer 1.5 hierophant | - | no source measures it, so the composite has nothing to place it on |
+| qwen3 coder next hierophant | - | no source measures it, so the composite has nothing to place it on |
 | qwen4 35b a3b hierophant | - | no source measures it, so the composite has nothing to place it on |
 | muse spark open | aa, epoch, gbench, livebench2, seal | no quant of it fits this box |
 | mistral large 4 | aa, epoch, gbench, livebench2, lmarena, seal | no quant of it fits this box |
