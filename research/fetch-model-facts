@@ -450,13 +450,13 @@ def attention(text):
     rda = text.get("rda_config") or {}
     interval = text.get("full_attention_interval")
     is_full = None
+    def is_full_type(t):
+        s = str(t).lower()
+        return "attention" in s and "linear" not in s and "sliding" not in s
     if isinstance(types, list) and types:
-        is_full = ["sliding" not in str(t) and "linear" not in str(t) for t in types]
+        is_full = [is_full_type(t) for t in types]
     elif isinstance(block_types, list) and block_types:
-        is_full = ["attention" in str(t).lower()
-                   and "linear" not in str(t).lower()
-                   and "sliding" not in str(t).lower()
-                   for t in block_types]
+        is_full = [is_full_type(t) for t in block_types]
         window = window or 0
     elif isinstance(pattern, str) and "*" in pattern:
         is_full = [ch == "*" for ch in pattern]
@@ -475,10 +475,21 @@ def attention(text):
         is_full = [(i + 1) in mla for i in range(layers)]
         window = window or 0
     # a looped core runs its layers once per pass, and each pass keeps a cache
-    # of its own, so inkling 2 mini's 24 layers of weights are 48 of cache
+    # of its own, so inkling 2 mini's 24 layers of weights are 48 of cache and
+    # dory 2's 24 recurrent layers at 4 loops hold 2.5x the 1-loop full-attn kv
     loop = text.get("loop_config") or {}
-    passes = [loop.get("num_passes") or 1
-              if (loop.get("core_start") or 0) <= i < (loop.get("core_end") or 0) else 1
+    if loop:
+        core_start = loop.get("core_start") or 0
+        core_end = loop.get("core_end") or 0
+        num_passes = loop.get("num_passes") or 1
+    elif text.get("n_recurrent_layers") and text.get("n_recurrent_loops"):
+        core_start = text.get("n_input_layers") or 0
+        core_end = core_start + int(text["n_recurrent_layers"])
+        num_passes = int(text["n_recurrent_loops"])
+    else:
+        core_start = core_end = 0
+        num_passes = 1
+    passes = [num_passes if core_start <= i < core_end else 1
               for i in range(layers)]
     if is_full:
         full = sum(p for p, f in zip(passes, is_full) if f)

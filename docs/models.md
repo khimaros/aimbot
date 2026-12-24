@@ -206,8 +206,8 @@ verdict.
 | 31 | minimax-m2.5 | UD-TQ1_0 | 51.9 | 132k | 20% | **28.4** |
 | 32 | k2 horizon 3.7b | Q8_0 | 5.0 | 394k | 70% | **27.5** |
 | 33 | lfm3 1.7b | Q8_0 | 1.7 | 256k | 55% | **27.0** |
-| 34 | gemma 4 12b | UD-Q8_K_XL | 12.7 | 256k | 65% | **26.4** |
-| 35 | minicpm5 2b | Q8_0 | 2.5 | 128k | 45% | **26.4** |
+| 34 | minicpm5 2b | Q8_0 | 2.5 | 128k | 45% | **26.4** |
+| 35 | gemma 4 12b | UD-Q8_K_XL | 12.7 | 256k | 65% | **26.4** |
 | 36 | qwen3 coder next | UD-Q8_K_XL | 80.4 | 256k | 45% | **25.7** |
 | 37 | granite 4.2 8b | Q8_0 | 8.7 | 128k | 80% | **25.5** |
 | 38 | nemotron 3 super | UD-Q6_K_XL | 109.8 | 256k | 30% | **25.2** |
@@ -215,7 +215,7 @@ verdict.
 | 40 | granite 4.2 3b | Q8_0 | 3.6 | 128k | 75% | **22.7** |
 | 41 | gemma-4-e4b-it | UD-Q8_K_XL | 8.1 | 128k | 75% | **22.2** |
 | 42 | gpt-oss-20b | Q8_0 | 11.3 | 128k | 50% | **22.2** |
-| 43 | lfm2.5 2.6b | Q8_0 | 2.7 | 128k | 20% | **20.8** |
+| 43 | lfm2.5 2.6b | Q8_0 | 2.7 | 128k | 20% | **20.7** |
 | 44 | lfm3-vl 2b | Q8_0 | 1.7 | 125k | 50% | **20.4** |
 | 45 | ling 3.0 tiny | Q8_0 | 7.8 | 128k | 45% | **19.3** |
 | 46 | qwen3 8b | UD-Q8_K_XL | 10.1 | 40k | 20% | **18.5** |
@@ -753,11 +753,11 @@ adjusting them would be extrapolation.
 | glm-5.3-flash | **61.6** | 48.4 | 79.1 | 0.458 | 1474 | - | 0.6 | 71 | 80% |
 | nanbeige4.3 33b | **60.2** | - | - | - | - | - | - | 64 | 50% |
 | ling 3.2 air | **55.4** | - | - | - | - | - | - | - | 50% |
-| qwen3.8 27b | **54.5** | 46.6 | 79.7 | 0.336 | 1437 | - | 0.8 | 72 | 80% |
+| qwen3.8 27b | **54.5** | 46.6 | 79.7 | 0.336 | 1437 | - | 0.8 | 73 | 80% |
 | inkling 2 mini | **49.6** | - | - | - | 1369 | - | 0.5 | 48 | 65% |
 | deepseek v4 flash 0731 | **47.3** | 44.6 | 69.7 | 0.427 | 1436 | 34.2 | 0.8 | 38 | 40% |
 | ling 3.0 flash vl | **44.6** | 44.0 | 64.1 | - | - | - | - | - | 30% |
-| inkling small | **44.1** | 46.9 | 52.0 | - | 1405 | - | 0.6 | 53 | 60% |
+| inkling small | **44.1** | 46.9 | 52.0 | - | 1405 | - | 0.6 | 54 | 60% |
 | k2 horizon 32b | **43.5** | - | - | - | - | - | - | - | 50% |
 | k2 horizon mova 36b a4b | **43.1** | 39.9 | 56.4 | - | - | - | 0.5 | - | 75% |
 | ling 3.0 flash | **42.0** | 40.7 | 53.7 | - | - | - | 0.5 | 40 | 25% |
@@ -771,24 +771,24 @@ adjusting them would be extrapolation.
 | step 3.7 flash | **31.5** | 42.9 | 38.5 | 0.184 | - | - | 0.6 | - | 35% |
 | qwen3.5-9b | **31.5** | 29.5 | 29.2 | - | - | - | 0.6 | 45 | 50% |
 | qwen3.5 122b a10b | **31.1** | 39.5 | 47.4 | - | 1417 | - | 0.8 | 69 | 55% |
-| beam 1.0 501b | **30.6** | 17.6 | - | 0.096 | 1433 | - | - | 8 | 80% |
-| qwen3.6 35b a3b | **30.5** | 36.4 | 44.8 | 0.218 | - | 30.0 | 0.8 | 62 | 60% |
+| beam 1.0 501b | **30.6** | 17.6 | - | 0.096 | 1433 | - | - | 9 | 80% |
+| qwen3.6 35b a3b | **30.5** | 36.4 | 44.8 | 0.218 | - | 30.0 | 0.8 | 63 | 60% |
 | nemotron 3.5 lightning | **29.6** | 32.0 | 24.3 | - | - | - | 0.5 | 31 | 70% |
 | gemma 4 31b | **29.5** | 45.3 | 43.3 | 0.159 | 1453 | 22.3 | 0.7 | 69 | 90% |
 | granite 4.2 30b | **28.5** | 37.8 | 26.5 | - | 1339 | - | - | - | 75% |
-| minimax-m2.5 | **28.4** | - | - | 0.104 | 1391 | 21.5 | 0.6 | 8 | 20% |
+| minimax-m2.5 | **28.4** | - | - | 0.104 | 1391 | 21.5 | 0.6 | 7 | 20% |
 | k2 horizon 3.7b | **27.5** | 21.9 | 27.9 | - | - | - | - | - | 70% |
 | lfm3 1.7b | **27.0** | - | - | - | - | - | 0.6 | 30 | 55% |
+| minicpm5 2b | **26.4** | 26.1 | 8.5 | - | - | - | 0.5 | 26 | 45% |
 | gemma 4 12b | **26.4** | - | 27.2 | - | - | - | 0.7 | 44 | 65% |
-| minicpm5 2b | **26.4** | 26.1 | 8.5 | - | - | - | 0.5 | 27 | 45% |
 | qwen3 coder next | **25.7** | 36.1 | 38.1 | - | - | 47.6 | 0.5 | - | 45% |
 | granite 4.2 8b | **25.5** | 31.3 | 18.3 | - | 1290 | - | - | - | 80% |
 | nemotron 3 super | **25.2** | 36.1 | 38.5 | - | 1360 | - | 0.5 | 57 | 30% |
 | gemma 4 26b a4b | **24.9** | 39.9 | 38.8 | 0.090 | 1438 | - | 0.6 | 56 | 90% |
 | granite 4.2 3b | **22.7** | 25.2 | 13.8 | - | 1290 | - | - | - | 75% |
-| gemma-4-e4b-it | **22.2** | 24.3 | 1.9 | - | - | - | 0.7 | 26 | 75% |
+| gemma-4-e4b-it | **22.2** | 24.3 | 1.9 | - | - | - | 0.7 | 25 | 75% |
 | gpt-oss-20b | **22.2** | 38.9 | 13.9 | - | 1317 | 9.4 | 0.6 | - | 50% |
-| lfm2.5 2.6b | **20.8** | 14.2 | 4.5 | - | - | - | 0.5 | 25 | 20% |
+| lfm2.5 2.6b | **20.7** | 14.2 | 4.5 | - | - | - | 0.5 | 25 | 20% |
 | lfm3-vl 2b | **20.4** | - | - | - | - | - | 0.6 | 17 | 50% |
 | ling 3.0 tiny | **19.3** | 24.0 | 27.5 | - | - | - | 0.5 | - | 45% |
 | qwen3 8b | **18.5** | 27.8 | 2.2 | - | - | - | 0.5 | - | 20% |
@@ -799,7 +799,7 @@ adjusting them would be extrapolation.
 | bonsai 27b | **-** | - | - | - | - | - | 0.5 | - | 5% |
 | coder390 efficientthink 27b | **-** | - | - | - | - | - | - | - | 0% |
 | darwin 27b rsi | **-** | - | - | - | - | - | - | 3 | 0% |
-| deepseek v4 flash vision exp | **-** | - | - | - | - | - | 0.5 | 34 | 0% |
+| deepseek v4 flash vision exp | **-** | - | - | - | - | - | 0.5 | 35 | 0% |
 | diffusiongemma 26b a4b | **-** | - | 12.3 | - | - | - | 0.5 | 39 | 10% |
 | embeddinggemma-2 | **-** | - | - | - | - | - | 0.5 | - | 0% |
 | embeddinggemma-300m | **-** | - | - | - | - | - | 0.5 | - | 0% |
@@ -812,7 +812,7 @@ adjusting them would be extrapolation.
 | gemma 3 270m | **-** | - | - | - | - | - | 0.5 | - | 0% |
 | gemma 4 12b agentic | **-** | - | - | - | - | - | - | - | 0% |
 | gemma 4 12b coder | **-** | - | - | - | - | - | - | - | 0% |
-| gemma-4-e2b-it | **-** | - | 0.4 | - | - | - | 0.5 | 17 | 10% |
+| gemma-4-e2b-it | **-** | - | 0.4 | - | - | - | 0.5 | 16 | 10% |
 | glm-4.5-air | **-** | - | - | - | 1373 | 32.4 | 0.6 | - | 10% |
 | granite 4.0 h 1b | **-** | - | - | - | - | - | - | - | 0% |
 | granite 4.1 3b | **-** | - | 1.1 | - | - | - | 0.5 | - | 10% |
@@ -823,7 +823,7 @@ adjusting them would be extrapolation.
 | kolibri-1 | **-** | - | - | - | - | - | - | - | 0% |
 | laguna m.1 | **-** | - | - | 0.051 | - | - | - | 2 | 10% |
 | laguna s 2.1 | **-** | - | - | 0.093 | - | - | 0.5 | 34 | 15% |
-| laguna xs 2.1 | **-** | - | - | 0.145 | - | - | 0.5 | 28 | 10% |
+| laguna xs 2.1 | **-** | - | - | 0.145 | - | - | 0.5 | 29 | 10% |
 | lfm2.5 24b a2b | **-** | - | - | - | - | - | 0.5 | 46 | 5% |
 | lfm3-omni 2b | **-** | - | - | - | - | - | 0.5 | 8 | 0% |
 | medgemma 2 26b a4b | **-** | - | - | - | - | - | - | - | 0% |
@@ -837,11 +837,11 @@ adjusting them would be extrapolation.
 | nanbeige4.1 3b | **-** | - | 1.1 | - | - | - | 0.5 | 32 | 10% |
 | nemotron 3.5 bolt e4b | **-** | - | - | - | - | - | - | - | 0% |
 | nemotron-3-nano-30b-a3b | **-** | - | - | - | 1314 | - | 0.5 | 39 | 5% |
-| ornith 1.0 35b | **-** | - | - | - | - | - | 0.5 | 45 | 0% |
+| ornith 1.0 35b | **-** | - | - | - | - | - | 0.5 | 46 | 0% |
 | ornith 1.5 122b | **-** | - | - | - | - | - | 0.5 | 70 | 5% |
 | ornith 1.5 35b a3b | **-** | - | - | - | - | - | 0.5 | 52 | 5% |
 | ornith 1.5 9b | **-** | - | - | - | - | - | 0.6 | 41 | 5% |
-| ornith-1.0-9b | **-** | - | - | - | - | - | 0.5 | 22 | 5% |
+| ornith-1.0-9b | **-** | - | - | - | - | - | 0.5 | 23 | 5% |
 | phi-4 mini | **-** | - | 0.4 | - | - | - | 0.5 | - | 10% |
 | qwen-agentworld 35b a3b | **-** | - | - | - | - | - | - | - | 5% |
 | qwen3-4b-thinking | **-** | - | - | - | - | - | - | 26 | 0% |
@@ -850,7 +850,7 @@ adjusting them would be extrapolation.
 | qwen3.5-0.8b | **-** | - | 0.0 | - | - | - | 0.5 | 4 | 10% |
 | qwen3.5-27b | **-** | - | - | - | 1409 | 58.8 | 0.6 | 67 | 10% |
 | qwen3.5-2b | **-** | - | 3.0 | - | - | - | 0.5 | 22 | 10% |
-| qwen3.5-35b-a3b | **-** | - | - | - | 1394 | 30.6 | 0.7 | 58 | 10% |
+| qwen3.5-35b-a3b | **-** | - | - | - | 1394 | 30.6 | 0.7 | 59 | 10% |
 | qwen3.5-4b | **-** | - | 25.8 | - | - | - | 0.7 | 39 | 15% |
 | qwen3.5-4b-base | **-** | - | - | - | - | - | - | - | 0% |
 | qwen3.8 flash next abliterated | **-** | - | - | - | - | - | - | - | 0% |
@@ -864,7 +864,7 @@ adjusting them would be extrapolation.
 | ternary bonsai 8b | **-** | - | - | - | - | - | 0.5 | - | 0% |
 | tiny aya global | **-** | - | - | - | - | - | - | 7 | 0% |
 | underdog saluki 27b | **-** | - | - | - | - | - | - | 12 | 0% |
-| xing4.0 29b a4b | **-** | - | - | - | - | - | - | 48 | 0% |
+| xing4.0 29b a4b | **-** | - | - | - | - | - | - | 49 | 0% |
 
 <!-- generated by research/build-sections --section prose:capability-detail-read -->
 adjusting changes who wins at coding. **qwen3.8 27b takes both columns at
@@ -1656,21 +1656,7 @@ no board has scored it, so the only numbers are the vendor's own table. the
 card keeps two sampler sets, a cold general one and a hot one for math, and
 they are different enough to be separate profiles here.
 
-#### 34. gemma 4 12b
-
-a small multimodal assistant that follows instructions well for its size and
-reasons poorly.
-
-- **use for** instruction following, chat / assistant, vision / ocr
-- **avoid for** coding, science / reasoning, long context, physics
-- **runs at** UD-Q8_K_XL, 12.7 gib, 6/11 of the weighted factors measured it
-- **evidence** aa4.ifbench p85; aa4.hle p42; aa4.critpt p18; reddit 49 mentions at 92% approval
-- **confidence in that evidence** medium
-
-hle aa4.hle p42 and critpt aa4.critpt p18 against aa4.ifbench p85 is the
-honest shape: it does what it is told, it does not work things out.
-
-#### 35. minicpm5 2b
+#### 34. minicpm5 2b
 
 the small model with the most evidence behind it, and a drafter of its own.
 
@@ -1690,6 +1676,20 @@ drafter as its own repo, which the entry names, so the speedup is available
 without hunting for it. the card is unusually careful about llama.cpp's
 `min_p` default, and following it matters: the stock 0.05 makes this model
 loop.
+
+#### 35. gemma 4 12b
+
+a small multimodal assistant that follows instructions well for its size and
+reasons poorly.
+
+- **use for** instruction following, chat / assistant, vision / ocr
+- **avoid for** coding, science / reasoning, long context, physics
+- **runs at** UD-Q8_K_XL, 12.7 gib, 6/11 of the weighted factors measured it
+- **evidence** aa4.ifbench p85; aa4.hle p42; aa4.critpt p18; reddit 49 mentions at 92% approval
+- **confidence in that evidence** medium
+
+hle aa4.hle p42 and critpt aa4.critpt p18 against aa4.ifbench p85 is the
+honest shape: it does what it is told, it does not work things out.
 
 #### 36. qwen3 coder next
 
@@ -1944,7 +1944,7 @@ benchmark table instead of a claim.
 - **use for** a 27b that runs on one consumer card, experiments in extreme quantization
 - **avoid for** anything on a stock llama.cpp build, work where the numbers have to be somebody else's
 - **runs at** Q2_0, 7.1 gib, 1/11 of the weighted factors measured it
-- **evidence** card.aime p90; card.livecodebench p87; card.mmlu p78; vendor-reported only: no third-party suite carries it; no forum mentions in this corpus
+- **evidence** card.aime p90; card.livecodebench p88; card.mmlu p78; vendor-reported only: no third-party suite carries it; no forum mentions in this corpus
 - **confidence in that evidence** low
 
 released two days before this assessment, so no board scores it and no forum
@@ -2027,13 +2027,13 @@ agentic coding well above the 0731 release and its plain coding below it.
 - **use for** agentic / tool use, vision / ocr
 - **avoid for** -
 - **runs at** Q2_K_S, 91.8 gib, 0/11 of the weighted factors measured it
-- **evidence** livebench.agentic p89; livebench.coding p14; livebench.score p68; card.terminalbench p83; card.deepswe p46
+- **evidence** livebench.agentic p89; livebench.coding p14; livebench.score p68; card.terminalbench p84; card.deepswe p46
 - **confidence in that evidence** low
 
 livebench is the only third party that has scored it, on a cohort of eleven:
 livebench.agentic p89 against p25, and livebench.coding p14 against p46. no
 board here has measured the vision it was released for, so that half rests on
-the card, whose own text figures are card.terminalbench p83 and card.deepswe
+the card, whose own text figures are card.terminalbench p84 and card.deepswe
 p46. the vendor calls it experimental, and the only ggufs are llama.cpp's
 reference conversion, three rungs with no imatrix behind the two small ones.
 
@@ -2705,7 +2705,7 @@ forum is evenly split on it.
 - **use for** agentic coding, on its own claims
 - **avoid for** anything where the claim needs to be independently checked
 - **runs at** UD-Q8_K_XL, 35.6 gib, 0/11 of the weighted factors measured it
-- **evidence** card.terminalbench 61.8 p50; card.swebench_verified 68.3 p39; hf-discussions 76 mentions at 50% approval; reddit 3 mentions, no polarity either way
+- **evidence** card.terminalbench 61.8 p51; card.swebench_verified 68.3 p41; hf-discussions 76 mentions at 50% approval; reddit 3 mentions, no polarity either way
 - **confidence in that evidence** low
 
 76 huggingface discussion mentions at 50% approval, against three reddit
@@ -2724,7 +2724,7 @@ ggufs on the same day.
 - **use for** agentic coding on one large card or a unified-memory box at a 4-bit rung, a reasoning model sized between the family's 35b and 397b
 - **avoid for** relying on its terminal-bench figures, which the card says needed a modified chat template
 - **runs at** UD-Q6_K_XL, 106.4 gib, 1/11 of the weighted factors measured it
-- **evidence** card.swebench_pro p86; card.terminalbench p73; card: two recommended sampling sets; card: terminal-bench runs used a modified qwen chat template
+- **evidence** card.swebench_pro p86; card.terminalbench p74; card: two recommended sampling sets; card: terminal-bench runs used a modified qwen chat template
 - **confidence in that evidence** low
 
 released on 2026-10-20, so the evidence is the vendor's own benchmark table
@@ -2739,12 +2739,12 @@ of it doing real work says the tool use does not fire.
 - **use for** agentic coding, on its own claims, a 35b slot, at 3b active
 - **avoid for** web-grounded or tool-calling work until somebody checks it, anything where the claim needs to be independently checked
 - **runs at** UD-Q8_K_XL, 36.2 gib, 1/11 of the weighted factors measured it
-- **evidence** card.terminalbench 67.5 p53; card.swebench_verified 70.4 p51; card.swebench_pro 58.6 p54; card.deepswe p2; reddit 22 mentions at 60% approval; hf-discussions 99 mentions at 20% approval
+- **evidence** card.terminalbench 67.5 p54; card.swebench_verified 70.4 p53; card.swebench_pro 58.6 p54; card.deepswe p2; reddit 22 mentions at 60% approval; hf-discussions 99 mentions at 20% approval
 - **confidence in that evidence** low
 
 the generational delta is real and consistent: card.swebench_pro 58.6 p54
-against 1.0's 49.4 p26, verified card.swebench_verified 70.4 p51 against 68.3
-p39, terminalbench card.terminalbench 67.5 p53 against 61.8 p50. it also
+against 1.0's 49.4 p26, verified card.swebench_verified 70.4 p53 against 68.3
+p41, terminalbench card.terminalbench 67.5 p54 against 61.8 p51. it also
 publishes the active count 1.0 withheld, so this is the first ornith whose
 speed can be estimated. against that, the most-upvoted thing anyone has said
 about it reports the opposite of the claim -- writes from memory, does not
@@ -2763,13 +2763,13 @@ size, and nobody has checked a single number.
 - **use for** agentic coding at 9b, trying the family before committing 35
 - **avoid for** anything where the claim needs to be independently checked, work its 35b sibling is reported failing at
 - **runs at** Q8_0, 9.1 gib, 1/11 of the weighted factors measured it
-- **evidence** card.gpqa 85.4 p65; card.swebench_verified 53.4 p21; card.terminalbench 46 p29; card.swebench_pro 46.5 p10; reddit 5 mentions at 100% approval
+- **evidence** card.gpqa 85.4 p65; card.swebench_verified 53.4 p20; card.terminalbench 46 p31; card.swebench_pro 46.5 p10; reddit 5 mentions at 100% approval
 - **confidence in that evidence** low
 
 card.gpqa 85.4 p65 is the outlier, high in the registry from a model a
 quarter the size of what it is compared against, on the facet
 analyze-self-report finds cards inflate most. the coding claims are the sober
-ones -- card.swebench_pro p10, card.terminalbench p29 -- and those are the
+ones -- card.swebench_pro p10, card.terminalbench p31 -- and those are the
 tasks it is sold for. the forums have only started on it, and what they say
 is about where it sits rather than how well it scores: one user keeps it
 "sometimes for lighter stuff" beside qwen 3.6 35b and 3.8 27b.
@@ -2782,7 +2782,7 @@ bottom third of the claimants.
 - **use for** small agentic coding experiments
 - **avoid for** production agent loops
 - **runs at** Q8_0, 8.9 gib, 1/11 of the weighted factors measured it
-- **evidence** card.terminalbench 39.6 p22; card.swebench_pro 41.9 p6; hf-discussions 10 mentions at 100% approval
+- **evidence** card.terminalbench 39.6 p24; card.swebench_pro 41.9 p6; hf-discussions 10 mentions at 100% approval
 - **confidence in that evidence** low
 
 nothing third-party has measured it, so its own card is the only benchmark.
@@ -3239,7 +3239,7 @@ publisher protected.
 - **use for** tool-calling agents on a card that cannot hold a 4-bit rung of the base model, a small companion beside a larger model, with the grafted head drafting
 - **avoid for** competition-level math, where the card puts it at 82 to 85% of the full model, letter-level instruction puzzles, which the card names as its weakest area
 - **runs at** IQ2_XXS, 7.4 gib, 0/11 of the weighted factors measured it
-- **evidence** card.ifeval p78; card.aime p35; card: 88 of 120 tool-calling tasks against 84 for the full model, own harness; card: limitations list names math retention, letter-level puzzles and parallel-call formatting slips; kujira card: main weights byte-identical, 15 mtp tensors added, speed measured on one rtx 3080
+- **evidence** card.ifeval p78; card.aime p34; card: 88 of 120 tool-calling tasks against 84 for the full model, own harness; card: limitations list names math retention, letter-level puzzles and parallel-call formatting slips; kujira card: main weights byte-identical, 15 mtp tensors added, speed measured on one rtx 3080
 - **confidence in that evidence** low
 
 every figure is the publisher's, on a 120-task subset of bfcl v4 it calls
@@ -3617,8 +3617,8 @@ model over a terse correct one.
 | minimax-m2.5 | 31 | - | - | - |
 | k2 horizon 3.7b | 32 | - | - | - |
 | lfm3 1.7b | 33 | - | - | - |
-| gemma 4 12b | 34 | - | - | - |
-| minicpm5 2b | 35 | - | - | - |
+| minicpm5 2b | 34 | - | - | - |
+| gemma 4 12b | 35 | - | - | - |
 | qwen3 coder next | 36 | - | - | - |
 | granite 4.2 8b | 37 | - | - | - |
 | nemotron 3 super | 38 | - | - | - |
@@ -3997,6 +3997,7 @@ the way a model is supposed to: AA scored it.
 | muse glimmer 1.5 | Q8_0 | 27.6 | 29.78b / ? | - | - | 30B dense multimodal successor to Muse Glimmer 1.0 with 52 layers (39 sliding-window 2048 and 13 full attention), 2 KV heads, a 1.8B ViT-G/14 perception encoder for image and video input, and a 1,048,576-token native context window https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF. unlike 1.0, its chat template accepts `reasoning_effort` directly (defaulting to `xhigh`) and pairs quantization-aware distilled INT4 and NVFP4 checkpoints with a 2.8B DFlash-2 drafter; unsloth's `UD-Q4_K_XL` and `NVFP4` rungs convert those QAD checkpoints while higher rungs and AtomicChat's KL-divergence sweep quantize Meta's BF16 weights https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF. |
 | fara 1.5 27b | Q8_0 | 26.7 | 27.36b / ? | 7,676 | 12 | 26.70 gib, plus the mmproj beside it -- the screenshots are the input, so the vision sidecar is not optional for this one |
 | nemotron 3.5 bolt e4b | UD-Q8_K_XL | 7.6 | 8b / ? | 646,318 | 242 | nvidia's 8b (4b effective) multimodal edge model further post-trained from gemma-4-e4b-it under OpenMDW-1.1 https://huggingface.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF. nvidia's low-vram gguf sets a 64k context header matching the card's 64k input/output rating (keeping 46% of tensors at Q8_0 for PLE/embeddings), while unsloth's ladder inherits gemma 4 e4b's 128k header and bundles a Q8_0 dflash drafter https://huggingface.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF. |
+| dory 2.0 4b | Q8_K_XL | 4.1 | 4.12b / ? | - | - | nvidia's 4b looped hybrid gated delta product (GDP) and attention model under OpenMDW-1.1 https://huggingface.co/maternion/Nemotron-Labs-Dory2.0-4B-GGUF. runs a 24-layer shared block 1 to 4 times per token between 14 input and 14 output layers (card recommends 2 loops as the default starting point via `--override-kv dory2.num_loops=int:2`), with optional last-loop KV caching to hold attention KV at the 1-loop footprint. |
 | bonsai 27b | Q1_0 | 3.5 | 27.36b / ? | 102,093 | 947 | a qwen3.6-27b derivative, and the unpacked config confirms the shape: 64 layers, 5120 wide, 4 kv heads at head_dim 256, and the same hybrid stack of 48 linear attention layers to 16 full. the gguf repo publishes two rungs and nothing between them: Q1_0 at 1.13 bpw and F16 at 16.00 bpw. |
 | ternary bonsai 27b | Q2_0 | 6.7 | 27.36b / ? | 25,900 | 1444 | ternary weights https://huggingface.co/prism-ml/Ternary-Bonsai-27B-gguf, which the bits-per-weight retention curve does not model, so any quant-adjusted score for it would be an extrapolation rather than a fit. |
 | bonsai 2 27b | Q2_0 | 7.1 | 27b / ? | 1,118,219 | 3008 | the 2 generation, and a different base model from the 1.0 entries beside it: those derive from qwen3.6-27b and this one from qwen3.8-27b, which the card https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf states -- "Derived from Qwen3.8-27B, a 27B hybrid-attention causal language model (architecture unchanged)". what is new in the format is a rotation: each matrix is transformed blockwise by a hadamard before the ternary assignment and the runtime applies the matching transform to activations, which the card says is declared in the file so "a runtime either applies the matching transform or refuses to load the file". prism reports 84.78 against the bf16 base's 86.32 over fourteen benchmarks in thinking mode, which is their own measurement and the only one anybody has published. the same table is the sharpest published statement of what low-bit failure looks like: their IQ2_XXS comparison arm holds 88.93 on mmlu-redux while falling to 57.5 on aime26 and 56.4 on livecodebench, so a casual test of it reads fine and a reasoning chain does not. what an entry costs when nobody publishes weights is visible here: the parameter count is read off the repo NAME rather than a config, so the card's own 27.36b reads as the 27b the name spells and every derived bits-per-weight runs about a percent high, and the attention geometry is missing altogether, which is why this row can say what it weighs and not what a cache beside it would cost. the window itself is not guessed -- it comes out of the gguf header and agrees with the 262k the card claims. |
@@ -4334,8 +4335,8 @@ takes images in, according to its own config
 | 37 | qwen3.5 122b a10b | UD-Q6_K_XL unsloth | 106.0 | llama.cpp, unslothai/llama.cpp, vllm | 55% | **31.2** |
 | 38 | qwen3.6 35b a3b | UD-Q8_K_XL unsloth | 36.4 | llama.cpp, unslothai/llama.cpp, vllm | 60% | **30.8** |
 | 39 | gemma 4 31b | UD-Q8_K_XL unsloth | 32.6 | llama.cpp, unslothai/llama.cpp, vllm | 90% | **29.7** |
-| 40 | gemma 4 12b | UD-Q8_K_XL unsloth | 12.7 | llama.cpp, unslothai/llama.cpp, vllm | 65% | **26.7** |
-| 41 | gemma 4 26b a4b | UD-Q8_K_XL unsloth | 25.7 | llama.cpp, unslothai/llama.cpp, vllm | 90% | **25.1** |
+| 40 | gemma 4 12b | UD-Q8_K_XL unsloth | 12.7 | llama.cpp, unslothai/llama.cpp, vllm | 65% | **26.6** |
+| 41 | gemma 4 26b a4b | UD-Q8_K_XL unsloth | 25.7 | llama.cpp, unslothai/llama.cpp, vllm | 90% | **25.2** |
 | 42 | gemma-4-e4b-it | UD-Q8_K_XL unsloth | 8.1 | llama.cpp, unslothai/llama.cpp, vllm | 75% | **22.2** |
 | 43 | lfm3-vl 2b | Q8_0 LiquidAI | 1.7 | llama.cpp, unslothai/llama.cpp, vllm | 50% | **20.4** |
 | 44 | ministral 3 3b | Q8_0 mistralai | 3.4 | llama.cpp, unslothai/llama.cpp, vllm | 45% | **17.9** |
@@ -5321,7 +5322,7 @@ on capability with anything above it in the table. it is a 2025 model still
 being recommended in 2026 roundups.
 
 **qwen3.6 35b a3b** is worth flagging in the other direction. its card claims
-swe-bench verified 66.2 p32, close to the 27b's 70.3 p49, but AA measures it
+swe-bench verified 66.2 p34, close to the 27b's 70.3 p50, but AA measures it
 below the 27b on every axis the two share -- terminal-bench 0.449 p54 against
 0.607 p71, tau2-banking 0.093 p24 against 0.167 p49, and scicode 0.366 p26
 against 0.428 p42. gbench has played the 27b and never the 35b, so there is
@@ -6136,6 +6137,7 @@ method rather than a judgement.
 | mistral 5 flash | aa | no quant of it fits this box |
 | kimi k3 | aa, epoch, gbench, livebench, livebench2, seal | no quant of it fits this box |
 | kimi k3.1 pro | aa, epoch, gbench, livebench2, seal | no quant of it fits this box |
+| dory 2.0 4b | - | no source measures it, so the composite has nothing to place it on |
 | ornith 1.5 397b | - | no source measures it, so the composite has nothing to place it on |
 | bonsai 2.5 27b | - | no source measures it, so the composite has nothing to place it on |
 | hy3 | aa, gbench, lmarena | no quant of it fits this box |

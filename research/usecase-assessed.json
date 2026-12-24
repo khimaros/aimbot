@@ -5917,6 +5917,28 @@
    ],
    "assessed_on": "2026-10-21"
   },
+  "nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16": {
+   "one_liner": "nvidia's 4b looped hybrid GDP + attention model (256k context, OpenMDW-1.1) that scales a 24-layer shared block from 1 to 4 passes per token, waiting on llama.cpp PR 32766.",
+   "use_for": [
+    "small-footprint local reasoning and coding experiments once PR 32766 merges",
+    "workloads trading per-token compute (1 to 4 loops) for shorter reasoning outputs"
+   ],
+   "avoid_for": [
+    "stock mainline llama.cpp until PR 32766 lands",
+    "deployments requiring independent third-party benchmark verification"
+   ],
+   "notes": "combines 14 input, 24 looped recurrent, and 14 output layers (6 full-attention layers total, expanding to 15 per-loop KV layers at 4 loops unless last-loop KV caching is enabled to hold the 1-loop footprint). only vendor-reported card numbers exist so far ({card.aime}, {card.livecodebench}, {card.gpqa}, {card.swebench_verified}, {card.terminalbench} at the recommended 2-loop default), and maternion's dynamic GGUF ladder publishes 4-loop wikitext-2 KLD alongside nvidia's reference BF16 GGUF. requires `shan18/llama.cpp` branch `nemotron-academia` until PR 32766 merges.",
+   "confidence": "low",
+   "evidence": [
+    "{card.aime}",
+    "{card.livecodebench}",
+    "{card.gpqa}",
+    "{card.swebench_verified}",
+    "{card.terminalbench}",
+    "no third-party leaderboard carries dory 2.0 4b yet; llama.cpp PR 32766 open"
+   ],
+   "assessed_on": "2026-12-24"
+  },
   "nvidia/canary-1b-flash": {
    "one_liner": "the canary the open asr board ranked above canary-1b-v2 until it dropped the row, and nobody has converted it.",
    "use_for": [

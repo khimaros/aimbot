@@ -5370,6 +5370,34 @@ def windowed_layers_listed_by_id_and_looped_layers_are_both_counted():
        "and a looped layer holds a cache per pass: %r" % mini)
 
 
+@test
+def dory2_layer_types_exclude_mlp_and_count_recurrent_loops():
+    """dory2 lists `full_attention`, `linear_attention`, and `mlp` in `layer_types`
+    and repeats `n_recurrent_layers` `n_recurrent_loops` times after `n_input_layers`.
+
+    counting `mlp` as full attention overstated dory2's cache (29 instead of 15
+    at 4 loops, or 6 at 1 loop).
+    """
+    mod = load_script("fetch_model_facts", os.path.join(RESEARCH, "fetch-model-facts"))
+    full_idx = {5, 12, 19, 26, 33, 42}
+    layer_types = [
+        "full_attention" if i in full_idx else ("mlp" if i % 2 == 1 else "linear_attention")
+        for i in range(52)
+    ]
+    dory = mod.attention({
+        "num_hidden_layers": 52,
+        "num_key_value_heads": 8,
+        "head_dim": 128,
+        "layer_types": layer_types,
+        "n_input_layers": 14,
+        "n_recurrent_layers": 24,
+        "n_output_layers": 14,
+        "n_recurrent_loops": 4,
+    })
+    eq((dory.get("full_layers"), dory.get("other_layers")), (15, 109),
+       "dory2 full attention is 2 + 3*4 + 1 = 15, not mlp layers: %r" % dory)
+
+
 AA_DECISION_CAPTURE = {
     "acme_widget-one-4b": {"name": "Widget One 4B", "slug": "acme_widget-one-4b",
                            "indexScore": 70.1},

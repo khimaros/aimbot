@@ -247,13 +247,13 @@ clean: clean-build clean-deps
 # python's bytecode caches, build outputs, and dist staging
 clean-build:
 	find . -name __pycache__ -not -path './.venv/*' -prune -exec rm -rf {} +
-	rm -rf target dist .ruff_cache .pytest_cache
+	rm -rf target dist .ruff_cache .pytest_cache research/.dashboard*.js research/.dash-*.json
 .PHONY: clean-build
 
 # drop heavy cargo/python build intermediates while keeping final release binaries
 clean-intermediates:
 	find . -name __pycache__ -not -path './.venv/*' -prune -exec rm -rf {} +
-	rm -rf .ruff_cache .pytest_cache target/debug \
+	rm -rf .ruff_cache .pytest_cache target/debug research/.dashboard*.js research/.dash-*.json \
 	  target/*/deps target/*/incremental target/*/build target/*/.fingerprint target/*/examples \
 	  target/*/*/deps target/*/*/incremental target/*/*/build target/*/*/.fingerprint target/*/*/examples
 .PHONY: clean-intermediates
