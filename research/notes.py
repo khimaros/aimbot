@@ -366,7 +366,7 @@ def card_lines(repo, data):
 # importance matrix are files in the same directory and none of them is a rung
 # of the ladder -- offering `imatrix-qwen3.8-27b.gguf` as an alternative to
 # compare against is offering a 0.01 gib side file
-SIDECAR = re.compile(r"^(mmproj|mtp|imatrix|dspark|dflash|eagle3)", re.I)
+SIDECAR = re.compile(r"^(mmproj|mtp|imatrix|dspark|dflash|eagle3|engram|ngram)", re.I)
 
 
 def rungs_of(repo, data):

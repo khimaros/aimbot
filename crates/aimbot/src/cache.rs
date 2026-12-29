@@ -16,7 +16,7 @@ const SIDECAR_MMPROJ: &str = "mmproj";
 const WEIGHT_SUFFIXES: [&str; 3] = [".gguf", ".safetensors", ".bin"];
 const GGUF_FILE_SUFFIX: &str = ".gguf_file";
 const DRAFT_SIDECAR_PREFIXES: [&str; 4] = ["dspark-", "dflash-", "mtp-", "eagle3-"];
-const AUX_DIRS: [&str; 5] = ["engram", "mtp", "dflash", "dspark", "eagle3"];
+const AUX_DIRS: [&str; 6] = ["engram", "ngram", "mtp", "dflash", "dspark", "eagle3"];
 
 pub const EXIT_MISSING: u8 = 1;
 pub const EXIT_INCOMPLETE: u8 = 2;

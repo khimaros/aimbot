@@ -20,6 +20,7 @@ captures are committed so numbers can be audited and rebuilt offline, and refres
 | `data/livebench2.json` | LiveBench v2 suite |
 | `data/seal.json` | Scale SEAL leaderboards (SWE Atlas, SWE-bench Pro v2, MultiChallenge, MCP Atlas) |
 | `data/openevals.json` | OpenEvals Local LLM Leaderboard (DeepSWE-113, TB 2.1, TB 4.1, PLE, Pi-harness quant sweeps) |
+| `data/surge.json` | Surge AI Tuesday@Work Index and 16 specialist leaderboards (SUDO L7, CoreCraft, Riemann, DayJob, writing Elo) |
 | `data/swe-rebench.json` | SWE-rebench resolved rates per task-date window (zero-sample windows dropped) |
 | `data/tbench.json` | Terminal-Bench 2.0 per-task pass/fail results from Hugging Face dataset |
 | `data/epoch.json` | Epoch AI Capabilities Index (ECI) and ~75 per-benchmark CSVs |
@@ -112,6 +113,7 @@ cd research
 ./fetch-livebench
 ./fetch-seal
 ./fetch-openevals
+./fetch-surge
 ./fetch-swerebench
 ./fetch-tbench
 ./fetch-epoch
@@ -146,6 +148,7 @@ every collector routes HTTP requests through `research/httpcache` (stored in git
 | `fetch-jevbench` | immutable | pinned revision URL |
 | `fetch-audiocpp`, `fetch-gufo-support` | 24h | repo source files updated on releases |
 | `fetch-openevals` | 24h | static Space JSON feeds updated as new runs finish |
+| `fetch-surge` | 24h | static leaderboard HTML updated as new model runs publish |
 
 `fetch-reddit` also caches captured searches and threads in its output JSON for 7 days (always refetching `--front` listings) and uses exponential backoff plus `--delay` to avoid HTTP 429s.
 

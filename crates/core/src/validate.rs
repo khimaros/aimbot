@@ -13,7 +13,9 @@ use std::collections::BTreeMap;
 
 /// past 4x a model's own window yarn degrades too steeply to silently accept
 const MAX_ROPE_FACTOR: f64 = 4.0;
-const SIDECAR_PREFIXES: [&str; 5] = ["mmproj", "dspark", "dflash", "mtp", "eagle3"];
+const SIDECAR_PREFIXES: [&str; 7] = [
+    "mmproj", "dspark", "dflash", "mtp", "eagle3", "engram", "ngram",
+];
 
 pub struct Finding {
     pub where_: String,

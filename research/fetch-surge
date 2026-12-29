@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+
+"""Fetch Surge AI benchmark leaderboards into data/surge.json.
+
+    fetch-surge                       # all Surge AI boards
+    fetch-surge --board sudo-l7       # one board
+    fetch-surge --refresh             # bypass 24h httpcache window
+
+Surge AI publishes the Tuesday@Work Index alongside sixteen domain, coding,
+reasoning, instruction-following, vision, and writing leaderboards as static
+HTML on surgehq.ai/benchmarks. Entries carry the exact label Surge published,
+normalized base model name (effort/preview tags and leading vendor prefixes
+stripped), score, rank, and company. Models a board later drops are retained
+through capture.carry.
+"""
+
+import argparse
+from html.parser import HTMLParser
+import os
+import re
+import subprocess
+import sys
+
+import capture
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = "data/surge.json"
+URL = "https://surgehq.ai/benchmarks"
+MAX_AGE = 24 * 3600
+UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/140.0.0.0 Safari/537.36")
+
+PAREN_TAG_RE = re.compile(
+    r"\s*\((?:adaptive/)?(?:x?high|max|medium|low|minimal|none|default|"
+    r"thinking|fast|preview|experimental)(?:\s+reasoning)?\)\s*$",
+    re.I,
+)
+VENDOR_PREFIX_RE = re.compile(r"^(?:Amazon|Reflection)\s+", re.I)
+
+BOARDS = {
+    "tuesday": {"label": "tuesday@work index", "url": URL},
+    "sudo-l7": {"label": "sudo l7", "url": URL + "/sudo-l7"},
+    "corecraft": {"label": "enterprisebench corecraft", "url": URL + "/enterprisebench-corecraft"},
+    "complexif": {"label": "complex constraints", "url": URL + "/complex-constraints"},
+    "riemann": {"label": "riemann bench", "url": URL + "/riemann-bench"},
+    "newtonometry": {"label": "newtonometry", "url": URL + "/newtonometry"},
+    "chartography": {"label": "chartography", "url": URL + "/chartography"},
+    "handbook": {"label": "handbook", "url": URL + "/handbook"},
+    "gdp-pdf": {"label": "gdp pdf", "url": URL + "/gdp-pdf"},
+    "gdp-xlsx": {"label": "gdp xlsx", "url": URL + "/gdp-xlsx"},
+    "hemingway": {"label": "hemingway bench", "url": URL + "/hemingway-bench"},
+    "antidote": {"label": "antidote", "url": URL + "/antidote"},
+    "law": {"label": "dayjob law", "url": URL + "/dayjob-law"},
+    "tax": {"label": "dayjob tax", "url": URL + "/dayjob-tax"},
+    "accounting": {"label": "dayjob accounting", "url": URL + "/dayjob-accounting"},
+    "healthcare": {"label": "dayjob healthcare", "url": URL + "/dayjob-healthcare"},
+    "finance": {"label": "dayjob finance", "url": URL + "/dayjob-finance"},
+}
+
+
+def base_model(name):
+    """Strip Surge effort/tag parentheticals and cross-board vendor prefixes."""
+    s = re.sub(r"\s+", " ", (name or "").strip())
+    while True:
+        nxt = PAREN_TAG_RE.sub("", s).strip()
+        if nxt == s:
+            break
+        s = nxt
+    s = VENDOR_PREFIX_RE.sub("", s).strip()
+    if s.lower().startswith("deepseek "):
+        s = "DeepSeek " + s[9:]
+    return s
+
+
+def parse_number(text):
+    s = (text or "").strip().rstrip("%")
+    try:
+        return round(float(s), 2)
+    except ValueError:
+        return None
+
+
+def parse_rank(text):
+    s = (text or "").strip().lstrip("#")
+    return int(s) if s.isdigit() else None
+
+
+class SurgeParser(HTMLParser):
+    """Extract Tuesday@Work (data-ii-item) and sub-board (data-cmp-cms-values) rows."""
+
+    def __init__(self):
+        super().__init__()
+        self.depth = 0
+        self.tuesday = []
+        self.boards = {}
+        self.cur_ii = None
+        self.cur_ii_field = None
+        self.cur_owner = None
+        self.cur_board = None
+        self.cur_row = None
+        self.cur_field = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        d = self.depth
+        self.depth += 1
+        if "data-ii-item" in a:
+            self.cur_ii = {"depth": d, "score": "", "model": "", "reasoning": "", "company": ""}
+        if self.cur_ii is not None:
+            if "data-ii-score-paragraph" in a:
+                self.cur_ii_field = ("score", d)
+            elif "data-ii-model-bound" in a:
+                self.cur_ii_field = ("model", d)
+            elif "data-ii-reasoning-bound" in a:
+                self.cur_ii_field = ("reasoning", d)
+            elif tag == "img" and "ii-cv-logo" in (a.get("class") or ""):
+                self.cur_ii["company"] = (a.get("alt") or "").strip()
+        if "data-owner" in a:
+            self.cur_owner = (a.get("data-owner") or "").strip()
+        if "data-cmp-cms-values" in a:
+            slug = a["data-cmp-cms-values"].strip()
+            self.cur_board = (slug, d)
+            self.cur_row = {"owner": self.cur_owner or ""}
+        elif self.cur_board is not None and "data-cmp-cms-value" in a:
+            self.cur_field = (a["data-cmp-cms-value"].strip(), d)
+
+    def handle_data(self, data):
+        if self.cur_ii is not None and self.cur_ii_field is not None:
+            self.cur_ii[self.cur_ii_field[0]] += data
+        if self.cur_board is not None and self.cur_field is not None:
+            key = self.cur_field[0]
+            self.cur_row[key] = self.cur_row.get(key, "") + data
+
+    def handle_endtag(self, tag):
+        if self.depth <= 0:
+            return
+        self.depth -= 1
+        d = self.depth
+        if self.cur_ii_field is not None and d == self.cur_ii_field[1]:
+            self.cur_ii_field = None
+        if self.cur_ii is not None and d == self.cur_ii["depth"]:
+            self.tuesday.append(self.cur_ii)
+            self.cur_ii = None
+        if self.cur_field is not None and d == self.cur_field[1]:
+            self.cur_field = None
+        if self.cur_board is not None and d == self.cur_board[1]:
+            slug = self.cur_board[0]
+            self.boards.setdefault(slug, []).append(self.cur_row)
+            self.cur_board = None
+            self.cur_row = None
+            self.cur_owner = None
+
+
+def shape_tuesday(rows):
+    out = {}
+    for idx, r in enumerate(rows, 1):
+        name = re.sub(r"\s+", " ", (r.get("model") or "").strip())
+        score = parse_number(r.get("score"))
+        if not name or score is None:
+            continue
+        reasoning = re.sub(r"\s+", " ", (r.get("reasoning") or "").strip())
+        raw = "%s (%s)" % (name, reasoning) if reasoning else name
+        entry = {"model": base_model(raw), "score": score, "rank": idx}
+        if reasoning:
+            entry["reasoning"] = reasoning
+        comp = (r.get("company") or "").strip()
+        if comp:
+            entry["company"] = comp
+        out[raw] = entry
+    return dict(sorted(out.items()))
+
+
+def shape_subboard(rows):
+    out = {}
+    for r in rows:
+        raw = re.sub(r"\s+", " ", (r.get("name") or "").strip())
+        score = parse_number(r.get("score"))
+        if not raw or score is None:
+            continue
+        entry = {"model": base_model(raw), "score": score}
+        rank = parse_rank(r.get("rank"))
+        if rank is not None:
+            entry["rank"] = rank
+        comp = (r.get("company") or r.get("owner") or "").strip()
+        if comp:
+            entry["company"] = comp
+        variant = re.sub(r"\s+", " ", (r.get("variant") or "").strip())
+        if variant:
+            entry["variant"] = variant
+        prev = out.get(raw)
+        if prev is None or entry["score"] > prev["score"]:
+            out[raw] = entry
+    return dict(sorted(out.items()))
+
+
+def parse_page(html):
+    parser = SurgeParser()
+    parser.feed(html)
+    parsed = {}
+    tue = shape_tuesday(parser.tuesday)
+    if tue:
+        parsed["tuesday"] = tue
+    for slug, rows in parser.boards.items():
+        if slug not in BOARDS:
+            continue
+        shaped = shape_subboard(rows)
+        if shaped:
+            parsed[slug] = shaped
+    return parsed
+
+
+def fetch_html(url, max_age, refresh):
+    cmd = [os.path.join(HERE, "httpcache"), url, "--key", "surge-benchmarks",
+           "--max-age", str(max_age), "--header", "User-Agent: " + UA]
+    if refresh:
+        cmd.append("--refresh")
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+    if proc.returncode:
+        sys.exit("!!! surge: httpcache exited %d" % proc.returncode)
+    return proc.stdout
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--board", choices=sorted(BOARDS) + ["all"], default="all")
+    ap.add_argument("--url", default=URL)
+    ap.add_argument("--out", default=OUT)
+    ap.add_argument("--max-age", type=int, default=MAX_AGE)
+    ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--allow-shrink", action="store_true")
+    args = ap.parse_args()
+
+    html = fetch_html(args.url, args.max_age, args.refresh)
+    parsed = parse_page(html)
+    want = sorted(BOARDS) if args.board == "all" else [args.board]
+    prev = capture.previous(args.out)
+    boards = dict(prev.get("boards") or {})
+    kept_total = 0
+
+    for slug in want:
+        rows = parsed.get(slug)
+        if not rows:
+            continue
+        old_rows = (boards.get(slug) or {}).get("models") or {}
+        merged, kept = capture.carry(old_rows, rows)
+        kept_total += kept
+        boards[slug] = {
+            "label": BOARDS[slug]["label"],
+            "url": BOARDS[slug]["url"],
+            "models": dict(sorted(merged.items())),
+        }
+
+    if not boards:
+        sys.exit("!!! no Surge AI boards captured")
+    payload = {"source": URL, "boards": dict(sorted(boards.items()))}
+    total = lambda p: sum(len(b.get("models") or {}) for b in (p.get("boards") or {}).values())
+    written, now, before = capture.write(args.out, payload, total,
+                                         allow_shrink=args.allow_shrink,
+                                         sort_keys=True, label="entries")
+    if not written:
+        sys.exit(capture.refused(args.out, now, before, "entries"))
+    print("wrote %s: %d boards, %d entries -- %s"
+          % (args.out, len(boards), now,
+             ", ".join("%s %d" % (k, len(v["models"])) for k, v in sorted(boards.items()))))
+    if kept_total:
+        print(capture.carried(kept_total))
+
+
+if __name__ == "__main__":
+    main()

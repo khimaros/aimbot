@@ -5788,7 +5788,8 @@ def an_image_board_keeps_the_models_the_site_stopped_listing():
 SCORE_BOARDS = ("fetch-artificial-analysis", "fetch-tts-arena", "fetch-voicearena",
                 "fetch-open-asr", "fetch-genai-showdown", "fetch-gbench",
                 "fetch-lmarena", "fetch-swerebench", "fetch-tbench", "fetch-epoch",
-                "fetch-livebench", "fetch-seal", "fetch-openevals", "fetch-jevbench")
+                "fetch-livebench", "fetch-seal", "fetch-openevals", "fetch-surge",
+                "fetch-jevbench")
 
 
 @test
@@ -11553,6 +11554,88 @@ def openevals_collector_shapes_carries_and_filters_finetunes():
 
 
 @test
+def openevals_collector_groups_non_default_efforts_and_emits_rungs():
+    """fetch-openevals keeps high/xhigh/max sweeps and emits exact per-(repo, quant) rung scores."""
+    path = os.path.join(RESEARCH, "fetch-openevals")
+    payloads = {
+        "/index.json": {
+            "meta": [],
+            "rows": [
+                {"model": "DeepSeek-V4.1-Flash FP8 (API, max)", "status": "official",
+                 "index": 78.9, "deepswe": 75.0, "deepswe_harness": "Pi", "tb21": 82.8},
+                {"model": "DeepSeek-V4.1-Flash UD-Q2_K_XL (llama.cpp, high)", "status": "official",
+                 "index": 81.4, "deepswe": 79.5, "deepswe_harness": "Pi", "tb21": 83.3},
+                {"model": "DeepSeek-V4.1-Flash UD-IQ2_XXS (llama.cpp, high)", "status": "official",
+                 "index": 77.65, "deepswe": 75.2, "deepswe_harness": "Pi", "tb21": 80.1},
+                {"model": "DeepSeek-V4.1-Flash UD-IQ1_S (llama.cpp, high)", "status": "official",
+                 "index": 78.0, "deepswe": 74.2, "deepswe_harness": "Pi", "tb21": 81.8},
+            ],
+        },
+        "/results.json": {"meta": [], "rows": []},
+        "/tb21.json": {
+            "meta": [],
+            "rows": [
+                {"model": "DeepSeek-V4.1-Flash FP8 (API, max)", "base_model": "DeepSeek-V4.1-Flash",
+                 "org": "deepseek-ai", "family": "DeepSeek-V4.1-Flash", "quant": "FP8",
+                 "engine": "API", "harness": "Pi", "reasoning_effort": "max",
+                 "repo": "deepseek-ai/DeepSeek-V4.1-Flash-1214", "tb21_score": 82.8},
+                {"model": "DeepSeek-V4.1-Flash UD-Q2_K_XL (llama.cpp, high)", "base_model": "DeepSeek-V4.1-Flash",
+                 "org": "unsloth", "family": "DeepSeek-V4.1-Flash", "quant": "UD-Q2_K_XL",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "high",
+                 "repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF", "tb21_score": 83.3},
+                {"model": "DeepSeek-V4.1-Flash UD-IQ2_XXS (llama.cpp, high)", "base_model": "DeepSeek-V4.1-Flash",
+                 "org": "unsloth", "family": "DeepSeek-V4.1-Flash", "quant": "UD-IQ2_XXS",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "high",
+                 "repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF", "tb21_score": 80.1},
+                {"model": "DeepSeek-V4.1-Flash UD-IQ1_S (llama.cpp, high)", "base_model": "DeepSeek-V4.1-Flash",
+                 "org": "unsloth", "family": "DeepSeek-V4.1-Flash", "quant": "UD-IQ1_S",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "high",
+                 "repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF", "tb21_score": 81.8},
+            ],
+        },
+        "/tb41.json": {
+            "meta": [],
+            "rows": [
+                {"model": "DeepSeek-V4.1-Flash UD-Q2_K_XL (llama.cpp, high)", "base_model": "DeepSeek-V4.1-Flash",
+                 "org": "unsloth", "family": "DeepSeek-V4.1-Flash", "quant": "UD-Q2_K_XL",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "high",
+                 "repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF", "tb41_score": 37.0},
+                {"model": "DeepSeek-V4.1-Flash UD-IQ2_XXS (llama.cpp, high)", "base_model": "DeepSeek-V4.1-Flash",
+                 "org": "unsloth", "family": "DeepSeek-V4.1-Flash", "quant": "UD-IQ2_XXS",
+                 "engine": "llama.cpp", "harness": "Pi", "reasoning_effort": "high",
+                 "repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF", "tb41_score": 34.3},
+            ],
+        },
+        "/ple.json": {"meta": [], "rows": []},
+    }
+    tmp = tempfile.mkdtemp(prefix="openevals-effort-test-")
+    srv_dir = os.path.join(tmp, "www")
+    os.makedirs(srv_dir, exist_ok=True)
+    for k, v in payloads.items():
+        with open(os.path.join(srv_dir, k.lstrip("/")), "w") as f:
+            json.dump(v, f)
+    url, shutdown = serve(srv_dir)
+    env = dict(os.environ, AIMBOT_CACHE_DIR=os.path.join(tmp, "cache"))
+    try:
+        out = os.path.join(tmp, "openevals.json")
+        r = subprocess.run([path, "--base-url", url, "--out", out, "--refresh"],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        eq(r.returncode, 0, "fetch-openevals exited 0: %s" % r.stderr)
+        doc = json.load(open(out))
+        sweeps = doc.get("sweeps") or {}
+        eq("unsloth/DeepSeek-V4.1-Flash-1214-GGUF" in sweeps, True, "high-effort sweep captured")
+        eq(len(sweeps["unsloth/DeepSeek-V4.1-Flash-1214-GGUF"]["rungs"]), 3, "all three high-effort rungs captured")
+        rungs = doc.get("rungs") or {}
+        ds_rungs = rungs.get("unsloth/DeepSeek-V4.1-Flash-1214-GGUF") or {}
+        eq(ds_rungs.get("UD-IQ2_XXS", {}).get("index"), 77.65, "exact per-rung index emitted")
+        eq(ds_rungs.get("UD-IQ2_XXS", {}).get("tb41"), 34.3, "exact per-rung tb41 emitted")
+        eq(ds_rungs.get("UD-Q2_K_XL", {}).get("tb41"), 37.0, "exact per-rung Q2_K_XL tb41 emitted")
+    finally:
+        shutdown()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+@test
 def fetch_quant_sweeps_derives_openevals_score_curves_idempotently():
     """fetch-quant-sweeps derives score curves from openevals.json without duplicating on rerun."""
     fqs = load_script_with_research("fetch_quant_sweeps_oe", "fetch-quant-sweeps")
@@ -11642,6 +11725,192 @@ def openevals_facets_emit_expected_keys_and_provenance():
     eq(got["openevals.tb41"]["value"], 29.0, "tb41 score preserved")
     eq(got["openevals.index"]["group"], "openevals", "group label matches")
     eq("Q8_0" in got["openevals.deepswe"]["ref"]["note"], True, "quant noted in provenance")
+
+
+@test
+def surge_collector_parses_tuesday_and_subboards_and_carries_delisted():
+    """fetch-surge parses Tuesday@Work and all sub-board DOM layouts and carries delisted rows."""
+    path = os.path.join(RESEARCH, "fetch-surge")
+    eq(os.path.exists(path), True, "research/fetch-surge exists")
+    src = open(path).read()
+    eq("capture.carry(" in src, True, "fetch-surge uses capture.carry")
+    eq("capture.write(" in src, True, "fetch-surge uses capture.write")
+
+    def make_html(include_ergo=True):
+        ergo_ii = (
+            '<div data-ii-item="" class="ii-cv-item">'
+            '<p data-ii-score-paragraph="">55.1</p>'
+            '<img alt="Amazon" class="ii-cv-logo"/>'
+            '<div data-ii-model-bound="">Ergo 1.0</div>'
+            '<div data-ii-reasoning-bound="">Max</div>'
+            '</div>'
+        ) if include_ergo else ""
+        ergo_law = (
+            '<div data-owner="Amazon" class="hidden"></div>'
+            '<div hidden="" data-cmp-cms-values="law" class="hidden">'
+            '<div data-cmp-cms-value="rank" data-board="law">2</div>'
+            '<div data-cmp-cms-value="name" data-board="law">Amazon Ergo 1.0 (Max)</div>'
+            '<div data-cmp-cms-value="score" data-board="law">41.2</div>'
+            '</div>'
+        ) if include_ergo else ""
+        return (
+            "<!doctype html><html><body>"
+            '<div data-ii-item="" class="ii-cv-item">'
+            '<p data-ii-score-paragraph="">61.4</p>'
+            '<img alt="DeepSeek" class="ii-cv-logo"/>'
+            '<div data-ii-model-bound="">DeepSeek V4.1 Flash 1214</div>'
+            '<div data-ii-reasoning-bound="">Max</div>'
+            '</div>'
+            + ergo_ii +
+            '<div data-owner="DeepSeek" class="hidden"></div>'
+            '<div data-cmp-cms-values="sudo-l7" class="hidden">'
+            '<div data-board="sudo-l7" data-cmp-cms-value="rank">1</div>'
+            '<div data-board="sudo-l7" data-cmp-cms-value="name">DeepSeek V4.1 Flash 1214 (Max)</div>'
+            '<div data-board="sudo-l7" data-cmp-cms-value="score">48.5</div>'
+            '</div>'
+            '<div data-cmp-cms-values="hemingway" class="hidden">'
+            '<div data-board="hemingway" data-cmp-cms-value="rank">1</div>'
+            '<div data-board="hemingway" data-cmp-cms-value="name">DeepSeek V4.1 Flash 1214 (Max)</div>'
+            '<div data-board="hemingway" data-cmp-cms-value="score">1082</div>'
+            '<div data-board="hemingway" data-cmp-cms-value="company">DeepSeek</div>'
+            '</div>'
+            '<div data-owner="DeepSeek" class="hidden"></div>'
+            '<div hidden="" data-cmp-cms-values="law" class="hidden">'
+            '<div data-cmp-cms-value="rank" data-board="law">1</div>'
+            '<div data-cmp-cms-value="name" data-board="law">Deepseek V4.1 Flash 1214 (Max)</div>'
+            '<div data-cmp-cms-value="score" data-board="law">44.0</div>'
+            '</div>'
+            + ergo_law +
+            "</body></html>"
+        )
+
+    tmp = tempfile.mkdtemp(prefix="surge-test-")
+    srv_dir = os.path.join(tmp, "www")
+    os.makedirs(srv_dir, exist_ok=True)
+    with open(os.path.join(srv_dir, "benchmarks.html"), "w") as f:
+        f.write(make_html(include_ergo=True))
+    url, shutdown = serve(srv_dir)
+    env = dict(os.environ, AIMBOT_CACHE_DIR=os.path.join(tmp, "cache"))
+    try:
+        out = os.path.join(tmp, "surge.json")
+        r = subprocess.run([path, "--url", url + "/benchmarks.html", "--out", out, "--refresh"],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        eq(r.returncode, 0, "fetch-surge exited 0: %s" % r.stderr)
+        doc = json.load(open(out))
+        boards = doc.get("boards") or {}
+        eq(sorted(boards.keys()), ["hemingway", "law", "sudo-l7", "tuesday"],
+           "populated boards captured: %r" % sorted(boards.keys()))
+        tue = boards["tuesday"]["models"]
+        eq(tue["DeepSeek V4.1 Flash 1214 (Max)"]["score"], 61.4, "tuesday score parsed")
+        eq(tue["DeepSeek V4.1 Flash 1214 (Max)"]["model"], "DeepSeek V4.1 Flash 1214", "tuesday base model")
+        eq(tue["Ergo 1.0 (Max)"]["model"], "Ergo 1.0", "ergo base model on tuesday")
+        law = boards["law"]["models"]
+        eq(law["Amazon Ergo 1.0 (Max)"]["model"], "Ergo 1.0", "leading vendor prefix stripped for cross-board join")
+        eq(law["Amazon Ergo 1.0 (Max)"]["company"], "Amazon", "data-owner populates company on hidden-first boards")
+        eq(boards["hemingway"]["models"]["DeepSeek V4.1 Flash 1214 (Max)"]["score"], 1082.0, "elo score parsed")
+
+        # second fetch drops Ergo: capture.carry must retain it as delisted
+        with open(os.path.join(srv_dir, "benchmarks.html"), "w") as f:
+            f.write(make_html(include_ergo=False))
+        r2 = subprocess.run([path, "--url", url + "/benchmarks.html", "--out", out, "--refresh"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        eq(r2.returncode, 0, "second fetch exited 0: %s" % r2.stderr)
+        doc2 = json.load(open(out))
+        eq("Ergo 1.0 (Max)" in doc2["boards"]["tuesday"]["models"], True, "dropped model carried on tuesday")
+        eq(bool(doc2["boards"]["tuesday"]["models"]["Ergo 1.0 (Max)"].get("delisted")), True, "carried model marked delisted")
+        eq("Amazon Ergo 1.0 (Max)" in doc2["boards"]["law"]["models"], True, "dropped model carried on law")
+    finally:
+        shutdown()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+@test
+def surge_facets_emit_expected_keys_and_provenance():
+    """analyze-usecase turns surge.json boards into surge.* facets with score/elo units."""
+    au = load_script_with_research("analyze_usecase_surge", "analyze-usecase")
+    board = {
+        "source": "https://surgehq.ai/benchmarks",
+        "boards": {
+            "tuesday": {
+                "label": "tuesday@work index",
+                "url": "https://surgehq.ai/benchmarks",
+                "models": {
+                    "DeepSeek V4.1 Flash 1214 (Max)": {"model": "DeepSeek V4.1 Flash 1214", "score": 61.4, "rank": 5},
+                },
+            },
+            "sudo-l7": {
+                "label": "sudo l7",
+                "url": "https://surgehq.ai/benchmarks/sudo-l7",
+                "models": {
+                    "DeepSeek V4.1 Flash 1214 (Max)": {"model": "DeepSeek V4.1 Flash 1214", "score": 48.5, "rank": 3},
+                },
+            },
+            "hemingway": {
+                "label": "hemingway bench",
+                "url": "https://surgehq.ai/benchmarks/hemingway-bench",
+                "models": {
+                    "DeepSeek V4.1 Flash 1214 (Max)": {"model": "DeepSeek V4.1 Flash 1214", "score": 1082.0, "rank": 4},
+                },
+            },
+            "law": {
+                "label": "dayjob law",
+                "url": "https://surgehq.ai/benchmarks/dayjob-law",
+                "models": {
+                    "Deepseek V4.1 Flash 1214 (Max)": {"model": "DeepSeek V4.1 Flash 1214", "score": 44.0, "rank": 6},
+                },
+            },
+        },
+    }
+    got = au.surge_facets(board, {"surge": "DeepSeek V4.1 Flash 1214"})
+    eq(sorted(got.keys()), ["surge.hemingway", "surge.law", "surge.sudo_l7", "surge.tuesday"],
+       "all populated Surge boards emitted")
+    eq(got["surge.sudo_l7"]["value"], 48.5, "sudo-l7 score preserved")
+    eq(got["surge.sudo_l7"]["unit"], "score", "sudo-l7 uses score unit")
+    eq(got["surge.hemingway"]["unit"], "elo", "hemingway uses elo unit")
+    eq(got["surge.tuesday"]["group"], "surge ai", "group label matches")
+    eq(got["surge.law"]["ref"]["url"], "https://surgehq.ai/benchmarks/dayjob-law", "per-board URL attached")
+
+
+@test
+def build_viewer_attaches_openevals_measured_facets_to_rungs():
+    """build-viewer.repo_rows attaches exact per-rung OpenEvals scores as measured_facets."""
+    bv = load_script("build_viewer_oe_rungs", os.path.join(ROOT, "scripts", "build-viewer"))
+    oe_rungs = {
+        "unsloth/DeepSeek-V4.1-Flash-1214-GGUF": {
+            "UD-IQ2_XXS": {"index": 77.65, "deepswe": 75.2, "tb21": 80.1, "tb41": 34.3, "effort": "high"},
+        },
+    }
+    rows, _ = bv.repo_rows(
+        {"repos": [{"repo": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF", "files": {}}]},
+        {"unsloth/DeepSeek-V4.1-Flash-1214-GGUF": {"UD-IQ2_XXS": 160 << 30, "UD-IQ1_M": 137 << 30}},
+        openevals_rungs=oe_rungs,
+    )
+    by_q = {a["quant"]: a for a in rows[0]["available"]}
+    eq(by_q["UD-IQ2_XXS"].get("measured_facets"),
+       {"openevals.index": 77.65, "openevals.deepswe": 75.2, "openevals.tb21": 80.1, "openevals.tb41": 34.3},
+       "measured rung gets exact openevals measured_facets")
+    eq("measured_facets" in by_q["UD-IQ1_M"], False, "unmeasured rung omits measured_facets")
+
+
+@test
+def engram_and_ngram_sidecars_are_not_offered_as_rungs():
+    """swappable engram/ngram lookup table sidecars must never be tagged as model rungs."""
+    got = sizes_of([
+        {"path": "DeepSeek-V4.1-Flash-1214-Engram-IQ4_NL.gguf", "size": 103},
+        {"path": "DeepSeek-V4.1-Flash-1214-GSQ-RCO-IQ2_XXS-00001-of-00002.gguf", "size": 65},
+        {"path": "DeepSeek-V4.1-Flash-1214-GSQ-RCO-IQ2_XXS-00002-of-00002.gguf", "size": 65},
+        {"path": "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf", "size": 20},
+        {"path": "ngram/Qwen4-35B-A3B-ngram-BF16.gguf", "size": 38},
+    ])
+    eq(got.get("IQ2_XXS"), 130, "real sharded rung kept: %r" % got)
+    eq("IQ4_NL" in got, False, "engram sidecar is not an IQ4_NL rung: %r" % got)
+    eq("Q8_0" in got, False, "ngram Q8_0 sidecar is not a Q8_0 rung: %r" % got)
+    eq("BF16" in got, False, "ngram BF16 sidecar is not a BF16 rung: %r" % got)
+    eq(got.get("engram:IQ4_NL"), 103, "engram sidecar tagged with engram: prefix")
+    bv = load_script("build_viewer_engram", os.path.join(ROOT, "scripts", "build-viewer"))
+    rows, _ = bv.repo_rows({"repos": [{"repo": "fixture/Repo", "files": {}}]}, {"fixture/Repo": got})
+    eq([a["quant"] for a in rows[0]["available"]], ["IQ2_XXS"],
+       "build-viewer omits engram and ngram sidecars from available rungs")
 
 
 def _run_case(idx):

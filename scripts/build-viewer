@@ -169,10 +169,10 @@ def rendered_verdict(block, facets, other=None):
 # separate model that ships in the model's repo, and `dspark` is 10.5gib of
 # deepseek v4 flash's -- offered as a quant it looks like the bargain of the
 # roster and is not the model at all.
-NOT_A_QUANT = re.compile(r"^(mmproj|mtp|dspark|dflash|eagle3|imatrix)|\.gguf$", re.I)
+NOT_A_QUANT = re.compile(r"^(mmproj|mtp|dspark|dflash|eagle3|imatrix|engram|ngram)|\.gguf$", re.I)
 # the same list without the `.gguf` half, for the ladders that are keyed by
 # filename on purpose
-SIDECAR_NAME = re.compile(r"^(mmproj|mtp|dspark|dflash|eagle3|imatrix)", re.I)
+SIDECAR_NAME = re.compile(r"^(mmproj|mtp|dspark|dflash|eagle3|imatrix|engram|ngram)", re.I)
 
 # WHICH FACETS THE QUANTIZATION CURVE APPLIES TO, AND HOW.
 #
@@ -210,6 +210,7 @@ QUANT_EVIDENCE = [
       "livebench2.coding", "livebench2.long_agentic",
       "seal.swe_atlas", "seal.swe_bench_pro_v2",
       "openevals.index", "openevals.deepswe", "openevals.tb21", "openevals.tb41",
+      "surge.sudo_l7",
       "card.deepswe", "card.frontiercode", "card.frontierswe",
       "card.livecodebench", "card.scicode",
       "card.swebench_pro", "card.swebench_verified", "card.terminalbench",
@@ -243,6 +244,7 @@ QUANT_EVIDENCE = [
       "epoch.proofbench",
       "livebench.math", "livebench.reasoning", "livebench2.reasoning",
       "openevals.ple",
+      "surge.riemann", "surge.newtonometry",
       "card.aime", "card.critpt", "card.gpqa", "card.hle"]),
 
     ("longrun", True, 1.1,
@@ -258,13 +260,15 @@ QUANT_EVIDENCE = [
       "epoch.forecastbench", "epoch.posttrainbench",
       "epoch.rli", "epoch.surface_evolver_bench",
       "epoch.weirdml", "epoch.weirdml_v3",
-      "livebench2.research", "card.gdpval"]),
+      "livebench2.research", "card.gdpval",
+      "surge.gdp_pdf", "surge.gdp_xlsx", "surge.law", "surge.tax",
+      "surge.accounting", "surge.healthcare", "surge.finance"]),
 
     ("tools", True, 1.0,
      "tool calling outside software follows the same multi-step agentic loop "
      "as software tools (exponent 1.0)",
      ["aa4.tau2", "aa4.tau_banking", "epoch.osworld_2",
-      "seal.mcp_atlas",
+      "seal.mcp_atlas", "surge.corecraft",
       "card.tau2", "card.osworld"]),
 
     ("recall", True, 0.9,
@@ -281,6 +285,7 @@ QUANT_EVIDENCE = [
      "instruction following degrades milder at 4-bit than multi-step reasoning "
      "(exponent 0.85) before dropping below 3-bit",
      ["aa4.ifbench", "livebench.if", "seal.multichallenge",
+      "surge.complexif", "surge.handbook",
       "card.ifbench", "card.ifeval"]),
 
     ("rubric", False, 0.0,
@@ -293,13 +298,13 @@ QUANT_EVIDENCE = [
      "and never touched a vision tower, which is often left at full precision anyway",
      ["aa4.mmmu_pro", "card.mmmu", "card.mmmu_pro",
       "epoch.furniture_assembly", "epoch.geobench",
-      "livebench2.browser", "livebench2.design"]),
+      "livebench2.browser", "livebench2.design", "surge.chartography"]),
 
     ("composite", False, 0.0,
      "a composite of the others, so discounting it would apply the curve "
      "again on top of components it does not cover",
      ["aa4.intelligence", "aa5.intelligence", "aa-cyber.index",
-      "livebench.score", "livebench2.score"]),
+      "livebench.score", "livebench2.score", "surge.tuesday"]),
 
     ("elo", False, 0.0,
      "an elo. a retention multiplier means `keep this fraction of the measured "
@@ -307,7 +312,8 @@ QUANT_EVIDENCE = [
      "x0.93 on 1435 subtracts 101 points -- wider than this registry's whole "
      "spread -- while the same multiplier on 1408 subtracts 10",
      ["lmarena.rating", "lmarena.webdev", "lmarena.agent", "aa5.gdpval_elo",
-      "card.gdpval_elo", "epoch.webdev_arena"]),
+      "card.gdpval_elo", "epoch.webdev_arena",
+      "surge.hemingway", "surge.antidote"]),
 
     ("opinion", False, 0.0,
      "people talking, not a score",
@@ -625,6 +631,10 @@ GROUPS = [
      "leaderboards (SWE Atlas, SWE-bench Pro v2, MultiChallenge, MCP Atlas)."),
     ("openevals", "OpenEvals Local LLM Leaderboard running exact GGUF quants and base "
      "checkpoints under the Pi harness on DeepSWE-113, Terminal-Bench 2.1/4.1, and PLE."),
+    ("surge ai", "Surge AI's Tuesday@Work Index and sixteen specialist evals spanning "
+     "systems engineering (SUDO L7), enterprise tool use (CoreCraft), math/physics "
+     "(Riemann, Newtonometry), chart vision, long-horizon work (GDP PDF/XLSX, "
+     "DayJob Law/Tax/Accounting/Healthcare/Finance), and writing Elo."),
     ("livebench", "23 graded tasks with published answer keys across seven categories. "
      "scores reflect hosted endpoints; local GGUF performance is estimated separately."),
     ("verdict", "JevBench public items measured through the quantized gguf served locally, "
@@ -1181,7 +1191,7 @@ def enrich_runtime(rt, prs):
 
 
 def repo_rows(model, sizes, known_quants=(), voices=None, unnamed=None,
-              tensors=None, repo=None, prs=None):
+              tensors=None, repo=None, prs=None, openevals_rungs=None):
     """Each of the model's repos, with every rung it publishes and what each weighs.
 
     A rung also carries whether a stock llama.cpp can load it. The ladder is
@@ -1319,6 +1329,14 @@ def repo_rows(model, sizes, known_quants=(), voices=None, unnamed=None,
                 a["runtime"] = enrich_runtime(rendered_notes(facts["runtime"], r["repo"], keys), prs)
             if a.get("file") in paths:
                 a["file"] = paths[a["file"]]
+            oe_repo = (openevals_rungs or {}).get(r["repo"]) or {}
+            oe_hit = oe_repo.get(a["quant"]) or oe_repo.get(a.get("file") or "")
+            if oe_hit:
+                mf = {"openevals.%s" % ax: oe_hit[ax]
+                      for ax in ("index", "deepswe", "tb21", "tb41", "ple")
+                      if oe_hit.get(ax) is not None}
+                if mf:
+                    a["measured_facets"] = mf
             named.append(a)
         row["available"] = named
         out.append(row)
@@ -1888,7 +1906,8 @@ def build_model(repo, model, ctx):
             facts["experts_active"] = base_facts["experts_active"]
     rows, _ = repo_rows(model, ctx["sizes"], ctx["known_quants"],
                         ctx["voices"], ctx.setdefault("unnamed", []),
-                        ctx["tensors"], repo, ctx.get("prs"))
+                        ctx["tensors"], repo, ctx.get("prs"),
+                        ctx.get("openevals_rungs"))
     ac = audiocpp_block(repo, model, ctx["audiocpp"], ctx["tensors"])
     if ac:
         # a pinned file no package downloads from is one audio.cpp does not read
@@ -2098,6 +2117,7 @@ def build():
            "unsloth": load_json("unsloth-support"),
            "probes": load_json("template-probes"),
            "usecase": load_json("usecase"), "cards": load_json("model-cards"),
+           "openevals_rungs": (load_json("openevals").get("rungs") or {}),
            "known_quants": set(support.get("quants") or []),
            "prs": support.get("prs") or {},
            "hub_days": hub_days(load_json("hf-catalog")),

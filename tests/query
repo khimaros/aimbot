@@ -326,7 +326,9 @@ def lazy_tables_fit_qwen38_flash_next_q8_at_192g_and_no_lazy_drops_it():
                        "192g lazy off")
     r_off = json.loads(aimbot(*base, "--no-lazy", "--json").stdout)
     flash_off = next(r for r in r_off["rows"] if r["repo"] == "Qwen/Qwen3.8-Flash-Next")
-    eq(flash_off["rung"]["quant"], "UD-Q6_K_XL", "no-lazy falls back to UD-Q6_K_XL")
+    eq(flash_off["rung"]["repo"], "ggml-org/Qwen3.8-Flash-Next-GGUF",
+       "no-lazy drops unsloth 188g Q8_0 and falls back to ggml-org 153.5g Q8_0")
+    eq("-l" in flash_off["size"]["text"], False, "no-lazy size cell has no lazy offload marker")
 
 
 @test

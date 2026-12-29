@@ -67,6 +67,7 @@ weights:
   seal.multichallenge: 0.0
   seal.mcp_atlas: 0.0
   openevals.*: 0.0
+  surge.*: 0.0
   lmarena.webdev: 0.0
   lmarena.agent: 0.0
   community.elo: 0.05
@@ -199,21 +200,21 @@ presets:
     gbench.oneshot: 0.20
     gbench.agentic: 0.15
     seal.swe_atlas: 0.10
-    swerebench.resolved: 0.05
+    surge.sudo_l7: 0.05
     card.*: 0.05
-    community.*: 0.05
+    community.elo: 0.05
 - k: agentic
   title: agentic and tool use
   weights:
     aa5.terminalbench_v41: 0.25
-    aa4.terminalbench: 0.10
+    aa4.terminalbench: 0.05
     aa5.automationbench: 0.15
-    aa4.tau2: 0.05
+    surge.corecraft: 0.10
     gbench.agentic: 0.20
     lmarena.agent: 0.10
     seal.mcp_atlas: 0.05
     aa5.mlcr: 0.05
-    community.*: 0.05
+    community.elo: 0.05
 - k: ml
   title: ml development and kernels
   weights:
@@ -239,23 +240,33 @@ presets:
 - k: research
   title: research and knowledge work
   weights:
-    aa5.briefcase: 0.20
+    aa5.briefcase: 0.15
     aa5.gdp_pdf: 0.15
-    aa5.automationbench: 0.15
+    aa5.automationbench: 0.10
     aa5.omniscience_index: 0.15
     aa5.non_hallucination: 0.10
-    aa5.hle_diamond: 0.15
+    aa5.hle_diamond: 0.10
     aa5.mlcr: 0.05
-    aa4.lcr: 0.05
+    surge.gdp_xlsx: 0.10
+    surge.law: 0.05
+    surge.finance: 0.05
 - k: chat
   title: chat and general assistant
   weights:
     lmarena.rating: 0.35
     seal.multichallenge: 0.15
+    surge.complexif: 0.10
     aa5.non_hallucination: 0.20
-    aa5.omniscience: 0.10
+    aa5.omniscience: 0.05
     aa5.hle_diamond: 0.10
-    community.*: 0.10
+    community.elo: 0.05
+- k: writing
+  title: writing and prose
+  weights:
+    surge.hemingway: 0.35
+    surge.antidote: 0.30
+    lmarena.rating: 0.25
+    epoch.lech_mazur_writing: 0.10
 - k: factual
   title: factual and careful
   weights:
@@ -269,11 +280,12 @@ presets:
   title: science and math
   weights:
     aa5.hle_diamond: 0.25
-    aa4.hle: 0.10
     aa4.gpqa: 0.20
     aa5.critpt_hard: 0.15
     aa5.terminalbench_science: 0.15
     epoch.frontiermath_tiers_1_3_v2: 0.15
+    surge.riemann: 0.05
+    surge.newtonometry: 0.05
 - k: longctx
   title: long documents
   weights:
@@ -283,6 +295,11 @@ presets:
   title: third-party measurement only
   base: true
   drop_prefixes: [card, community, reviews]
+- k: openevals
+  title: openevals local agentic
+  weights:
+    openevals.index: 0.70
+    openevals.tb41: 0.30
 - k: aa5
   title: artificial analysis v5
   weights:

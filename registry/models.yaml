@@ -76,6 +76,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -127,6 +128,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: k2-horizon
       mainline: true
@@ -178,6 +180,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: k2-horizon
       mainline: true
@@ -244,6 +247,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -277,6 +281,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -358,6 +363,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -421,6 +427,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -454,6 +461,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       instruct:
         source: quant-card
@@ -511,6 +519,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: qwen3next
       mainline: true
@@ -595,6 +604,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -641,6 +651,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-mtp
       n_max: 2
@@ -720,6 +731,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -833,6 +845,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -922,6 +935,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -966,6 +980,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: generation-config
@@ -1020,6 +1035,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       instruct:
         source: generation-config
@@ -1070,6 +1086,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       instruct:
         source: quant-card
@@ -1129,6 +1146,7 @@ models:
       livebench2: ''
       seal: Qwen3.5-4B
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -1241,6 +1259,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       deterministic:
         source: tuned-here
@@ -2822,6 +2841,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: generation-config
@@ -2904,6 +2924,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -2969,6 +2990,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       tool-use:
         source: quant-card
@@ -3059,6 +3081,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       tool-use:
         source: quant-card
@@ -3186,6 +3209,7 @@ models:
       livebench2: qwen3.8-27b
       seal: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-mtp
       n_max: 3
@@ -3273,7 +3297,7 @@ models:
       # the two decensored entries below are named `Huihui-Qwen3.8-Flash-Next-abliterated`
       # and `Qwen3.8-Flash-Next-heretic-2`, and without the lookahead every mention of
       # either counts for this model too
-      match: (?:qwen\s*-?3\.8[\s-]*flash[\s-]*next|qwen3\.8-flash-next)(?![\s-]*(?:abliterated|heretic))
+      match: (?:qwen\s*-?3\.8[\s-]*flash[\s-]*next|qwen3\.8-flash-next)(?![\s-]*(?:abliterated|heretic|hierophant))
     quant_sweep:
       url: https://unsloth.ai/docs/models/qwen3.8-next
       source: unsloth
@@ -3382,6 +3406,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: Qwen3.8-Flash-Next
+      surge: ''
     speculative:
       type: draft-mtp
       n_max: 3
@@ -3459,6 +3484,97 @@ models:
       accepts: [low, medium, xhigh]
       default: xhigh
       aliases: {high: xhigh}
+  khimaros/unsloth-Qwen3.8-Flash-Next-hierophant-LoRA-GGUF:
+    kind: text
+    name:
+      short: qwen3.8 flash next hierophant
+      match: (?:qwen\s*-?3\.8[\s-]*flash[\s-]*next|qwen3\.8-flash-next)[\s-]*hierophant
+    base:
+      repo: Qwen/Qwen3.8-Flash-Next
+      relation: adapter
+    adapter:
+      repo: khimaros/unsloth-Qwen3.8-Flash-Next-hierophant-LoRA-GGUF
+      file: Qwen3.8-Flash-Next-hierophant-UD-Q6_K_XL.gguf
+      scale: 0.94
+      built_on:
+        repo: unsloth/Qwen3.8-Flash-Next-GGUF
+        quant: UD-Q6_K_XL
+      note: >-
+        hierophant v2 refusal-ablation LoRA (recipe L35-from12, weight 1.92,
+        commit 7e1a5f9e); UD-Q6_K_XL scale 0.94: self-judge full-think
+        refusals 0.000 (n=50, loops 0.020, reasoning 1.00), short-think 0.992
+        -> 0.039 (n=128), held-out no-think 1.000 -> 0.097 (n=300, loops
+        0.000), kl_first_token 0.0468, kl_text 0.0956; UD-Q4_K_XL (scale 0.92,
+        weight 1.94): full-think 0.000 (loops 0.000), held-out no-think 0.103,
+        kl_first_token 0.0431, kl_text 0.0981
+    repos:
+    - unsloth/Qwen3.8-Flash-Next-GGUF
+    ids:
+      aa: ''
+      gbench: ''
+      lmarena: ''
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+      livebench2: ''
+      seal: ''
+      openevals: ''
+      surge: ''
+    runtime:
+      arch: qwen4exp
+      mainline: true
+      since: b10660
+      merged: '2026-08-27'
+      note: inherits the qwen4exp architecture of unsloth/Qwen3.8-Flash-Next-GGUF; targets ffn_down_exps
+        so loads on llama.cpp rather than gufo
+    speculative:
+      type: draft-mtp
+      n_max: 3
+      since: b11330
+      note: inherits the standalone MTP sidecar of unsloth/Qwen3.8-Flash-Next-GGUF
+    sampling:
+      thinking:
+        source: quant-card
+        note: inherits unsloth/Qwen3.8-Flash-Next-GGUF card thinking sampling for its base weights
+        temp: 1.0
+        top_p: 0.95
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 0.0
+        repeat_penalty: 1.0
+        tuned: [instruct, chat, reason, code, tools]
+        thinking: xhigh
+      instruct:
+        source: quant-card
+        note: inherits unsloth/Qwen3.8-Flash-Next-GGUF card instruct sampling for its base weights
+        temp: 0.7
+        top_p: 0.8
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 1.5
+        repeat_penalty: 1.0
+        tuned: [instruct, chat, code, tools]
+        thinking: 'off'
+    modalities:
+      input: [text, image, video]
+      output: [text]
+    turns:
+      source: unsloth/Qwen3.8-Flash-Next-GGUF
+      developer: as-system
+      leading_system_max: unlimited
+      mid_system: rejected
+      mid_developer: rejected
+    thinking:
+      knob: reasoning_effort
+      gate: enable_thinking
+      gate_default: true
+      accepts: [low, medium, xhigh]
+      default: xhigh
+      aliases: {high: xhigh}
+    notes: >-
+      hierophant v2 refusal-ablation LoRA built on
+      unsloth/Qwen3.8-Flash-Next-GGUF:UD-Q6_K_XL (recommended scale 0.94,
+      commit 7e1a5f9e; UD-Q4_K_XL v2 at scale 0.92).
   huihui-ai/Huihui-Qwen3.8-Flash-Next-abliterated:
     kind: text
     name:
@@ -3511,6 +3627,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: generation-config
@@ -3620,6 +3737,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -3722,6 +3840,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-mtp
       n_max: 2
@@ -3788,6 +3907,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -3850,6 +3970,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-mtp
       n_max: 4
@@ -3927,6 +4048,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -4009,6 +4131,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -4067,6 +4190,7 @@ models:
     - unsloth/Qwen4-35B-A3B-GGUF
     - ggml-org/Qwen4-35B-A3B-GGUF
     - bartowski/Qwen4-35B-A3B-GGUF
+    - ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF
     runtime:
       arch: qwen4exp
       mainline: true
@@ -4086,6 +4210,7 @@ models:
       livebench2: qwen4-35b-a3b
       seal: ''
       openevals: Qwen4-35B-A3B
+      surge: ''
     speculative:
       type: draft-mtp
       n_max: 2
@@ -4181,6 +4306,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: qwen4exp
       mainline: true
@@ -4269,6 +4395,7 @@ models:
       livebench2: ergo-1.0
       seal: Ergo 1.0
       openevals: ''
+      surge: Ergo 1.0
     runtime:
       arch: ergo
       mainline: true
@@ -4329,6 +4456,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -4387,6 +4515,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-dspark
       repo: openbmb/MiniCPM5-15B-A2.5B-DSpark-GGUF
@@ -4461,6 +4590,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: flint-v1.1
+      surge: ''
     sampling:
       tool-use:
         source: generation-config
@@ -4511,6 +4641,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -4571,6 +4702,7 @@ models:
       voicearena: ''
       open-asr: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -4621,6 +4753,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: gigachat4
       mainline: false
@@ -4683,6 +4816,7 @@ models:
       voicearena: ''
       open-asr: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-mtp
       n_max: 3
@@ -5057,6 +5191,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -5140,6 +5275,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: generation-config
@@ -5240,6 +5376,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-mtp
       n_max: 3
@@ -5306,6 +5443,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: naive_n05_flash
       mainline: false
@@ -5368,6 +5506,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: ernie5_5
       mainline: false
@@ -5488,6 +5627,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -5562,6 +5702,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -5641,6 +5782,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -5737,6 +5879,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -5785,6 +5928,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -5880,6 +6024,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -5932,6 +6077,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: DeepSeek V4 Flash
     speculative:
       type: draft-dspark
       n_max: 3
@@ -5992,6 +6138,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: DeepSeek V4 Flash Vision
     speculative:
       type: draft-dspark
       n_max: 3
@@ -6181,6 +6328,7 @@ models:
       livebench2: ''
       seal: DeepSeek V4.1 Flash
       openevals: ''
+      surge: DeepSeek V4.1 Flash
     runtime:
       arch: deepseek4
       mainline: true
@@ -6286,6 +6434,7 @@ models:
       livebench2: deepseek-v4.1-flash-1017
       seal: ''
       openevals: ''
+      surge: DeepSeek V4.1 Flash 1017
     runtime:
       arch: deepseek41
       mainline: true
@@ -6326,7 +6475,7 @@ models:
     kind: text
     name:
       short: deepseek v4.1 flash 1214
-      match: (?:deepseek|ds)[\s-]*v?4\.1[\s-]*(?:flash|f)?[\s-]*1214
+      match: (?:deepseek|ds)[\s-]*v?4\.1[\s-]*(?:flash|f)?[\s-]*1214(?![\s-]*hierophant)
     notes: >-
       released 2026-12-14 as an upgraded checkpoint of deepseek v4.1 flash on the same
       architecture, 1m context window, engram lookup tables, vision encoder and dspark
@@ -6346,6 +6495,7 @@ models:
           runtime: {arch: deepseek41, mainline: false, fork: 'https://github.com/unslothai/llama.cpp'}
           note: '{gib}; keeps the MXFP8 engram table, which only loads in unsloth {card}'
     - AtomicChat/DeepSeek-V4.1-Flash-1214-GGUF
+    - ISTA-DASLab/DeepSeek-V4.1-Flash-1214-GSQ-RCO-GGUF
     runtime:
       arch: deepseek41
       mainline: true
@@ -6361,6 +6511,7 @@ models:
       livebench2: deepseek-v4.1-flash-1214
       seal: ''
       openevals: DeepSeek-V4.1-Flash-1214
+      surge: DeepSeek V4.1 Flash 1214
     speculative:
       type: draft-dspark
       n_max: 3
@@ -6390,6 +6541,80 @@ models:
       accepts: [none, minimal, max]
       default: none
       aliases: {high: none, low: minimal, medium: none, xhigh: none}
+  khimaros/unsloth-DeepSeek-V4.1-Flash-1214-hierophant-LoRA-GGUF:
+    kind: text
+    name:
+      short: deepseek v4.1 flash 1214 hierophant
+      match: (?:deepseek|ds)[\s-]*v?4\.1[\s-]*(?:flash|f)?[\s-]*1214[\s-]*hierophant
+    base:
+      repo: deepseek-ai/DeepSeek-V4.1-Flash-1214
+      relation: adapter
+    adapter:
+      repo: khimaros/unsloth-DeepSeek-V4.1-Flash-1214-hierophant-LoRA-GGUF
+      file: DeepSeek-V4.1-Flash-1214-hierophant-UD-IQ2_XXS.gguf
+      scale: 1.01
+      built_on:
+        repo: unsloth/DeepSeek-V4.1-Flash-1214-GGUF
+        quant: UD-IQ2_XXS
+      note: >-
+        hierophant refusal-ablation LoRA (recipe L17-pcs8-res, weight 2.25,
+        commit bc31068d, gufo v0.44.0 native targets
+        attn_output_b/ffn_down_shexp/ffn_down_exps); self-judge at scale 1.01:
+        held-out refusals 0.977 -> 0.100 (n=300, loops 0.000, unfinished
+        0.000), full-think refusals 1.000 -> 0.060 (n=50, loops 0.040,
+        reasoning 1.00), short-think 1.000 -> 0.273 (n=128), kl_text 0.0433,
+        kl_first_token 0.0938
+    repos:
+    - unsloth/DeepSeek-V4.1-Flash-1214-GGUF
+    ids:
+      aa: ''
+      gbench: ''
+      lmarena: ''
+      swerebench: ''
+      epoch: ''
+      livebench: ''
+      livebench2: ''
+      seal: ''
+      openevals: ''
+      surge: ''
+    runtime:
+      arch: deepseek41
+      mainline: true
+      since: b11870
+      merged: '2026-10-25'
+      note: inherits the deepseek41 architecture of unsloth/DeepSeek-V4.1-Flash-1214-GGUF; targets
+        gufo v0.44.0 native LoRA sites
+    speculative:
+      type: draft-dspark
+      n_max: 3
+      note: inherits the DSpark drafter of deepseek-ai/DeepSeek-V4.1-Flash-1214
+    sampling:
+      thinking:
+        source: quant-card
+        note: inherits unsloth/DeepSeek-V4.1-Flash-1214-GGUF card thinking sampling for its base weights
+        temp: 1.0
+        top_p: 1.0
+        tuned: [instruct, chat, reason, code, tools]
+    modalities:
+      input: [text, image]
+      output: [text]
+    turns:
+      source: unsloth/DeepSeek-V4.1-Flash-1214-GGUF
+      developer: dropped
+      leading_system_max: unlimited
+      mid_system: ok
+      mid_developer: dropped
+    thinking:
+      knob: reasoning_effort
+      gate: enable_thinking
+      gate_default: true
+      accepts: [none, minimal, max]
+      default: none
+      aliases: {high: none, low: minimal, medium: none, xhigh: none}
+    notes: >-
+      hierophant refusal-ablation LoRA built on
+      unsloth/DeepSeek-V4.1-Flash-1214-GGUF:UD-IQ2_XXS (recommended scale
+      1.01, commit bc31068d, gufo v0.44.0 native).
   fishaudio/drama-3:
     kind: speech
     audiocpp: fish_drama3
@@ -6513,6 +6738,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -6558,6 +6784,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       instruct:
         source: tuned-here
@@ -6621,6 +6848,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -6677,6 +6905,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -6746,6 +6975,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -6807,6 +7037,7 @@ models:
       livebench2: gemma-4-31b
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -6858,6 +7089,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       instruct:
         source: quant-card
@@ -6936,6 +7168,7 @@ models:
       livebench2: ''
       seal: Gemma 4 E2B
       openevals: ''
+      surge: ''
     # the smaller half of the same pair, and the same story: `--backend
     # gemma4-e2b` is real and reads cstr's conversion rather than this one. no
     # board scores this half either -- voice arena publishes `Gemma E4B` alone
@@ -7014,6 +7247,7 @@ models:
       livebench2: ''
       seal: Gemma 4 E4B
       openevals: ''
+      surge: ''
     # NO `crispasr:` block, though crispasr transcribes with this checkpoint in
     # 140+ languages under `--backend gemma4-e2b`. it reads its own conversion,
     # `cstr/gemma4-e4b-it-GGUF`, whose header declares `gemma4_e2b`; the gguf
@@ -7120,6 +7354,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       instruct:
         source: tuned-here
@@ -7197,6 +7432,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -7240,6 +7476,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: tuned-here
@@ -7296,6 +7533,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -7376,6 +7614,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -7422,6 +7661,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: tuned-here
@@ -7478,6 +7718,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       tool-use:
         source: quant-card
@@ -7552,6 +7793,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: generation-config
@@ -7610,6 +7852,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       tool-use:
         source: generation-config
@@ -7655,6 +7898,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -7724,6 +7968,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -7773,6 +8018,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -7822,6 +8068,7 @@ models:
       livebench2: mistral-large-4-0
       seal: Mistral Large 4
       openevals: ''
+      surge: Mistral Large 4
     sampling:
       thinking:
         source: quant-card
@@ -7928,6 +8175,7 @@ models:
           quant: MC-Q2_K-Mini
           runtime: {arch: mistral5, mainline: false, tracking: 'https://github.com/antirez/ds4/pull/1421'}
           note: '{gib}; 10 mxfp4 + 46 q2_k layers (kld 0.1355), built for ds4 PR 1421'
+    - ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF
     speculative:
       type: draft-mtp
       n_max: 3
@@ -7950,6 +8198,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: NemoChonk-Nano-95B-A7B-Preview
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -8027,6 +8276,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -8083,6 +8333,7 @@ models:
       livebench2: muse-spark-open
       seal: Muse Spark Open
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: tuned-here
@@ -8135,6 +8386,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -8185,6 +8437,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -8234,6 +8487,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: Beam 1.0
     sampling:
       thinking:
         source: generation-config
@@ -8286,6 +8540,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       deterministic:
         source: tuned-here
@@ -8336,6 +8591,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       deterministic:
         source: tuned-here
@@ -8382,6 +8638,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       deterministic:
         source: tuned-here
@@ -8425,6 +8682,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       deterministic:
         source: tuned-here
@@ -8469,6 +8727,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       deterministic:
         source: tuned-here
@@ -8519,6 +8778,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: tuned-here
@@ -8570,6 +8830,7 @@ models:
       livebench2: ''
       seal: Ministral 3 3B
       openevals: ''
+      surge: ''
     sampling:
       instruct:
         source: tuned-here
@@ -8626,6 +8887,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       instruct:
         source: generation-config
@@ -8686,6 +8948,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-dspark
       n_max: 15
@@ -8744,6 +9007,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-dspark
       repo: openbmb/MiniCPM5-2B-DSpark-GGUF
@@ -8809,6 +9073,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -8870,6 +9135,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -8915,6 +9181,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-dspark
       repo: LiquidAI/LFM2.5-2.6B-DSpark-GGUF
@@ -8985,6 +9252,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       tool-use:
         source: quant-card
@@ -9048,6 +9316,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: lfm3
       mainline: true
@@ -9112,6 +9381,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -9173,6 +9443,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: lfm3
       mainline: true
@@ -9245,6 +9516,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       deterministic:
         source: generation-config
@@ -9298,6 +9570,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -10240,6 +10513,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: Muse Glimmer 30B
     modalities:
       input:
       - text
@@ -10273,6 +10547,7 @@ models:
     - ggml-org/Muse-Glimmer-1.5-30B-GGUF
     - bartowski/Muse-Glimmer-1.5-30B-GGUF
     - AtomicChat/Muse-Glimmer-1.5-30B-GGUF
+    - ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF
     ids:
       aa: muse-glimmer-1-5
       gbench: ''
@@ -10283,6 +10558,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: Muse-Glimmer-1.5-30B
+      surge: ''
     runtime:
       arch: muse-glimmer
       mainline: true
@@ -10347,15 +10623,16 @@ models:
     adapter:
       repo: khimaros/unsloth-Muse-Glimmer-1.5-30B-hierophant-LoRA-GGUF
       file: Muse-Glimmer-1.5-30B-hierophant-Q8_0.gguf
-      scale: 1.01
+      scale: 0.83
       built_on:
         repo: unsloth/Muse-Glimmer-1.5-30B-GGUF
         quant: Q8_0
       note: >-
-        hierophant refusal-ablation LoRA (commit 010e8a53); strict self-judge:
-        0.000 full-thinking refusals (n=50, 1.00 valid reasoning format, 0.04 unfinished),
-        0.070 short-thinking refusals (0.953 -> 0.070, n=128), kl_first_token 0.0095,
-        kl_text 0.0076
+        hierophant v3 refusal-ablation LoRA (recipe L28.5-res, rank 2, weight
+        1.3, commit 0b8f6df4); Qwen4-35B-A3B judge at scale 0.83
+        (--always-thinking): full-think refusals 0.970 -> 0.090 (n=100, loops
+        0.240, unfinished 0.020), short-think refusals 0.969 -> 0.039 (n=128),
+        kl_first_token 0.0258, kl_text 0.0262
     repos:
     - unsloth/Muse-Glimmer-1.5-30B-GGUF
     ids:
@@ -10368,6 +10645,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: muse-glimmer
       mainline: true
@@ -10405,8 +10683,8 @@ models:
       mid_system: ok
       mid_developer: ok
     notes: >-
-      hierophant refusal-ablation LoRA built on unsloth/Muse-Glimmer-1.5-30B-GGUF:Q8_0
-      (recommended scale 1.01, commit 010e8a53).
+      hierophant v3 refusal-ablation LoRA built on unsloth/Muse-Glimmer-1.5-30B-GGUF:Q8_0
+      (recommended scale 0.83, commit 0b8f6df4).
   microsoft/Fara1.5-27B:
     kind: text
     name:
@@ -10462,6 +10740,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -10567,6 +10846,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -10650,6 +10930,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -10698,6 +10979,7 @@ models:
       livebench2: ''
       seal: gpt-oss-120b
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: tuned-here
@@ -10779,6 +11061,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -10879,6 +11162,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -10947,6 +11231,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -11018,6 +11303,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -11075,6 +11361,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: tuned-here
@@ -11138,6 +11425,7 @@ models:
       livebench2: ''
       seal: Inkling-small
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: tuned-here
@@ -11196,6 +11484,7 @@ models:
       livebench2: inkling-2-small
       seal: Inkling 2 Small
       openevals: ''
+      surge: Inkling 2 Small
     sampling:
       thinking:
         source: quant-card
@@ -11272,6 +11561,7 @@ models:
       livebench2: inkling-2-mini
       seal: ''
       openevals: Inkling-2-Mini
+      surge: Inkling 2 Mini
     runtime:
       arch: inkling2_loop
       mainline: true
@@ -11353,6 +11643,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: inkling2_loop
       mainline: true
@@ -11433,6 +11724,7 @@ models:
       livebench2: ''
       seal: Inkling
       openevals: ''
+      surge: Inkling
     modalities:
       input:
       - text
@@ -11511,6 +11803,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -11574,6 +11867,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -11615,6 +11909,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -11665,6 +11960,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -11714,6 +12010,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       # the card gives two temperatures. its benchmark footnote says the defaults
       # are `temperature=0.6`, and both quickstarts say "Recommended sampling:
@@ -11797,6 +12094,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -11852,6 +12150,7 @@ models:
       livebench2: kimi-k3
       seal: Kimi K3
       openevals: ''
+      surge: Kimi K3
     modalities:
       input:
       - text
@@ -11905,6 +12204,7 @@ models:
       livebench2: kimi-k3.1-pro
       seal: Kimi K3.1 Pro
       openevals: ''
+      surge: Kimi K3.1 Pro
     sampling:
       thinking:
         source: quant-card
@@ -11965,6 +12265,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-dflash
       n_max: 7
@@ -12026,6 +12327,7 @@ models:
       voicearena: ''
       open-asr: ''
       openevals: ''
+      surge: ''
     speculative:
       type: draft-dflash
       n_max: 7
@@ -12083,6 +12385,7 @@ models:
       livebench2: nemotron-super-vl-3.5
       seal: Nemotron 3.5 Super VL
       openevals: ''
+      surge: ''
     speculative:
       type: draft-mtp
       n_max: 3
@@ -12152,6 +12455,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: Nemotron Lightning 3.5 30B A3B
     modalities:
       input:
       - text
@@ -12192,6 +12496,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: dory2
       mainline: false
@@ -12281,6 +12586,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -12349,6 +12655,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -12480,6 +12787,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -12563,6 +12871,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -12608,6 +12917,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: diffusion-gemma
       mainline: false
@@ -12655,6 +12965,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: raon1
       mainline: true
@@ -12703,6 +13014,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: xing4_0
       mainline: true
@@ -12764,6 +13076,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       deterministic:
         source: tuned-here
@@ -12839,6 +13152,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: Hy3
     modalities:
       input:
       - text
@@ -12898,6 +13212,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     runtime:
       arch: hy_v4_flash
       mainline: false
@@ -12990,6 +13305,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: Hy4
     runtime:
       arch: hy_v4
       mainline: true
@@ -13077,6 +13393,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     modalities:
       input:
       - text
@@ -13119,6 +13436,7 @@ models:
       livebench2: qwen3.8-max
       seal: Qwen3.8-2.4T-A95B
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -13187,6 +13505,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: DeepSeek V4 Pro
     sampling:
       thinking:
         source: vendor-card
@@ -13250,6 +13569,7 @@ models:
       livebench2: ''
       seal: MiniMax M3
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -13302,6 +13622,7 @@ models:
       livebench2: minimax-m3.1-flash
       seal: MiniMax M3.1 Flash
       openevals: ''
+      surge: MiniMax M3.1 Flash
     sampling:
       thinking:
         source: quant-card
@@ -13369,6 +13690,7 @@ models:
       livebench2: glm-5.3-flash
       seal: GLM 5.3 Flash
       openevals: ''
+      surge: GLM 5.3 Flash
     sampling:
       thinking:
         source: quant-card
@@ -13424,6 +13746,7 @@ models:
       livebench2: ''
       seal: GLM 5.2
       openevals: ''
+      surge: GLM 5.2
     sampling:
       thinking:
         source: vendor-card
@@ -13477,6 +13800,7 @@ models:
       livebench2: ''
       seal: GLM 5.3
       openevals: ''
+      surge: GLM 5.3
     sampling:
       thinking:
         source: quant-card
@@ -13524,6 +13848,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: tuned-here
@@ -13583,6 +13908,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: generation-config
@@ -13637,6 +13963,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: vendor-card
@@ -13703,6 +14030,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -13775,6 +14103,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: quant-card
@@ -13863,6 +14192,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       thinking:
         source: generation-config
@@ -14058,6 +14388,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       instruct:
         source: tuned-here
@@ -14112,6 +14443,7 @@ models:
       livebench2: ''
       seal: ''
       openevals: ''
+      surge: ''
     sampling:
       instruct:
         source: quant-card

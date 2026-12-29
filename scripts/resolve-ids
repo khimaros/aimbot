@@ -273,6 +273,17 @@ def key_spaces(data=None, listed=False):
                 openevals.setdefault(norm(stem), cid)
     out["openevals"] = openevals
 
+    # surge ai publishes Tuesday@Work plus sixteen sub-boards with effort/tag
+    # suffixes and occasional vendor prefixes; fetch-surge strips those into
+    # `model`, so one id joins every board the checkpoint appears on.
+    surge = {}
+    for b in ((load("surge", data, listed) or {}).get("boards") or {}).values():
+        for raw, r in (b.get("models") or {}).items():
+            bm = r.get("model") or raw
+            if bm:
+                surge.setdefault(norm(bm), bm)
+    out["surge"] = surge
+
     speech = load("artificial-analysis-speech", data, listed)
     spoken = {
         "aa-stt": open_keys(speech.get("speech-to-text") or {}, "openWeights",
@@ -380,7 +391,7 @@ def key_spaces(data=None, listed=False):
 # additions are inert here and load-bearing there.
 BOARD_NEEDS = {
     "aa": "text", "aa4": "text", "aa5": "text", "aa-cyber": "text", "gbench": "text", "lmarena": "text", "swerebench": "text",
-    "epoch": "text", "livebench": "text", "livebench2": "text", "seal": "text", "openevals": "text",
+    "epoch": "text", "livebench": "text", "livebench2": "text", "seal": "text", "openevals": "text", "surge": "text",
     "lang": "text", "card": "text",
     "aa-stt": "transcribes", "aa-stt-streaming": "transcribes",
     "voicearena": "transcribes", "open-asr": "transcribes",
@@ -473,7 +484,7 @@ def tiered(want, key):
 # so every join here is either that repo or the row named in `ids.livebench`.
 # the decision index names a family without its size too: "d1" is one row for
 # liquid's 2B and 3B alike.
-EXACT_ONLY = {"open-asr", "showdown-t2i", "showdown-edit", "livebench", "livebench2", "seal", "openevals", "aa-decision"}
+EXACT_ONLY = {"open-asr", "showdown-t2i", "showdown-edit", "livebench", "livebench2", "seal", "openevals", "surge", "aa-decision"}
 
 
 def candidates(space, wants, sized=(), exact_only=False):

@@ -3154,12 +3154,11 @@ test('a short measured curve defers to the fitted one below its range', () => {
 // differ by more than eight points. so a sweep answers for the rungs of the repo
 // it ran and for nothing else, and only a sweep the curves file marks
 // `discounts` answers at all -- the rest are shown on the quantization tab and
-// never multiplied by. today those are unsloth's own sweeps of qwen3.8 27b and
-// flash next.
+// never multiplied by. today that is unsloth's coding recovery sweep of qwen3.8 27b.
 const UNSLOTH_27B = 'unsloth/Qwen3.8-27B-GGUF';
 test('a sweep that discounts answers for its own repo\'s rungs and no others', () => {
   RESET();
-  [['qwen3.8 27b', UNSLOTH_27B], ['qwen3.8 flash next', 'unsloth/Qwen3.8-Flash-Next-GGUF']]
+  [['qwen3.8 27b', UNSLOTH_27B]]
     .forEach(([short, repo]) => {
       const m = model(short);
       const swept = quantChoices(m).filter(q => q.repo === repo
@@ -4163,7 +4162,7 @@ test('a model mainline cannot load says where to go instead', () => {
   // operate under mainline llama.cpp hides fork-only repos/quants (mrfakename, danil-van)
   // and hides forkType rungs (ik_llama _R4 / IQ4_KS on laguna m.1)
   eq(repoChoices(nano).join(','),
-     'ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF,lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF,unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF,AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF',
+     'ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF,lmstudio-community/NemoChonk-Nano-95B-A7B-Preview-GGUF,unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF,AtomicChat/NemoChonk-Nano-95B-A7B-Preview-GGUF,ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF',
      'under llama.cpp, operate only lists mainline-loadable repos for mistral 5 nano');
   ops = {...resetOps(), runtime: 'llama.cpp-fork'};
   eq(repoChoices(nano).join(','), 'mrfakename/NemoChonk-Nano-95B-A7B-Preview-GGUF',
@@ -5349,9 +5348,15 @@ test('quality discounting prefers measured -> kld -> native lossless before gene
   eq(curveFor(ds10, iq2_10).kind, 'kld', '1017 UD-IQ2_XXS uses kld-derived curve');
   const r12 = retention(retentionBpw(ds12, iq2_12), ds12, iq2_12);
   const r10 = retention(retentionBpw(ds10, iq2_10), ds10, iq2_10);
-  ok(r12 > 0.85 && r12 < 0.92 && r12 > r10 + 0.10,
-     '1214 UD-IQ2_XXS (kld 0.0635) retains much more than 1017 (kld 0.203): '
+  ok(r12 > 0.90 && r12 < 0.97 && r12 > r10 + 0.15,
+     '1214 UD-IQ2_XXS (calibrated kld 0.0635) retains much more than 1017 (kld 0.203): '
      + (r12 * 100).toFixed(1) + '% vs ' + (r10 * 100).toFixed(1) + '%');
+  // exact-rung OpenEvals measurement on 1214 UD-IQ2_XXS bypasses discount
+  ok(iq2_12.measured_facets && iq2_12.measured_facets['openevals.index'] > 70,
+     '1214 UD-IQ2_XXS carries exact-rung openevals.index');
+  eq(facetValue(Object.assign(Object.create(ds12), {_q: iq2_12}), 'openevals.index'),
+     iq2_12.measured_facets['openevals.index'],
+     'exact-rung openevals.index is returned undiscounted');
 
   // Tier 3: native MXFP4 lossless rungs keep 100% instead of BF16-curve 4.4-bpw penalty
   const q8_12 = quantChoices(ds12).find(c => c.repo === 'unsloth/DeepSeek-V4.1-Flash-1214-GGUF'

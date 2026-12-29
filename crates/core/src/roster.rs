@@ -27,6 +27,12 @@ pub const COMP_MIN_VRAM_GIB: f64 = 2.0;
 pub const COMP_MIN_VRAM_FRAC: f64 = 0.40;
 pub const KLD_RETENTION_C: f64 = 3.0;
 pub const KLD_RETENTION_P: f64 = 1.15;
+pub const KLD_SIZE_ALPHA: f64 = 0.25;
+pub const KLD_C_PRIOR_MIN: f64 = 0.8;
+pub const KLD_C_PRIOR_MAX: f64 = 3.5;
+pub const KLD_C_EMP_MIN: f64 = 0.6;
+pub const KLD_C_EMP_MAX: f64 = 4.0;
+pub const KLD_EMP_SHRINK: f64 = 2.0;
 pub const KLD_REF_BPW_FLOOR: f64 = 8.0;
 pub const KLD_MAX_REF_FLOOR: f64 = 0.01;
 // dynamic mixed-precision protection uplift on the fitted curve (<4 bpw)
@@ -421,6 +427,7 @@ pub struct Rung {
     pub crispasr_backend: Option<String>,
     pub engines_only: Option<Vec<String>>,
     pub engines_not: Vec<String>,
+    pub measured_facets: BTreeMap<String, f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -496,10 +503,19 @@ pub struct Model {
 }
 
 #[derive(Clone, Debug)]
+struct RawKldEntry {
+    src_idx: usize,
+    quant_repo: String,
+    superseded: HashSet<String>,
+    points: Vec<(f64, f64)>,
+}
+
+#[derive(Clone, Debug)]
 struct MeasuredCurve {
     src_idx: usize,
     quant_repo: String,
     discounts: bool,
+    is_openevals_score: bool,
     superseded: HashSet<String>,
     points: Vec<(f64, f64)>,
 }
@@ -1273,6 +1289,13 @@ fn parse_model(idx: usize, v: &Value) -> Model {
                 crispasr_backend: r_crisp.clone(),
                 engines_only: a_only.or_else(|| r_only.clone()),
                 engines_not,
+                measured_facets: a
+                    .get("measured_facets")
+                    .and_then(Value::as_object)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_f64()?)))
+                    .collect(),
             });
         }
     }
@@ -1671,6 +1694,10 @@ impl Roster {
                         .unwrap_or("")
                         .to_string(),
                     discounts: c.get("discounts").and_then(Value::as_bool).unwrap_or(false),
+                    is_openevals_score: c
+                        .get("metric")
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| s.to_ascii_lowercase().contains("openevals")),
                     superseded: str_list(c.get("ref").and_then(|r| r.get("superseded")))
                         .into_iter()
                         .collect(),
@@ -1680,6 +1707,15 @@ impl Roster {
             measured.insert(repo.clone(), curves);
         }
 
+        let neff_by_repo: HashMap<&str, f64> = models
+            .iter()
+            .map(|m| {
+                (
+                    m.repo.as_str(),
+                    m.n_eff.filter(|&n| n > 0.0).unwrap_or(32.0),
+                )
+            })
+            .collect();
         let mut kld_curves: HashMap<String, Vec<MeasuredCurve>> = HashMap::new();
         for (repo, list) in ret
             .get("proxies")
@@ -1687,7 +1723,7 @@ impl Roster {
             .into_iter()
             .flatten()
         {
-            let curves: Vec<MeasuredCurve> = list
+            let raw_entries: Vec<RawKldEntry> = list
                 .as_array()
                 .into_iter()
                 .flatten()
@@ -1705,33 +1741,46 @@ impl Roster {
                     if last.0 >= KLD_REF_BPW_FLOOR && last.1 > KLD_MAX_REF_FLOOR {
                         return None;
                     }
-                    let ret_pts: Vec<(f64, f64)> = raw
-                        .iter()
-                        .map(|&(x, kl)| {
-                            (
-                                x,
-                                (-KLD_RETENTION_C * kl.max(0.0).powf(KLD_RETENTION_P)).exp(),
-                            )
-                        })
+                    let quant_repo = c
+                        .get("quant_repo")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    let superseded = str_list(c.get("ref").and_then(|r| r.get("superseded")))
+                        .into_iter()
                         .collect();
-                    Some(MeasuredCurve {
+                    Some(RawKldEntry {
                         src_idx,
-                        quant_repo: c
-                            .get("quant_repo")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_string(),
-                        discounts: true,
-                        superseded: str_list(c.get("ref").and_then(|r| r.get("superseded")))
-                            .into_iter()
-                            .collect(),
-                        points: monotone(&ret_pts),
+                        quant_repo,
+                        superseded,
+                        points: raw,
                     })
                 })
                 .collect();
-            if !curves.is_empty() {
-                kld_curves.insert(repo.clone(), curves);
+            if raw_entries.is_empty() {
+                continue;
             }
+            let n_eff = neff_by_repo.get(repo.as_str()).copied().unwrap_or(32.0);
+            let kld_c = kld_c_for_model(n_eff, measured.get(repo), &raw_entries);
+            let curves: Vec<MeasuredCurve> = raw_entries
+                .into_iter()
+                .map(|entry| {
+                    let ret_pts: Vec<(f64, f64)> = entry
+                        .points
+                        .iter()
+                        .map(|&(x, kl)| (x, (-kld_c * kl.max(0.0).powf(KLD_RETENTION_P)).exp()))
+                        .collect();
+                    MeasuredCurve {
+                        src_idx: entry.src_idx,
+                        quant_repo: entry.quant_repo,
+                        discounts: true,
+                        is_openevals_score: false,
+                        superseded: entry.superseded,
+                        points: monotone(&ret_pts),
+                    }
+                })
+                .collect();
+            kld_curves.insert(repo.clone(), curves);
         }
 
         let arch_donors = Self::build_arch_donors(&models, &measured, &kld_curves);
@@ -3655,7 +3704,18 @@ impl Roster {
         }
     }
 
+    fn measured_facet_value(&self, m: &Model, exp: Option<&Rung>, key: &str) -> Option<f64> {
+        if !self.effective {
+            return None;
+        }
+        let q = self.active_quant(m, exp)?;
+        q.measured_facets.get(key).copied()
+    }
+
     pub fn facet_value(&self, m: &Model, exp: Option<&Rung>, key: &str) -> f64 {
+        if let Some(mv) = self.measured_facet_value(m, exp, key) {
+            return mv;
+        }
         let r = match exp {
             None => self
                 .ret_cache
@@ -3694,7 +3754,11 @@ impl Roster {
                 .models
                 .iter()
                 .filter(|m| m.facets.contains_key(&k))
-                .map(|m| self.facet_value_with_ret(m, self.ret_cache[m.idx].unwrap_or(1.0), &k))
+                .map(|m| {
+                    self.measured_facet_value(m, None, &k).unwrap_or_else(|| {
+                        self.facet_value_with_ret(m, self.ret_cache[m.idx].unwrap_or(1.0), &k)
+                    })
+                })
                 .collect();
             self.pct_cache.insert(k, vals);
         }
@@ -3988,7 +4052,9 @@ impl Roster {
         let candidate_keys: Vec<String> = self.models[m_idx]
             .facets
             .keys()
-            .filter(|k| self.code_set.contains(*k) && self.relevant(k))
+            .filter(|k| {
+                self.code_set.contains(*k) && !k.starts_with("openevals.") && self.relevant(k)
+            })
             .cloned()
             .collect();
         let mut boards: BTreeMap<String, Vec<f64>> = BTreeMap::new();
@@ -5066,6 +5132,7 @@ impl Roster {
             engines_only: None,
             engines_not: Vec::new(),
             rt_tag: None,
+            measured_facets: BTreeMap::new(),
         }))
     }
 
@@ -5118,6 +5185,10 @@ impl Roster {
                             .unwrap_or("")
                             .to_string(),
                         discounts: c.get("discounts").and_then(Value::as_bool).unwrap_or(false),
+                        is_openevals_score: c
+                            .get("metric")
+                            .and_then(Value::as_str)
+                            .is_some_and(|s| s.to_ascii_lowercase().contains("openevals")),
                         superseded: str_list(c.get("ref").and_then(|r| r.get("superseded")))
                             .into_iter()
                             .collect(),
@@ -5494,7 +5565,10 @@ impl Roster {
         match kind {
             "retention" => {
                 let m = &self.models[m_idx];
-                if !self.effective || !self.scaled_set.contains(key) {
+                if !self.effective
+                    || !self.scaled_set.contains(key)
+                    || self.measured_facet_value(m, exp_ref, key).is_some()
+                {
                     return json!(1.0);
                 }
                 let r = self.model_retention(m, exp_ref);
@@ -5563,6 +5637,50 @@ pub fn col_def(k: &str) -> Option<&'static ColumnDef> {
     COLUMNS.iter().find(|c| c.k == k)
 }
 
+/// size-scaled and openevals-calibrated KLD decay constant `C` for a model,
+/// shared across all quant repos of that model to avoid cross-publisher inversions.
+fn kld_c_for_model(
+    n_eff: f64,
+    score_curves: Option<&Vec<MeasuredCurve>>,
+    raw_klds: &[RawKldEntry],
+) -> f64 {
+    let c_prior = (KLD_RETENTION_C * (32.0 / n_eff.max(8.0)).powf(KLD_SIZE_ALPHA))
+        .clamp(KLD_C_PRIOR_MIN, KLD_C_PRIOR_MAX);
+    let Some(curves) = score_curves else {
+        return c_prior;
+    };
+    let (mut num, mut den, mut n_pairs) = (0.0_f64, 0.0_f64, 0.0_f64);
+    for sc in curves.iter().filter(|c| c.is_openevals_score) {
+        for entry in raw_klds {
+            if entry.quant_repo != sc.quant_repo || entry.points.len() < 2 {
+                continue;
+            }
+            let kpts = &entry.points;
+            let x_lo = kpts.first().map(|p| p.0).unwrap_or(0.0);
+            let x_hi = kpts.last().map(|p| p.0).unwrap_or(0.0);
+            for &(x, r) in &sc.points {
+                if !(0.1..0.995).contains(&r) || x < x_lo - 0.05 || x > x_hi + 0.05 {
+                    continue;
+                }
+                let kl = interpolate(kpts, x);
+                if kl <= 0.01 {
+                    continue;
+                }
+                let xp = kl.powf(KLD_RETENTION_P);
+                num += (-r.ln()) * xp;
+                den += xp * xp;
+                n_pairs += 1.0;
+            }
+        }
+    }
+    if den <= 0.0 {
+        return c_prior;
+    }
+    let c_emp = (num / den).clamp(KLD_C_EMP_MIN, KLD_C_EMP_MAX);
+    let w = n_pairs / (n_pairs + KLD_EMP_SHRINK);
+    w * c_emp + (1.0 - w) * c_prior
+}
+
 /// effective bpw uplift for dynamically protected mixed-precision rungs (<4 bpw).
 fn dynamic_eff_bpw(bpw: f64) -> f64 {
     if bpw < DYNAMIC_MIX_CEIL {
@@ -5622,4 +5740,186 @@ fn is_dynamic_protected(types: Option<&Value>, lookup: Option<f64>) -> bool {
         }
     }
     tiers >= 3 && total_core > 0.0 && (max_core / total_core) <= 0.75 && high_share >= 0.005
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_payload() -> Value {
+        json!({
+            "weights": {"aa5.frontiercode": 0.5, "openevals.index": 0.5},
+            "board_needs": {"aa5": "text", "openevals": "text"},
+            "config": {
+                "hardware": {"budget": 256, "reserve": 16, "minCtx": 0, "slots": 1, "cap": "none", "floor": "none", "fitMode": "vram", "offload": ["lookup", "experts", "components"]},
+                "filters": {"modalities": ["text"], "flags": [], "licenses": ["permissive"], "engines": ["llama.cpp"]},
+                "caps": [{"k": "none", "bpw": null}],
+                "floors": [{"k": "none", "bpw": 0}],
+                "presets": [{"k": "default", "title": "default", "base": true}],
+                "speed": {}
+            },
+            "retention": {
+                "points": [[1.5, 0.5], [2.0, 0.7], [3.0, 0.88], [4.0, 0.96], [8.0, 1.0]],
+                "scaled": ["aa5.frontiercode", "openevals.index"],
+                "sensitivity": {"aa5.frontiercode": 1.0, "openevals.index": 1.0},
+                "scale": {},
+                "measured": {
+                    "org/Giant-Model": [{
+                        "kind": "score",
+                        "discounts": false,
+                        "quant_repo": "unsloth/Giant-Model-GGUF",
+                        "metric": "openevals intelligence index v0.1 (50% deepswe-113 + 50% terminal-bench 2.1, pi harness)",
+                        "points": [[2.44, 0.9173], [3.15, 0.952], [3.51, 0.991], [8.0, 1.0]]
+                    }]
+                },
+                "proxies": {
+                    "org/Small-Model": [{
+                        "kind": "proxy",
+                        "quant_repo": "unsloth/Small-Model-GGUF",
+                        "metric": "kl divergence",
+                        "points": [[2.44, 0.1609], [3.15, 0.0635], [5.31, 0.0047]]
+                    }],
+                    "org/Giant-Model": [
+                        {
+                            "kind": "proxy",
+                            "quant_repo": "unsloth/Giant-Model-GGUF",
+                            "metric": "kl divergence",
+                            "points": [[2.44, 0.1609], [3.15, 0.0635], [3.51, 0.0369], [5.31, 0.0047]]
+                        },
+                        {
+                            "kind": "proxy",
+                            "quant_repo": "AtomicChat/Giant-Model-GGUF",
+                            "metric": "kl divergence",
+                            "points": [[2.44, 0.1609], [3.15, 0.0635], [5.31, 0.0047]]
+                        }
+                    ]
+                }
+            },
+            "models": [
+                {
+                    "repo": "org/Small-Model",
+                    "short": "small model",
+                    "kind": "text",
+                    "n_eff": 32.0,
+                    "modalities": {"input": ["text"], "output": ["text"]},
+                    "license": {"tier": "permissive"},
+                    "facts": {"params_total_b": 32.0},
+                    "repos": [{
+                        "repo": "unsloth/Small-Model-GGUF",
+                        "available": [{"quant": "UD-IQ2_XXS", "gib": 12.0, "bpw": 3.15}]
+                    }],
+                    "facets": {"aa5.frontiercode": {"value": 60.0}}
+                },
+                {
+                    "repo": "org/Giant-Model",
+                    "short": "giant model",
+                    "kind": "text",
+                    "n_eff": 94.0,
+                    "modalities": {"input": ["text"], "output": ["text"]},
+                    "license": {"tier": "permissive"},
+                    "facts": {"params_total_b": 760.0},
+                    "repos": [
+                        {
+                            "repo": "unsloth/Giant-Model-GGUF",
+                            "available": [
+                                {"quant": "UD-IQ1_M", "gib": 130.0, "bpw": 2.62},
+                                {"quant": "UD-IQ2_XXS", "gib": 160.0, "bpw": 3.15,
+                                 "measured_facets": {"openevals.index": 77.65}}
+                            ]
+                        },
+                        {
+                            "repo": "AtomicChat/Giant-Model-GGUF",
+                            "available": [{"quant": "IQ2_XXS", "gib": 150.0, "bpw": 3.15}]
+                        }
+                    ],
+                    "facets": {
+                        "aa5.frontiercode": {"value": 80.0},
+                        "openevals.index": {"value": 81.4}
+                    }
+                }
+            ]
+        })
+    }
+
+    #[test]
+    fn kld_calibration_scales_with_model_size_and_openevals_sweep() {
+        let r = Roster::from_value(&test_payload()).expect("valid roster");
+        let small = r.model_by_repo("org/Small-Model").unwrap();
+        let giant = r.model_by_repo("org/Giant-Model").unwrap();
+        let small_q = &small.choices[0];
+        let giant_u = giant
+            .choices
+            .iter()
+            .find(|c| c.repo == "unsloth/Giant-Model-GGUF" && c.quant == "UD-IQ2_XXS")
+            .unwrap();
+        let giant_a = giant
+            .choices
+            .iter()
+            .find(|c| c.repo == "AtomicChat/Giant-Model-GGUF")
+            .unwrap();
+
+        let r_small = r.retention(3.15, small, Some(small_q));
+        let r_giant_u = r.retention(3.15, giant, Some(giant_u));
+        let r_giant_a = r.retention(3.15, giant, Some(giant_a));
+
+        assert!(
+            (r_small - 0.882).abs() < 0.01,
+            "32B uncalibrated KLD stays ~88.2%, got {r_small}"
+        );
+        assert!(
+            r_giant_u > 0.92,
+            "94B OpenEvals-calibrated KLD retains >92% at kl=0.0635, got {r_giant_u}"
+        );
+        assert!(
+            (r_giant_u - r_giant_a).abs() < 1e-6,
+            "calibrated KLD C propagates to sibling publishers"
+        );
+    }
+
+    #[test]
+    fn exact_rung_measured_facets_bypass_discount() {
+        let mut r = Roster::from_value(&test_payload()).expect("valid roster");
+        let giant = r.model_by_repo("org/Giant-Model").unwrap().clone();
+        let iq2 = giant
+            .choices
+            .iter()
+            .find(|c| c.quant == "UD-IQ2_XXS")
+            .unwrap()
+            .clone();
+        let iq1m = giant
+            .choices
+            .iter()
+            .find(|c| c.quant == "UD-IQ1_M")
+            .unwrap()
+            .clone();
+
+        // measured rung uses exact score with no double discount
+        let v_meas = r.facet_value(&giant, Some(&iq2), "openevals.index");
+        assert!(
+            (v_meas - 77.65).abs() < 1e-6,
+            "measured rung returns exact 77.65, got {v_meas}"
+        );
+        let ret_meas = r.wasm_facet(
+            "org/Giant-Model",
+            "openevals.index",
+            "retention",
+            Some(&json!({"repo": iq2.repo, "quant": iq2.quant})),
+        );
+        assert_eq!(ret_meas, json!(1.0), "measured rung reports retention 1.0");
+
+        // unmeasured rung discounts from base reference 81.4
+        let v_unmeas = r.facet_value(&giant, Some(&iq1m), "openevals.index");
+        assert!(
+            v_unmeas < 81.4 && v_unmeas > 60.0,
+            "unmeasured rung discounts base score, got {v_unmeas}"
+        );
+
+        // raw mode returns unquantized base reference 81.4
+        r.effective = false;
+        let v_raw = r.facet_value(&giant, Some(&iq2), "openevals.index");
+        assert!(
+            (v_raw - 81.4).abs() < 1e-6,
+            "raw mode returns base reference 81.4, got {v_raw}"
+        );
+    }
 }

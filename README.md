@@ -4,8 +4,6 @@ a single-source model registry, interactive dashboard, and Rust CLI for choosing
 
 ![aimbot dark OLED model comparison dashboard](docs/media/hero.webp)
 
-status: active | tags: ai, cli, web
-
 picking a local model means cross-referencing scattered benchmark tables, GGUF tensor mixes, KV cache geometry, chat-template quirks, and `llama.cpp` build requirements. aimbot captures those facts once in a verified registry and runs the same Rust fit, retention, and command-generation engine in the browser dashboard and standalone CLI.
 
 ## features

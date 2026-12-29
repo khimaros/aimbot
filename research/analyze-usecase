@@ -228,6 +228,9 @@ SOURCES = {
     "openevals": {"label": "openevals local llm leaderboard",
                   "file": "data/openevals.json",
                   "url": "https://huggingface.co/spaces/OpenEvals/local-llm-leaderboard"},
+    "surge": {"label": "surge ai",
+              "file": "data/surge.json",
+              "url": "https://surgehq.ai/benchmarks"},
     "verdict": {"label": "verdict, measured here",
                 "file": "data/verdict.json",
                 "url": "https://github.com/khimaros/verdict"},
@@ -272,6 +275,22 @@ USE_FOR = {
     "openevals.tb21": "agentic / tool use",
     "openevals.tb41": "agentic / tool use",
     "openevals.ple": "science / reasoning",
+    "surge.sudo_l7": "coding",
+    "surge.corecraft": "agentic / tool use",
+    "surge.complexif": "instruction following",
+    "surge.riemann": "mathematics",
+    "surge.newtonometry": "physics",
+    "surge.chartography": "vision / charts",
+    "surge.handbook": "instruction following",
+    "surge.gdp_pdf": "document analysis",
+    "surge.gdp_xlsx": "spreadsheet analysis",
+    "surge.hemingway": "writing",
+    "surge.antidote": "writing",
+    "surge.law": "legal reasoning",
+    "surge.tax": "tax & accounting",
+    "surge.accounting": "tax & accounting",
+    "surge.healthcare": "healthcare",
+    "surge.finance": "finance",
     "lmarena.rating": "chat / general use", "lmarena.agent": "agentic / tool use",
     "lmarena.webdev": "web development", "gbench.decision": "planning",
     # not the composite: it is a harmonic mean over speed and cost as well, and
@@ -872,6 +891,55 @@ def openevals_facets(board, ids):
     return out
 
 
+SURGE_BOARDS = [
+    ("tuesday", "tuesday", "tuesday@work index", "score"),
+    ("sudo_l7", "sudo-l7", "sudo l7", "score"),
+    ("corecraft", "corecraft", "enterprisebench corecraft", "score"),
+    ("complexif", "complexif", "complex constraints", "score"),
+    ("riemann", "riemann", "riemann bench", "score"),
+    ("newtonometry", "newtonometry", "newtonometry", "score"),
+    ("chartography", "chartography", "chartography", "score"),
+    ("handbook", "handbook", "handbook", "score"),
+    ("gdp_pdf", "gdp-pdf", "gdp pdf", "score"),
+    ("gdp_xlsx", "gdp-xlsx", "gdp xlsx", "score"),
+    ("hemingway", "hemingway", "hemingway bench", "elo"),
+    ("antidote", "antidote", "antidote", "elo"),
+    ("law", "law", "dayjob law", "score"),
+    ("tax", "tax", "dayjob tax", "score"),
+    ("accounting", "accounting", "dayjob accounting", "score"),
+    ("healthcare", "healthcare", "dayjob healthcare", "score"),
+    ("finance", "finance", "dayjob finance", "score"),
+]
+
+
+def surge_facets(surge, ids):
+    """Surge AI Tuesday@Work Index and sixteen specialist leaderboards."""
+    want = ids.get("surge")
+    if not want:
+        return {}
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
+    target = norm(want)
+    boards = (surge or {}).get("boards") or {}
+    out = {}
+    for suffix, bslug, label, unit in SURGE_BOARDS:
+        b = boards.get(bslug) or {}
+        best_raw, best_row = None, None
+        for raw, row in (b.get("models") or {}).items():
+            if norm(row.get("model") or raw) != target:
+                continue
+            if best_row is None or (row.get("score") or -1) > (best_row.get("score") or -1):
+                best_raw, best_row = raw, row
+        if not best_row or best_row.get("score") is None:
+            continue
+        r = ref("surge", None, best_raw, best_row)
+        if b.get("url"):
+            r["url"] = b["url"]
+        out["surge.%s" % suffix] = {
+            "value": best_row["score"], "label": label, "unit": unit,
+            "group": "surge ai", "ref": r}
+    return out
+
+
 # the run a verdict facet reads: the headline its README states, at the model's
 # own layout. the other variants are verdict's experiments on how to read a
 # model, and averaging them in would score the experiment rather than the weights
@@ -1130,6 +1198,7 @@ def build(bt, registry):
     livebench2 = load("livebench2")
     seal = load("seal")
     openevals = load("openevals")
+    surge = load("surge")
     measured = load("verdict")
     reviews_doc = load("youtube-review-scores")
     sent_llm = load("sentiment-llm")
@@ -1172,6 +1241,7 @@ def build(bt, registry):
         facets.update(livebench2_facets(livebench2, ids))
         facets.update(seal_facets(seal, ids))
         facets.update(openevals_facets(openevals, ids))
+        facets.update(surge_facets(surge, ids))
         facets.update(verdict_facets(measured, m))
         facets.update(review_facets(reviews_doc, repo))
         facets.update(community_elo_facet(sent_llm, repo))
@@ -1485,7 +1555,7 @@ def main():
     doc = {"version": 1,
            "provenance": provenance(["artificial-analysis", "gbench", "lmarena",
                                      "swe-rebench", "epoch", "livebench",
-                                     "livebench2", "seal", "openevals", "model-cards",
+                                     "livebench2", "seal", "openevals", "surge", "model-cards",
                                      "sentiment"]),
            "models": models}
     text = json.dumps(doc, indent=1, sort_keys=True) + "\n"

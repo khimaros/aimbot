@@ -54,6 +54,16 @@ PREC_RULES = (
     (re.compile(r"(?:^|-)I?Q2", re.I), 30, 2.0),
     (re.compile(r"(?:^|-)I?Q1", re.I), 20, 1.5),
 )
+EFFORT_RANK = {"max": 60, "xhigh": 50, "high": 40, "default": 30, "medium": 20, "low": 10}
+QUANT_PREFIX_RE = re.compile(r"^(?:GSQ-RCO|Ora)\s+", re.I)
+
+
+def clean_quant(quant):
+    return QUANT_PREFIX_RE.sub("", (quant or "").strip())
+
+
+def effort_rank(effort):
+    return EFFORT_RANK.get((effort or "default").strip().lower(), 25)
 
 
 def norm_key(text):
@@ -230,7 +240,7 @@ def strip_rank(entry):
 
 
 def build_models_and_sweeps(feeds):
-    """Derive per-model headline scores and per-repo official Pi quant sweeps."""
+    """Derive per-model headline scores, per-repo official Pi sweeps, and exact rung rows."""
     by_model, by_dswe, alias_map, repos_by_key, canon = collect_groups(feeds)
     models = {}
     for key, cid in canon.items():
@@ -243,6 +253,28 @@ def build_models_and_sweeps(feeds):
     idx_rows = (feeds.get("index.json") or {}).get("rows") or []
     sweep_rungs = {}
     api_refs = {}
+    api_refs_by_eff = {}
+    rung_rows = {}
+
+    def record_rung(meta, axis, score, status=None, harness=None):
+        h = (harness or meta.get("harness") or "Pi").lower()
+        if h != "pi" or (status or "official") != "official":
+            return
+        repo = (meta.get("repo") or "").strip()
+        quant = clean_quant(meta.get("quant"))
+        if not repo or not quant or "gguf" not in repo.lower():
+            return
+        eff = (meta.get("reasoning_effort") or "default").strip().lower()
+        er = effort_rank(eff)
+        val = round(float(score), 2)
+        slot = rung_rows.setdefault(repo, {}).setdefault(quant, {})
+        prev = slot.get(axis)
+        if prev is None or (er, val) > prev["_rk"]:
+            slot[axis] = {"v": val, "_rk": (er, val)}
+            if eff and er >= effort_rank(slot.get("_eff")):
+                slot["_eff"] = eff
+            if meta.get("engine"):
+                slot["_eng"] = meta["engine"]
 
     for row in idx_rows:
         meta = merge_row_meta(row, by_model)
@@ -253,11 +285,15 @@ def build_models_and_sweeps(feeds):
         entry = make_axis_entry(row["index"], meta, row.get("index_ci_low"),
                                 row.get("index_ci_high"), status=row.get("status"), harness=h)
         record(cid, "index", entry)
+        record_rung(meta, "index", row["index"], status=row.get("status"), harness=h)
+        if row.get("deepswe") is not None:
+            record_rung(meta, "deepswe", row["deepswe"], status=row.get("status"), harness=h)
+        if row.get("tb21") is not None:
+            record_rung(meta, "tb21", row["tb21"], status=row.get("status"), harness=h)
         if not cid or row.get("status") != "official" or h.lower() != "pi":
             continue
-        if (meta.get("reasoning_effort") or "default").lower() != "default":
-            continue
-        repo, quant = meta.get("repo"), meta.get("quant")
+        eff = (meta.get("reasoning_effort") or "default").strip().lower()
+        repo, quant = meta.get("repo"), clean_quant(meta.get("quant"))
         if not repo or not quant:
             continue
         point = {"quant": quant, "index": round(float(row["index"]), 2),
@@ -265,11 +301,15 @@ def build_models_and_sweeps(feeds):
         if (meta.get("engine") or "").lower() in ("api", "vllm"):
             prec, bpw = precision_rank(quant)
             if prec >= 90 and bpw:
+                ref_obj = {**point, "bpw": bpw, "repo": repo, "_prec": (prec, effort_rank(eff), point["index"])}
                 prev = api_refs.get(cid)
-                if prev is None or (prec, point["index"]) > (prev["_prec"], prev["index"]):
-                    api_refs[cid] = {**point, "bpw": bpw, "repo": repo, "_prec": prec}
+                if prev is None or ref_obj["_prec"] > prev["_prec"]:
+                    api_refs[cid] = ref_obj
+                prev_e = api_refs_by_eff.get((cid, eff))
+                if prev_e is None or ref_obj["_prec"] > prev_e["_prec"]:
+                    api_refs_by_eff[(cid, eff)] = ref_obj
         elif "gguf" in repo.lower():
-            by_q = sweep_rungs.setdefault((cid, repo), {})
+            by_q = sweep_rungs.setdefault((cid, repo, eff), {})
             prev = by_q.get(quant)
             if prev is None or point["index"] > prev["index"]:
                 by_q[quant] = point
@@ -282,6 +322,7 @@ def build_models_and_sweeps(feeds):
         record(cid, "deepswe", make_axis_entry(
             row["pass_rate"], meta, row.get("ci_low"), row.get("ci_high"),
             row.get("passed"), row.get("total"), harness=row.get("harness")))
+        record_rung(meta, "deepswe", row["pass_rate"], harness=row.get("harness"))
 
     for fn, axis, sk, ck_lo, ck_hi, sc_k, tot_k in (
         ("tb21.json", "tb21", "tb21_score", "tb21_ci_low", "tb21_ci_high", "tb21_scored", "tb21_total"),
@@ -296,6 +337,7 @@ def build_models_and_sweeps(feeds):
             record(cid, axis, make_axis_entry(
                 row[sk], meta, row.get(ck_lo), row.get(ck_hi),
                 row.get(sc_k), row.get(tot_k), harness=row.get("harness") or "Pi"))
+            record_rung(meta, axis, row[sk], harness=row.get("harness") or "Pi")
 
     out_models = {}
     for cid, rec in sorted(models.items()):
@@ -306,20 +348,44 @@ def build_models_and_sweeps(feeds):
         if len(cleaned) > 1:
             out_models[cid] = cleaned
 
+    best_sweep = {}
+    for (cid, repo, eff), by_q in sorted(sweep_rungs.items()):
+        cand = (len(by_q), effort_rank(eff), eff, by_q)
+        prev = best_sweep.get((cid, repo))
+        if prev is None or (cand[0], cand[1]) > (prev[0], prev[1]):
+            best_sweep[(cid, repo)] = cand
+
     out_sweeps = {}
-    for (cid, repo), by_q in sorted(sweep_rungs.items()):
+    for (cid, repo), (_, _, eff, by_q) in sorted(best_sweep.items()):
         rungs = sorted(by_q.values(), key=lambda r: (precision_rank(r["quant"])[0], r["quant"]))
         max_prec = max(precision_rank(r["quant"])[0] for r in rungs)
-        ref = api_refs.get(cid)
+        ref = api_refs_by_eff.get((cid, eff)) or api_refs.get(cid)
         need_ref = ref is not None and max_prec < 80
         if len(rungs) + (1 if need_ref else 0) < 2:
             continue
-        item = {"model": cid, "rungs": rungs}
+        item = {"model": cid, "effort": eff, "rungs": rungs}
         if need_ref:
             item["reference"] = {k: v for k, v in ref.items() if k != "_prec"}
         out_sweeps[repo] = item
 
-    return out_models, out_sweeps
+    out_rungs = {}
+    for repo, by_q in sorted(rung_rows.items()):
+        cleaned_q = {}
+        for q, axes in sorted(by_q.items()):
+            rec = {}
+            for ax in ("index", "deepswe", "tb21", "tb41", "ple"):
+                if ax in axes:
+                    rec[ax] = axes[ax]["v"]
+            if rec:
+                if axes.get("_eff"):
+                    rec["effort"] = axes["_eff"]
+                if axes.get("_eng"):
+                    rec["engine"] = axes["_eng"]
+                cleaned_q[q] = rec
+        if cleaned_q:
+            out_rungs[repo] = cleaned_q
+
+    return out_models, out_sweeps, out_rungs
 
 
 def main():
@@ -342,15 +408,24 @@ def main():
     if not feeds:
         sys.exit("!!! no OpenEvals feeds captured")
 
-    fresh_models, fresh_sweeps = build_models_and_sweeps(feeds)
+    fresh_models, fresh_sweeps, fresh_rungs = build_models_and_sweeps(feeds)
     prev = capture.previous(args.out)
     models, kept_m = capture.carry(prev.get("models") or {}, fresh_models)
     sweeps, kept_s = capture.carry(prev.get("sweeps") or {}, fresh_sweeps)
+    rungs = {}
+    kept_r = 0
+    prev_rungs = prev.get("rungs") or {}
+    for repo in sorted(set(prev_rungs) | set(fresh_rungs)):
+        merged, k = capture.carry(prev_rungs.get(repo) or {}, fresh_rungs.get(repo) or {})
+        kept_r += k
+        if merged:
+            rungs[repo] = dict(sorted(merged.items()))
 
     payload = {
         "source": SPACE_URL,
         "models": dict(sorted(models.items())),
         "sweeps": dict(sorted(sweeps.items())),
+        "rungs": rungs,
     }
     count = lambda p: len(p.get("models") or {}) + len(p.get("sweeps") or {})
     written, now, before = capture.write(args.out, payload, count,
@@ -358,9 +433,10 @@ def main():
                                          sort_keys=True, label="entries")
     if not written:
         sys.exit(capture.refused(args.out, now, before, "entries"))
-    print("wrote %s: %d models, %d quant sweeps" % (args.out, len(models), len(sweeps)))
-    if kept_m + kept_s:
-        print(capture.carried(kept_m + kept_s))
+    n_rungs = sum(len(v) for v in rungs.values())
+    print("wrote %s: %d models, %d quant sweeps, %d rungs" % (args.out, len(models), len(sweeps), n_rungs))
+    if kept_m + kept_s + kept_r:
+        print(capture.carried(kept_m + kept_s + kept_r))
     if failed:
         sys.exit("!!! %d OpenEvals feed(s) failed: %s" % (len(failed), ", ".join(failed)))
 

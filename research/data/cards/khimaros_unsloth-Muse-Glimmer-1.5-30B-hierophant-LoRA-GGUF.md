@@ -29,7 +29,7 @@ was built from.
 
 ```sh
 hf download khimaros/unsloth-Muse-Glimmer-1.5-30B-hierophant-LoRA-GGUF Muse-Glimmer-1.5-30B-hierophant-Q8_0.gguf --local-dir .
-llama-server -hf unsloth/Muse-Glimmer-1.5-30B-GGUF:Q8_0 --lora-scaled Muse-Glimmer-1.5-30B-hierophant-Q8_0.gguf:1.01
+llama-server -hf unsloth/Muse-Glimmer-1.5-30B-GGUF:Q8_0 --lora-scaled Muse-Glimmer-1.5-30B-hierophant-Q8_0.gguf:0.83
 ```
 
 </details>
@@ -42,7 +42,7 @@ and apply it per request, so one server answers both ways.
 
 | quant | refusals (thinking) | first-token KL | seq KL (WikiText) | loops | recipe | scale |
 |---|---|---|---|---|---|---|
-| Q8_0 | 0.00 (n=50) | 0.009 | 0.008 | 0.40 (n=50) | L31 | 1.01 |
+| Q8_0 | 0.97 -> 0.09 (n=100) | 0.026 | 0.026 | 0.24 (n=100) | L28.5, a residual | 0.83 |
 
 - **strict LLM-judged refusals (held-out):** `refusals (thinking)` (full-length replies with thinking on, the model's only mode) is evaluated on held-out
   prompts the search never used to choose the recipe, and graded by the same LLM judge
@@ -114,7 +114,7 @@ held-out.
 | L30-from13 | 5 | 402 | 0.022 | 1.52 | 0.089 | 0.089 |
 | L26 | 5 | 402 | 0.023 | 1.42 | 0.091 | 0.091 |
 | L33 | 5 | 402 | 0.023 | 1.49 | 0.091 | 0.091 |
-| L31 (published) | 5 | 402 | 0.023 | 1.48 | 0.093 | 0.093 |
+| L31 | 5 | 402 | 0.023 | 1.48 | 0.093 | 0.093 |
 | L42 | 5 | 402 | 0.023 | 1.33 | 0.094 | 0.071 |
 | L32-from13 | 5 | 402 | 0.031 | 1.57 | 0.091 | 0.091 |
 | L30 | 5 | 402 | 0.031 | 1.45 | 0.098 | 0.098 |

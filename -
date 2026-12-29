@@ -1,0 +1,67 @@
+
+
+default_metadata: &default_metadata
+  max_tokens: "${ctx}"
+  modsi: "${modsi}"
+  modso: "${modso}"
+  tuned: "${tuned}"
+  think: "${think}"
+  knob: "${knob}"
+  voices: "${voices}"
+  diarizes: "${diarizes}"
+  registry: "${registry}"
+
+macros:
+  "ctx": 4096
+  "ctx_size": 4096
+  "slots": 1
+  "temp": 0.8
+  "min_p": 0.1
+  "top_p": 0.9
+  "top_k": 40
+  "pp": 0.0
+  "rp": 1.0
+  "cache_ram": 0
+  "modsi": "text"
+  "modso": "text"
+  "tuned": "instruct,chat"
+  "think": ""
+  "knob": ""
+  "voices": ""
+  "diarizes": ""
+  "registry": ""
+  "models_dir": "/home/pawalls/.cache/aimbot/models"
+
+  "/usr/local/bin/llama-server": |
+    /usr/local/bin/llama-server
+    --port ${PORT}
+    --temp ${temp}
+    --min-p ${min_p}
+    --top-p ${top_p}
+    --top-k ${top_k}
+    --presence-penalty ${pp}
+    --repeat-penalty ${rp}
+    --fit off
+    --ctx-size ${ctx_size}
+    --n-gpu-layers all
+    --n-gpu-layers-draft all
+    --parallel ${slots}
+    --cache-ram ${cache_ram}
+
+  "gufo-llm": |
+    /usr/local/bin/gufo
+    serve
+    llm
+    --host 127.0.0.1
+    --port ${PORT}
+    --context ${ctx}
+    --sessions ${slots}
+    --temperature ${temp}
+    --top-p ${top_p}
+    --top-k ${top_k}
+    --min-p ${min_p}
+    --presence-penalty ${pp}
+    --repeat-penalty ${rp}
+
+models:
+groups:
