@@ -11,7 +11,6 @@ tags:
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup.svg">
   <img class="mx-auto" alt="Xylolabs" src="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup.svg" width="256" height="40">
 </picture>
 <h1>MiniCPM5-15B-A2.5B GGUF</h1>
@@ -21,42 +20,49 @@ tags:
 
 Instruction-tuned weights from [openbmb/MiniCPM5-15B-A2.5B](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B) for llama.cpp.
 
-## How to run
+## Quickstart with agents
+
+Give your coding agent this prompt:
+
+```text
+Run https://huggingface.co/Xylolabs/MiniCPM5-15B-A2.5B-GGUF in llama.cpp. Follow "Slowstart for humans" on its card.
+```
+
+## Slowstart for humans
 
 Requires llama.cpp b12847 or newer.
 
 ```sh
-llama-cli -m MiniCPM5-15B-A2.5B-MIX-Q4_K_M.gguf -c 32768 -ngl 99 --min-p 0
+llama-cli -hf Xylolabs/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M -c 32768 -ngl 99 --min-p 0
 ```
+
+Calibration sidecar: `imatrix.gguf`.
 
 ## Accuracy
 
 The charts average WikiText-2, chat, and held-out scores against the BF16 GGUF.
 
-| Quant | Size | WikiText-2 KL | Chat KL | Held-out KL | Answer check |
-|---|---:|---:|---:|---:|---:|
-| Q8_0 | 15.972 GB | 0.007007 | 0.006021 | 0.007679 | 6/6 |
-| MIX-Q6_K | 12.680 GB | 0.008048 | 0.006247 | 0.008928 | 6/6 |
-| MIX-Q5_K_M | 11.344 GB | 0.010731 | 0.007603 | 0.011200 | 6/6 |
-| MIX-Q5_K_S | 10.876 GB | 0.011675 | 0.008740 | 0.013217 | 6/6 |
-| MIX-IQ4_NL | 9.617 GB | 0.023991 | 0.015185 | 0.023468 | 6/6 |
-| MIX-Q4_K_M | 9.617 GB | 0.021845 | 0.013910 | 0.021136 | 6/6 |
-| MIX-Q4_K_S | 9.177 GB | 0.026359 | 0.018090 | 0.028794 | 4/6 |
-| MIX-IQ4_XS | 8.752 GB | 0.029879 | 0.020034 | 0.032484 | 5/6 |
-| MIX-Q3_K_L | 7.500 GB | 0.072477 | 0.044586 | 0.069455 | 6/6 |
-| MIX-IQ3_M | 7.365 GB | 0.077626 | 0.047075 | 0.074621 | 6/6 |
-| MIX-Q3_K_M | 7.322 GB | 0.078045 | 0.047920 | 0.076417 | 5/6 |
-| MIX-Q3_K_S | 7.163 GB | 0.086076 | 0.053972 | 0.092903 | 6/6 |
-| MIX-IQ3_S | 7.032 GB | 0.087396 | 0.058277 | 0.102415 | 5/6 |
-| MIX-IQ3_XS | 6.560 GB | 0.121831 | 0.070293 | 0.117128 | 4/6 |
-| MIX-IQ3_XXS | 6.395 GB | 0.121970 | 0.083038 | 0.141276 | 4/6 |
-| Q2_K | 5.584 GB | 0.540004 | 0.443150 | 0.665363 | - |
-| MIX-IQ2_M | 5.579 GB | 0.216634 | 0.138380 | 0.224433 | 5/6 |
-| MIX-IQ2_S | 5.045 GB | 0.310208 | 0.225442 | 0.361931 | 4/6 |
-| MIX-IQ2_XS | 4.843 GB | 0.360971 | 0.256605 | 0.409043 | 4/6 |
-| MIX-IQ2_XXS | 4.444 GB | 0.470729 | 0.338806 | 0.514767 | 4/6 |
-| MIX-IQ1_M | 3.941 GB | 0.805248 | 0.667559 | 0.873925 | 3/6 |
-| IQ1_S | 3.181 GB | 4.951485 | 4.853632 | 5.314718 | - |
+|Quant|Size|WikiText-2 KL|Chat KL|Held-out KL|
+|---|---:|---:|---:|---:|
+|**Xylolabs Q8_0**|15.972 GB|0.007007|0.006021|0.007679|
+|**Xylolabs MIX-Q6_K**|12.680 GB|0.008048|0.006247|0.008928|
+|**Xylolabs MIX-Q5_K_M**|11.344 GB|0.010731|0.007603|0.011200|
+|**Xylolabs MIX-Q5_K_S**|10.876 GB|0.011675|0.008740|0.013217|
+|**Xylolabs MIX-IQ4_NL**|9.617 GB|0.023991|0.015185|0.023468|
+|**Xylolabs MIX-Q4_K_M**|9.617 GB|0.021845|0.013910|0.021136|
+|**Xylolabs MIX-Q4_K_S**|9.177 GB|0.026359|0.018090|0.028794|
+|**Xylolabs MIX-IQ4_XS**|8.752 GB|0.029879|0.020034|0.032484|
+|**Xylolabs MIX-Q3_K_L**|7.500 GB|0.072477|0.044586|0.069455|
+|**Xylolabs MIX-IQ3_M**|7.365 GB|0.077626|0.047075|0.074621|
+|**Xylolabs MIX-Q3_K_M**|7.322 GB|0.078045|0.047920|0.076417|
+|**Xylolabs MIX-Q3_K_S**|7.163 GB|0.086076|0.053972|0.092903|
+|**Xylolabs MIX-IQ3_S**<br>**Xylolabs MIX-IQ3_XS**|7.032 GB<br>6.560 GB|0.087396<br>0.121831|0.058277<br>0.070293|0.102415<br>0.117128|
+|**Xylolabs MIX-IQ3_XXS**<br>**Xylolabs Q2_K**|6.395 GB<br>5.584 GB|0.121970<br>0.540004|0.083038<br>0.443150|0.141276<br>0.665363|
+|**Xylolabs MIX-IQ2_M**<br>**Xylolabs MIX-IQ2_S**|5.579 GB<br>5.045 GB|0.216634<br>0.310208|0.138380<br>0.225442|0.224433<br>0.361931|
+|**Xylolabs MIX-IQ2_XS**<br>**Xylolabs MIX-IQ2_XXS**|4.843 GB<br>4.444 GB|0.360971<br>0.470729|0.256605<br>0.338806|0.409043<br>0.514767|
+|**Xylolabs MIX-IQ1_M**<br>**Xylolabs IQ1_S**|3.941 GB<br>3.181 GB|0.805248<br>4.951485|0.667559<br>4.853632|0.873925<br>5.314718|
+
+Take `MIX-IQ2_M` (5.58 GB) instead of `Q2_K`: no larger and much closer to the original.
 
 Top-1 agreement, all files and rivals: [BENCHMARKS.md](./BENCHMARKS.md)
 
@@ -65,6 +71,17 @@ Top-1 agreement, all files and rivals: [BENCHMARKS.md](./BENCHMARKS.md)
 <img src="https://huggingface.co/Xylolabs/MiniCPM5-15B-A2.5B-GGUF/resolve/main/accuracy-top1-dark.png" alt="Top-1 agreement by quant size">
 
 [Accuracy CSV](./accuracy-by-size.csv)
+
+## Hardware
+
+|Memory|File|Context|
+|---|---|---:|
+|8 GB|`MIX-IQ2_M` (5.6 GB)|32K|
+|12 GB|`MIX-Q4_K_M` (9.6 GB)|32K|
+|16 GB|`MIX-Q6_K` (12.7 GB)|64K|
+|24 GB and up|`Q8_0` (16.0 GB)|128K|
+
+Each file is the one with the lowest mean KL that fits with its KV cache and 1 GB of buffers.
 
 ## License and notices
 

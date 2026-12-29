@@ -29,6 +29,18 @@ Autoregressive LLM decoder with language conditioning. Near-perfect English outp
 | `omniasr-llm-300m-v2-q4_k.gguf` | 1018 MB |
 | `omniasr-llm-300m-v2-q8_0.gguf` | 1.7 GB |
 
+All three files hold the same model, [`facebook/omniASR-LLM-300M`](https://huggingface.co/facebook/omniASR-LLM-300M).
+`omniasr-llm-300m-v2-q8_0.gguf` was replaced: the first one was a different model with another vocabulary. Wrong characters in
+FLEURS with the language given, 4 to 6 recordings each:
+
+| | English | German | Hindi | Russian |
+|---|---:|---:|---:|---:|
+| Q4_K | 6.3 % | 2.3 % | 4.7 % | 5.2 % |
+| Q8_0 | 6.6 % | 2.3 % | 5.3 % | 4.4 % |
+| Q8_0, the replaced file | 11.3 % | 4.4 % | 14.1 % | 2.8 % |
+
+CrispASR up to 0.8.61 tells the model "English" for every recording, whatever `-l` says. Later versions pass the language on.
+
 ## Quick Start
 
 ```bash

@@ -37,19 +37,19 @@ base_model_relation: quantized
   </a>
 </div>
 
+![image](kld-vs-size-all-log.png)
+
 | File Name | Size | KLD |
 |---|---:|---:|
-| NVIDIA-Nemotron-Labs-Dory2.0-4B-Q4_K_M.gguf | 2.76 GB | 0.019090 |
-| NVIDIA-Nemotron-Labs-Dory2.0-4B-Q4_K_XL.gguf | 2.91 GB | 0.014528 |
+| NVIDIA-Nemotron-Labs-Dory2.0-4B-Q4_K_M.gguf | 2.76 GB | 0.017186 |
+| NVIDIA-Nemotron-Labs-Dory2.0-4B-Q4_K_XL.gguf | 2.92 GB | 0.011383 |
 | NVIDIA-Nemotron-Labs-Dory2.0-4B-Q5_K_S.gguf | 3.08 GB | 0.008344 |
 | NVIDIA-Nemotron-Labs-Dory2.0-4B-Q5_K_M.gguf | 3.24 GB | 0.006409 |
 | NVIDIA-Nemotron-Labs-Dory2.0-4B-Q6_K_XL.gguf | 3.62 GB | 0.003232 |
 | NVIDIA-Nemotron-Labs-Dory2.0-4B-Q8_K_XL.gguf | 4.40 GB | 0.001032 |
 | NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16.gguf | 8.24 GB | 0 (reference) |
 
-KLD measured against the BF16 base at 4 loops on wikitext-2 (100 × 512-token chunks); quant layouts are per-tensor measured-error allocations from the dynq ladder campaign.
-
-![image](https://cdn-uploads.huggingface.co/production/uploads/6890cfc61cb75b5d76290806/8q3tZaa28CqP_j3cAiYpj.png)
+KLD measured against the BF16 base at 4 loops on wikitext-2 (100 × 512-token chunks); quant layouts are per-tensor measured-error allocations from the ladder.
 
 ---
 

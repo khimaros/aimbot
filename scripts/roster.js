@@ -748,7 +748,7 @@ function can(m) {
 
 let kindFacets = null;
 function asked(m, key) {
-  if (key === 'derived.perf') return perfEstimate(m) !== null;
+  if (key === 'derived.perf') return m.kind === 'text' && perfEstimate(m) !== null;
   if (key === 'derived.evidence') return true;
   const need = (D.board_needs || {})[key.split('.')[0]];
   if (need) return can(m).has(need);
@@ -798,10 +798,11 @@ const SHRINK_LAMBDA = 0.5;          // how much of the uncovered weight speaks
 // this share for that reason.
 const COVER_FLOOR = 0.20;
 
-// the weighted factors this view asks of a model, which is the loop `score` and
-// `codingFill` both walk
+// the weighted benchmark factors this view asks of a model, which is the loop
+// `score` and `benchmark_cover` both walk (derived sliders blend after coverage)
+const isDerivedKey = key => key === 'derived.perf' || key === 'derived.evidence';
 const askedFactors = m => Object.entries(W)
-  .filter(([key, w]) => w && relevant(key) && asked(m, key));
+  .filter(([key, w]) => w && !isDerivedKey(key) && relevant(key) && asked(m, key));
 
 // what an unmeasured CODING factor is worth: halfway between the median and the
 // model's own mean over the coding factors it WAS measured on. the median alone
@@ -1431,6 +1432,10 @@ function askingAbout() {
 // model could answer it. a group with no declared capability is asked
 // everywhere: `community` is the only one, because any model can be discussed.
 function relevant(key) {
+  if (key === 'derived.perf') {
+    const about = askingAbout();
+    return !about || about.has('text');
+  }
   const need = (D.board_needs || {})[key.split('.')[0]];
   if (!need) return true;
   const about = askingAbout();

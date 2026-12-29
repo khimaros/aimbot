@@ -19,6 +19,7 @@ library_name: llama.cpp
   <a href="https://github.com/AtomicBot-ai/Atomic-Chat"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_github.png" width="115" alt="GitHub"></a>
   <a href="https://x.com/atomic_chat_hq"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_x.png" width="108" alt="X"></a>
 </div>
+<div style="margin: 0 0 10px 0;"><a href="https://aimlapi.com/models/ling-3-0-flash?utm_campaign=ling-3-0-flash&amp;utm_medium=referral&amp;utm_source=huggingface&amp;utm_content=ling-3.0-flash-gguf_btn"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_api.png" width="156" alt="Try via API" style="margin: 0;"></a></div>
 <ul style="margin: 0 0 12px 0;">
   <li>Ling 3.0 flash is a 124B MoE with 5.1B active parameters; its GGUF chat template includes thinking mode and tool calling.</li>
   <li>Our AD layouts have 31–41% lower mean KL than stock llama.cpp presets at comparable sizes. The <a href="https://huggingface.co/datasets/AtomicChat/Ling-3.0-flash-GGUF-metrics">raw measurements</a> and controls are public.</li>

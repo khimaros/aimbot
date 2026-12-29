@@ -18,12 +18,14 @@ pipeline_tag: automatic-speech-recognition
 
 GGUF quantisations of [ibm-granite/granite-speech-3.3-8b](https://huggingface.co/ibm-granite/granite-speech-3.3-8b) for [CrispASR](https://github.com/CrispStrobe/CrispASR).
 
-| Quant | Description |
-|---|---|
-| F16 | Full precision |
-| Q8_0 | 8-bit |
-| Q5_0 | 5-bit |
-| Q4_K | 4-bit K-quant (recommended) |
+| File | Size | Description |
+|---|---:|---|
+| `granite-speech-3.3-8b-q8_0.gguf` | 10.8 GB | 8-bit |
+| `granite-speech-3.3-8b-q5_0.gguf` | 7.7 GB | 5-bit |
+| `granite-speech-3.3-8b-q4_k.gguf` | 6.6 GB | 4-bit K-quant (recommended) |
+
+The `q5_0` and `q8_0` are whole, but their sizes are recorded wrongly here: the Hugging Face library stops after 3.1 and 4.9 GB. Download them in
+the browser or with `curl -LO`, and check the size.
 
 ## Usage
 

@@ -190,11 +190,12 @@ def rung_paths(quant, file, by_tag):
     """Every gguf a rung is, off the sizes collector's grouping of the repo.
 
     A rung is not always one root-level file: onicubag keeps xtts in a folder
-    per tag, and cosyvoice3's rung is an llm, a flow model and a vocoder. The
-    voice list sits in one of them, so each is read rather than one guessed.
+    per tag, cosyvoice3's rung is an llm, a flow model and a vocoder, and
+    multi-variant repos key subdirectory files by basename in gguf-sizes.json.
     """
     if file:
-        return [file]
+        hits = [p for p, _size in by_tag.get(file) or [] if p.endswith(".gguf")]
+        return hits if hits else [file]
     return [p for p, _size in by_tag.get(quant) or [] if p.endswith(".gguf")]
 
 

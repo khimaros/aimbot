@@ -37,6 +37,8 @@ repository: https://github.com/AutoArk/open-audio-opd
 
 # ARK-ASR-0.6B: Efficient Multilingual ASR with Online Policy Distillation
 
+<p align="center"><a href="https://edge0.ai/">Edge0 website</a></p>
+
 [![GitHub](https://img.shields.io/badge/GitHub-AutoArk%2Fopen--audio--opd-blue?logo=github)](https://github.com/AutoArk/open-audio-opd)
 [![arXiv](https://img.shields.io/badge/arXiv-2605.28139-b31b1b?logo=arxiv)](https://arxiv.org/abs/2605.28139)
 [![License](https://img.shields.io/badge/License-Apache--2.0-green)](https://www.apache.org/licenses/LICENSE-2.0)

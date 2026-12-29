@@ -2585,91 +2585,74 @@ metrics:
 
 [![GlotLID](https://img.shields.io/badge/🤗-Open%20In%20Spaces-blue.svg)](https://huggingface.co/spaces/cis-lmu/glotlid-space)
 
-## Description
+Open-source language identification for 2,581 labels.
 
-**GlotLID** is a Fasttext language identification (LID) model that supports more than **2000 labels**.
+## Models
 
+- **GlotLID v4** (`model.bin` = `model_v4.bin`): 2,581 labels, 2,411 ISO 639-3 codes (some in more than one script) plus the `zxx` noise labels. Languages and scores: [languages-v4.md](https://github.com/cisnlp/GlotLID/blob/main/languages-v4.md).
+- **GlotLID v4 small** (`model_v4_small.bin`): the same labels, 7 to 15 times faster, less accurate on short text.
+- Older versions: see [Versions](#versions).
 
-**Stable:** GlotLID **v4** (`model.bin`, the same file as `model_v4.bin`) supports **2581 labels** (2,411 ISO 639-3 language codes, some in more than one script, with the "zxx" series). **GlotLID v4 small** (`model_v4_small.bin`) has the same labels and is 7 to 15 times faster (the most on short text). For the supported languages, performance and the changes from v3 and from the first v4 release, see [languages-v4.md](https://github.com/cisnlp/GlotLID/blob/main/languages-v4.md); for all versions, [versions](https://github.com/cisnlp/GlotLID#versions).
-
-This is the second v4 release (December 2026); it replaced the first v4 release (November 2026, 2060 labels), which stays available under the tag `v4-first` (`hf_hub_download(..., revision="v4-first")`).
-
-**Previous:** GlotLID **v3** (`model_v3.bin`) supports **2102 labels**. For its supported languages and performance, see [languages-v3.md](https://github.com/cisnlp/GlotLID/blob/main/languages-v3.md).
-
-
-- **Demo:** [huggingface](https://huggingface.co/spaces/cis-lmu/glotlid-space) (language identification, and code-switching with [MaskLID](https://github.com/cisnlp/MaskLID))
-- **Repository:** [github](https://github.com/cisnlp/GlotLID)
-- **Paper:** [paper](https://arxiv.org/abs/2310.16248) (EMNLP 2023)
-- **Point of Contact:** amir@cis.lmu.de
-
-
-
-### How to use
-
-Here is how to use this model to detect the language of a given text:
+## How to use
 
 ```python
 # pip install fasttext-turbo huggingface_hub
->>> import fasttext
->>> from huggingface_hub import hf_hub_download
+import fasttext
+from huggingface_hub import hf_hub_download
 
-# model.bin is the latest version always
->>> model_path = hf_hub_download(repo_id="cis-lmu/glotlid", filename="model.bin")
->>> model = fasttext.load_model(model_path)
->>> model.predict("Hello, world!")
+model_path = hf_hub_download(repo_id="cis-lmu/glotlid", filename="model.bin")
+model = fasttext.load_model(model_path)
+
+model.predict("Hello, world!")
+# (('__label__eng_Latn',), array([0.99850202]))
 ```
 
-We recommend [fastText-turbo](https://github.com/CommonGlot/fastText-turbo) (`pip install fasttext-turbo`): it is a drop-in replacement for fastText (same `import fasttext`, same model files and API, prebuilt wheels) that predicts with GlotLID about 3 times faster than the original fastText in our tests (2.7x with v4, 3.4-4.3x with v3), with the same predictions. The original `fasttext` package works too.
+- [fastText-turbo](https://github.com/CommonGlot/fastText-turbo) is a drop-in replacement for fastText: same `import fasttext`, model files and API, prebuilt wheels. With GlotLID v4 it is 2.9 times faster on one x86 CPU core and gives the same top labels.
+- The original `fasttext` package also works.
+- On a GPU (`pip install "fasttext-turbo[gpu]"`): `model.predict(list_of_lines, k=1, device="cuda")`. One NVIDIA L40S predicts GlotLID v4 at about 3.4 million lines per second (`as_arrays=True`).
+- To limit the prediction to a set of languages without a new model, use [CustomLID](https://github.com/cisnlp/GlotLID#limit-the-model-to-a-set-of-languages).
+- Without huggingface_hub: `wget https://huggingface.co/cis-lmu/glotlid/resolve/main/model.bin`, then `fasttext.load_model("model.bin")`.
 
-For the faster small model, download `model_v4_small.bin`; for v3, `model_v3.bin`.
+## Versions
 
-To limit the prediction to a smaller set of languages without training another model, use [CustomLID](https://github.com/cisnlp/GlotLID/blob/main/assets/inference/customlid.py) (see the [GitHub README](https://github.com/cisnlp/GlotLID#limit-the-model-to-a-smaller-set-of-languages-python)).
+| File | Coverage | Notes |
+|---|---|---|
+| `model_v1.bin` | 1,665 languages | the GlotLID paper |
+| `model_v2.bin` | 1,847 labels | more languages, noisy corpora cleaned |
+| `model_v3.bin` | 2,102 labels | macrolanguages excluded, `zxx` and `und` labels; [languages-v3.md](https://github.com/cisnlp/GlotLID/blob/main/languages-v3.md) |
+| `model_v4.bin` | 2,581 labels | labels kept only where they work on independent benchmarks; trained on short spans and normalized lines, much better on short text |
+| `model_v4_small.bin` | 2,581 labels | 16 dimensions, hierarchical softmax, 131 MB |
 
-If you are not a fan of huggingface_hub, then download the model directly:
+- `model.bin` is always the latest stable version (v4 now).
+- v4 is 96-dimensional (781 MB), with character n-grams of 2 to 5 and word n-grams of 1. The score of a text is the sum of its words' scores, so the per-word scores of [MaskLID](https://github.com/cisnlp/MaskLID) are exact.
+- v4 small with fastText-turbo: 76k full lines and 242k 20-character lines per second on one CPU core (`lid.176.bin`: 85k and 278k). Held-out macro F1 .944 vs .993 (v4) on full lines, .729 vs .942 on 20 characters.
 
-```python
->>> ! wget https://huggingface.co/cis-lmu/glotlid/resolve/main/model.bin
-```
+## Links
 
-```python
->>> import fasttext
-
->>> model = fasttext.load_model("/path/to/model.bin")
->>> model.predict("Hello, world!")
-```
-
+- Demo: [cis-lmu/glotlid-space](https://huggingface.co/spaces/cis-lmu/glotlid-space), with code-switching by [MaskLID](https://github.com/cisnlp/MaskLID).
+- Code and documentation: [github.com/cisnlp/GlotLID](https://github.com/cisnlp/GlotLID).
+- Training corpus: [cis-lmu/glotlid-corpus](https://huggingface.co/datasets/cis-lmu/glotlid-corpus).
+- Paper: [Findings of EMNLP 2023](https://aclanthology.org/2023.findings-emnlp.410/).
+- Contact: amir@cis.lmu.de.
 
 ## License
 
 The model is distributed under the Apache License, Version 2.0 plus notices (see LICENSE file for full terms).
-
-## Version
-
-We always maintain the previous version of GlotLID in our repository.
-
-To access a specific version, simply append the version number to the `filename`.
-
-- For v1: `model_v1.bin` (introduced in the GlotLID [paper](https://arxiv.org/abs/2310.16248) and used in all experiments).
-- For v2: `model_v2.bin` (an edited version of v1, featuring more languages, and cleaned from noisy corpora based on the analysis of v1).
-- For v3: `model_v3.bin` (an edited version of v2, featuring more languages, excluding macro languages, further cleaned from noisy corpora and incorrect metadata labels based on the analysis of v2, supporting "zxx" and "und" series labels)
-- For v4: `model_v4.bin` (an edited version of v3: labels kept only where they work on independent benchmarks, so some v3 labels were merged or removed, further cleaned corpora, and trained on random short spans and normalized lines, which makes it markedly better on short text). It supports 2581 labels (2,411 ISO 639-3 codes, with the "zxx" series). Trained with [fastText-turbo](https://github.com/CommonGlot/fastText-turbo) and [lid-train](https://github.com/CommonGlot/lid-train); it loads in fastText and fastText-turbo like the previous versions. It is 96-dimensional (781 MB) and uses character n-grams of 2 to 5 with word n-grams of 1, so nothing is shared between neighbouring words: the scores of a text add up from the scores of its words, which makes the per-word scores that [MaskLID](https://github.com/cisnlp/MaskLID) uses for code-switching exact.
-- For v4 small: `model_v4_small.bin` (the same 2581 labels in a 16-dimensional model with hierarchical softmax, 131 MB). It is nearly as fast as fastText's `lid.176.bin` with [fastText-turbo](https://github.com/CommonGlot/fastText-turbo) 0.1.2 or later (76k full lines and 242k 20-character lines per second on one CPU core; `lid.176.bin` 85k and 278k) and is less accurate than v4, mostly on short text (held-out macro F1 .944 vs .993 on full lines, .729 vs .942 on 20 characters).
-
-`model.bin` always refers to the latest stable version (v4).
-
 
 ## References
 
 If you use this model, please cite the following paper:
 
 ```
-@inproceedings{
-  kargaran2023glotlid,
-  title={{GlotLID}: Language Identification for Low-Resource Languages},
-  author={Kargaran, Amir Hossein and Imani, Ayyoob and Yvon, Fran{\c{c}}ois and Sch{\"u}tze, Hinrich},
-  booktitle={The 2023 Conference on Empirical Methods in Natural Language Processing},
-  year={2023},
-  url={https://openreview.net/forum?id=dl4e3EBz5j}
+@inproceedings{kargaran2023glotlid,
+  title = {{GlotLID}: Language Identification for Low-Resource Languages},
+  author = {Kargaran, Amir Hossein and Imani, Ayyoob and Yvon, Fran{\c{c}}ois and Sch{\"u}tze, Hinrich},
+  booktitle = {Findings of the Association for Computational Linguistics: EMNLP 2023},
+  pages = {6155--6218},
+  year = {2023},
+  publisher = {Association for Computational Linguistics},
+  url = {https://aclanthology.org/2023.findings-emnlp.410/},
+  doi = {10.18653/v1/2023.findings-emnlp.410}
 }
 
 ```

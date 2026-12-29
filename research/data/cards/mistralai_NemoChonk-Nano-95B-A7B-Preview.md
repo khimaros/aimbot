@@ -117,7 +117,7 @@ Mistral 5 Nano Preview is built for developers and enterprises that need frontie
 
 | Benchmark | Mistral 5 Nano Preview (Max)<br>95.2B total, 6.7B active | Inkling 2 Small<br>594B total, 17B active | Qwen4 35B A3B (xhigh)<br>35B total, 3B active | Qwen3.8-Flash-Next<br>125B total, 6B active |
 | --- | --- | --- | --- | --- |
-| **Intelligence Index total** | **35.7** | 30.7 | 24.7 | 28.2 |
+| **Intelligence Index total** | **35.6** | 30.7 | 24.7 | 28.2 |
 | AA-Briefcase v1.1 | **54.6** | 51.4 | 49.4 | 53.2 |
 | AutomationBench-AA | **70.2** | 45.6 | 57.9 | 55.9 |
 | GDP.pdf | 23.6 | **25.2** | 15.6 | 15.6 |

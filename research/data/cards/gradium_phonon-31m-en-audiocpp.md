@@ -23,7 +23,7 @@ It is the same model; only the file format differs.
 > yet. They do not load in llama.cpp: for llama.cpp, use
 > [gradium/phonon-31m-en-llamacpp](https://huggingface.co/gradium/phonon-31m-en-llamacpp).
 
-For the Phonon runtime (command line, Python, browser, iOS, Android), use
+For the [Phonon](https://gradium.ai/phonon) runtime (command line, Python, browser, iOS, Android), use
 [gradium/phonon-31m-en](https://huggingface.co/gradium/phonon-31m-en).
 
 ## Files

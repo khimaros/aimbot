@@ -24,6 +24,8 @@ LoRA support added in release 0.8.1.
 | `yue2-3b-bf16.gguf` | Yue2-3B main model, BF16 weights. |
 | `yue2-3b-q8_0.gguf` | Yue2-3B main model, Q8_0 quantized weights. |
 | `yue2-3b-q4_0.gguf` | Yue2-3B main model, Q4_0 quantized weights. |
+| [`rs-ftw-4.6b/`](https://huggingface.co/audio-cpp/Yue2-3B-GGUF/tree/main/rs-ftw-4.6b) | Ruach Studio’s [YuE2-RS-FTW-4.6B](https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B), BF16 and Q8_0. |
+| [`rs-ftw-4.6b-v2/`](https://huggingface.co/audio-cpp/Yue2-3B-GGUF/tree/main/rs-ftw-4.6b-v2) | Ruach Studio’s [YuE2-RS-FTW-4.6B v2](https://huggingface.co/goldhub/YuE2-RS-FTW-4.6B_v2), BF16 and Q8_0. |
 | `yue2-vae-f32.gguf` | Yue2 VAE, F32 weights. |
 | `yue2-vae-f16.gguf` | Yue2 VAE, F16 weights. |
 | `sidecars/yue2-model-config.json` | Yue2-3B model config. |
@@ -237,6 +239,5 @@ These GGUF files are converted from:
 
 ## License
 
-The upstream model is released under `cc-by-nc-4.0`. This GGUF package follows
-the same license. See the upstream repository for the full license terms and
-model card details.
+The weights in `rs-ftw-4.6b/` and `rs-ftw-4.6b-v2/` are licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+The other YuE2 weights are licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).

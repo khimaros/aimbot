@@ -16,21 +16,26 @@ tags:
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup.svg">
   <img class="mx-auto" alt="Xylolabs" src="https://raw.githubusercontent.com/XylolabsInc/tensix-bfp-gptq/main/assets/xylolabs-lockup.svg" width="256" height="40">
 </picture>
 <h1>Ming-Image-0.2-Design GGUF</h1>
 </div>
 
-[Model Zoo run guide](https://modelzoo.xylolabs.com/m/ming-image-0.2-design-gguf/) and [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)
+The [Ming-Image-0.2-Design](https://huggingface.co/inclusionAI/Ming-Image-0.2-Design) GGUF files run in stable-diffusion.cpp and ComfyUI. The 11.82 GB `Q4_K_M` text encoder scores 17/18 on quoted text versus 13/18 for Abiray at 11.98 GB.
 
-Quantized [inclusionAI/Ming-Image-0.2-Design](https://huggingface.co/inclusionAI/Ming-Image-0.2-Design) (DiT, Ling-mini-2.0 text encoder, and vision tower) for `llama.cpp`. Pair with [`ming_image_vae_bf16.safetensors`](https://huggingface.co/Comfy-Org/Ming-Image/blob/main/vae/ming_image_vae_bf16.safetensors).
+[Model Zoo run guide](https://modelzoo.xylolabs.com/m/ming-image-0.2-design-gguf/)
 
-## How to run
+## Quickstart with agents
 
-**ComfyUI** >= v0.46.0 + [ComfyUI-GGUF](https://github.com/city96/ComfyUI-GGUF) ([PR #486](https://github.com/city96/ComfyUI-GGUF/pull/486) for text encoder): DiT in `models/diffusion_models` (*Unet Loader (GGUF)*), text encoder in `models/text_encoders` (*CLIPLoader (GGUF)*, type `qwen_image`).
+Give your coding agent this prompt:
 
-**stable-diffusion.cpp** >= `master-1141-e637c7b` (11 steps, flow shift 6; set prompt/files in `var`):
+```text
+Run https://huggingface.co/Xylolabs/Ming-Image-0.2-Design-GGUF in stable-diffusion.cpp. Follow "Slowstart for humans" on its card.
+```
+
+## Slowstart for humans
+
+Use [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) `master-1141-e637c7b` or later.
 
 ```sh
 hf download Xylolabs/Ming-Image-0.2-Design-GGUF Ming-Image-0.2-Design-Q4_K_M.gguf Ming-Image-0.2-Design-TE-Q4_K_M.gguf tokenizer.json ming-image-0.2-txt2img.dgl --local-dir .
@@ -38,31 +43,39 @@ hf download Comfy-Org/Ming-Image vae/ming_image_vae_bf16.safetensors --local-dir
 ./sd-cli -M dgl --script ming-image-0.2-txt2img.dgl
 ```
 
+- Set the prompt and files in `var`. The script uses 11 steps at flow shift 6.
+- Pair the DiT and text encoder with [`ming_image_vae_bf16.safetensors`](https://huggingface.co/Comfy-Org/Ming-Image/blob/main/vae/ming_image_vae_bf16.safetensors).
+- Use ComfyUI v0.46.0 or later with [ComfyUI-GGUF](https://github.com/city96/ComfyUI-GGUF) and [PR #486](https://github.com/city96/ComfyUI-GGUF/pull/486) for the text encoder.
+- Put the DiT in `models/diffusion_models` and use Unet Loader (GGUF).
+- Put the text encoder in `models/text_encoders` and use CLIPLoader (GGUF) with `qwen_image`.
+
 ## Accuracy
 
-Compared with BF16 on 16 prompts at 1024 x 1024: error is the DiT prediction's relative L2 per step, LPIPS and PSNR compare final images, and the text check reads quoted text.
+<img src="https://huggingface.co/Xylolabs/Ming-Image-0.2-Design-GGUF/resolve/main/accuracy-dit-dark.png" alt="DiT prediction error by file size">
 
-| Quant | Part | Size | Error vs BF16 | LPIPS | PSNR | Text check |
+<img src="https://huggingface.co/Xylolabs/Ming-Image-0.2-Design-GGUF/resolve/main/accuracy-te-dark.png" alt="DiT prediction error by text encoder file size">
+
+On 16 prompts, relative L2 compares DiT predictions to BF16 per step, LPIPS and PSNR compare final images, and OCR counts images with the full quoted text.
+
+|Quant|Part|Size|Relative L2 ↓|LPIPS ↓|PSNR ↑|OCR ↑|
 |---|---|---:|---:|---:|---:|---:|
-| Q8_0 | DiT | 6.66 GB | 0.0137 | 0.0508 | 28.21 dB | 15/18 |
-| Q6_K | DiT | 5.55 GB | 0.0346 | 0.0559 | 26.63 dB | 16/18 |
-| Q5_K_M | DiT | 5.14 GB | 0.0465 | 0.0841 | 24.48 dB | 17/18 |
-| Q4_K_M | DiT | 4.13 GB | 0.0842 | 0.1434 | 20.01 dB | 17/18 |
-| Q3_K_M | DiT | 3.41 GB | 0.1438 | 0.1748 | 19.03 dB | 17/18 |
-| Q2_K | DiT | 2.65 GB | 0.2523 | 0.2792 | 16.12 dB | 15/18 |
-| Q8_0 | Text encoder | 19.31 GB | 0.0239 | 0.0661 | 26.94 dB | 15/18 |
-| Q6_K | Text encoder | 15.60 GB | 0.0250 | 0.0617 | 25.95 dB | 16/18 |
-| Q5_K_M | Text encoder | 14.25 GB | 0.0263 | 0.0514 | 26.68 dB | 14/18 |
-| Q4_K_M | Text encoder | 11.82 GB | 0.0319 | 0.0739 | 24.45 dB | 17/18 |
-| Q3_K_M | Text encoder | 9.62 GB | 0.0442 | 0.0871 | 23.17 dB | 16/18 |
+|**Xylolabs Q2_K**|DiT|2.65 GB|0.2523|0.2792|16.12 dB|15/18|
+|**Xylolabs Q3_K_M**|DiT|3.41 GB|0.1438|0.1748|19.03 dB|17/18|
+|**Xylolabs Q4_K_M**|DiT|4.13 GB|0.0842|0.1434|20.01 dB|17/18|
+|**Xylolabs Q5_K_M**|DiT|5.14 GB|0.0465|0.0841|24.48 dB|17/18|
+|**Xylolabs Q6_K**|DiT|5.55 GB|0.0346|0.0559|26.63 dB|16/18|
+|**Xylolabs Q8_0**|DiT|6.66 GB|0.0137|0.0508|28.21 dB|15/18|
+|**Xylolabs Q3_K_M**|Text encoder|9.62 GB|0.0442|0.0871|23.17 dB|16/18|
+|**Xylolabs Q4_K_M**|Text encoder|11.82 GB|0.0319|0.0739|24.45 dB|17/18|
+|**Xylolabs Q5_K_M**|Text encoder|14.25 GB|0.0263|0.0514|26.68 dB|14/18|
+|**Xylolabs Q6_K**|Text encoder|15.60 GB|0.0250|0.0617|25.95 dB|16/18|
+|**Xylolabs Q8_0**|Text encoder|19.31 GB|0.0239|0.0661|26.94 dB|15/18|
 
-Method, BF16 reference and other files: [BENCHMARKS.md](./BENCHMARKS.md).
+Texts and method: [BENCHMARKS.md](./BENCHMARKS.md).
 
-## License and notices
+## License
 
-MIT, as inclusionAI/Ming-Image-0.2-Design; the license is copied in `LICENSE`. We converted the weights to GGUF, fused the DiT's Q/K/V
-projections into one tensor, renamed tensors to ComfyUI's layout and quantized them; `tokenizer.json` is the
-original's.
+[MIT License](LICENSE).
 
 <!-- verbatim -->
 

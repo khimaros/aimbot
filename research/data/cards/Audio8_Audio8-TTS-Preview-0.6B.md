@@ -29,6 +29,8 @@ tags:
 
 <h1>&nbsp;&nbsp;Audio8 TTS Preview 0.6B: SOTA-Class TTS at Compact Scale</h1>
 
+<p align="center"><a href="https://edge0.ai/">Edge0 website</a></p>
+
 **A 0.6B-parameter multilingual text-to-speech model with zero-shot voice cloning.**
 
 [![GitHub](https://img.shields.io/badge/GitHub-Audio8__TTS-black?style=for-the-badge&logo=github)](https://github.com/Audio8-AI/Audio8_TTS)

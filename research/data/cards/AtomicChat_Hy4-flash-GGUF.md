@@ -29,6 +29,7 @@ tags:
   <a href="https://github.com/AtomicBot-ai/Atomic-Chat"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_github.png" width="115" alt="GitHub"></a>
   <a href="https://x.com/atomic_chat_hq"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_x.png" width="108" alt="X"></a>
 </div>
+<div style="margin: 0 0 10px 0;"><a href="https://aimlapi.com/models/tencent-hy4-flash?utm_campaign=hy4-flash&amp;utm_medium=referral&amp;utm_source=huggingface&amp;utm_content=hy4-flash-gguf_btn"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_api.png" width="156" alt="Try via API" style="margin: 0;"></a></div>
 <ul style="margin: 0 0 12px 0;">
   <li>Built by the team behind <a href="https://atomic.chat/?utm_source=huggingface&utm_medium=referral&utm_campaign=hf_hy4_flash&utm_content=bullet_app">Atomic Chat</a>, the app that runs open-weight models locally and offline.</li>
   <li>Needs llama.cpp with Hy4-flash support: the open PR <a href="https://github.com/ggml-org/llama.cpp/pull/32517">ggml-org/llama.cpp#32517</a>, tested at <code>0a054d0b</code>. Stock llama.cpp, LM Studio and Ollama do not load these files yet.</li>

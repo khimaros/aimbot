@@ -1,25 +1,222 @@
 ---
 license: gpl-3.0
-language: [en, ne, hi, vi, id, zh, de, fr, es, it, pt, ru, cs, ro, tr, ar, pl]
+language:
+- ace
+- ach
+- af
+- ak
+- am
+- ar
+- as
+- ay
+- az
+- ba
+- ban
+- bcl
+- bem
+- bg
+- bm
+- bn
+- bo
+- ca
+- ceb
+- cs
+- cv
+- cy
+- da
+- de
+- doi
+- dyu
+- ee
+- el
+- en
+- es
+- et
+- eu
+- fa
+- ff
+- fi
+- fj
+- fon
+- fr
+- gn
+- gu
+- ha
+- he
+- hi
+- hil
+- ht
+- hu
+- hy
+- id
+- ilo
+- is
+- it
+- ja
+- jv
+- ki
+- kk
+- km
+- kn
+- ko
+- kok
+- ks
+- ku
+- ky
+- lb
+- lg
+- lo
+- lt
+- lv
+- mad
+- mai
+- mg
+- min
+- ml
+- mn
+- mos
+- mr
+- ms
+- my
+- ne
+- nl
+- no
+- ny
+- om
+- or
+- pa
+- pl
+- pt
+- quh
+- quy
+- rn
+- ro
+- ru
+- rw
+- sa
+- sd
+- sg
+- si
+- sk
+- sl
+- sm
+- sn
+- so
+- sq
+- st
+- su
+- sv
+- sw
+- ta
+- te
+- teo
+- tg
+- th
+- tl
+- tn
+- tpi
+- tr
+- ts
+- tt
+- uk
+- ur
+- vi
+- war
+- xh
+- yo
+- zh
 pipeline_tag: text-to-speech
-tags: [text-to-speech, tiny, microcontroller, esp32, wasm, piper, distillation]
+tags:
+- text-to-speech
+- tts
+- tiny
+- microcontroller
+- esp32
+- arduino
+- wasm
+- browser
+- multilingual
+- harmonic-plus-noise
+- distillation
 library_name: sanotts
 ---
 
-# sanoTTS — a tiny neural voice that runs anywhere
+# sanoTTS — Tiny Streaming Neural TTS Across 124 Languages
 
-**Release status: Ready for release.**
+***sano*** (सानो) — Nepali for **"small."**
 
-***sano*** (सानो) — Nepali for **"small."** A family of tiny neural
-text-to-speech voices — **104k to 2.27M parameters** — that run with
-**no cloud and no NPU**: real-time on a ~$3 ESP32-S3 (out a GPIO into an
-LM386 and a speaker), or live in the browser via WASM.
+A family of tiny, streaming neural text-to-speech voices — from **8,979 parameters inside a single QR code (`2,795 bytes`)** to **~102k–110k studio voices (`~169–204 KB`)** across **124 languages** — running locally with **no cloud, no GPU, and no NPU**: pure NumPy on CPU, WebAssembly/JavaScript in the browser, or C99 on microcontrollers like ESP32-S3, RP2040, and Arduino.
 
-## heart-nano: a whole English TTS in 201 k parameters
+**[▶ Live Playground (107 languages in your browser)](https://ampixa.com/playground/#/sanotts)** · **[📱 1-QR Neural TTS (`8,979` params)](https://ampixa.com/Q)** · **[GitHub](https://github.com/Ampixa/sanoTTS)** · **[PyPI (`sanotts`)](https://pypi.org/project/sanotts/)** · **[npm (`sanotts-web`)](https://www.npmjs.com/package/sanotts-web)**
 
-`heart-nano` is our smallest English voice: a 104,215-parameter streaming voice
-plus a 96,511-parameter G2P model for words the dictionaries lack, **200,726
-parameters from text to 24 kHz audio**, in NumPy on one CPU thread.
+---
+
+## Model Tiers at a Glance (`sanotts 0.11.0` / `sanotts-web 0.8.0`)
+
+| Tier | Languages | Params / Voice | Download Size | Architecture & Frontend | Quality / Speed |
+| --- | ---: | ---: | ---: | --- | --- |
+| **`9k` in 1 QR** | 1 (EN) | **8,979** | **2,795 B** (V40-L QR) | All neural weights + 80 DSP synth phases inside one scannable QR ([ampixa.com/Q](https://ampixa.com/Q)) | WER 11.04%, UTMOS 2.46 |
+| **`en-hfc-26k`** | 1 (EN) | **26,435** | **53 KB** (`f16`) | Direct phoneme → harmonic-plus-noise controls; Arduino/ESP32/browser | WER 4.23%, UTMOS 3.69 |
+| **`heart-nano`** | 1 (EN) | **104,215** | **187 KB** (`q8/f16`) | Streaming int8 front + f16 DSP decoder + 96k OOV G2P | **2.1 ms TTFA p50**, RTFx 173, WER 0.92%, UTMOS 3.88 |
+| **Clean Studio Nano** | **69** | **102k–110k** | **169–204 KB** | Self-contained 24 kHz per-voice DSP decoder (60 Piper studio + 9 AI4Bharat Rasa `CC-BY-4.0` 48 kHz studio) | Studio quality across 69 languages |
+| **Zero-eSpeak Long-Tail** | **55** | **~150k** front | **~180 KB** + 761 KB shared DSP | Pure-character MMS front end (`54/55` pure NumPy / zero-WASM) + 1 shared `universal-mms-s128` DSP vocoder (`CC-BY-NC-4.0`) | Instant zero-eSpeak coverage |
+| **`heart`** | 1 (EN) | **888,097** | **3.44 MB** | Streaming harmonic-plus-noise decoder (higher-capacity English voice) | WER 2.83%, UTMOS 4.05 |
+
+**Totals in `sanotts 0.11.0` (`voices-v7`):**
+- **Python (`pip install sanotts`), Home Assistant (`0.11.0`), & Hugging Face:** **124 languages** (**69 clean studio** + **55 MMS long-tail**, **`158` total registered voices** including classic `piperlite` voices).
+- **Browser (`sanotts-web 0.8.0`, GitHub Pages, Ampixa Playground):** **107 languages** live client-side (**53 clean studio** + **54 zero-WASM MMS**, `111` tiny voices, zero server calls).
+
+---
+
+## Quick Start
+
+### Python (pure NumPy core — no PyTorch, no ONNX Runtime)
+
+```bash
+pip install sanotts                  # MIT pure NumPy: heart, heart-nano, en-hfc-26k, zh-nano + 54 zero-espeak MMS languages
+pip install "sanotts[piper]"         # adds 59 Piper ~110k clean studio voices (piper-tts >= 1.9.2, GPL-3.0)
+pip install "sanotts[uroman]"        # adds 9 CC-BY-4.0 studio Indian voices (pa, doi, sd, sa, or, as, kok, ks, mai) + Amharic (am)
+pip install "sanotts[ja]"            # Japanese (ja-nano, pyopenjtalk-plus)
+pip install "sanotts[th]"            # Thai (th-nano, tltk)
+
+sanotts say "Hello from a 104k voice." --voice heart-nano -o hello.wav
+sanotts say "नमस्ते! आज मौसम धेरै राम्रो छ।" --voice ne-nano -o nepali.wav
+sanotts say "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਅੱਜ ਮੌਸਮ ਬਹੁਤ ਵਧੀਆ ਹੈ।" --voice pa-nano -o punjabi.wav
+sanotts say "сайн байна уу өнөөдөр цаг агаар маш сайхан байна" --voice mn-nano -o mongolian.wav
+```
+
+```python
+import sanotts
+
+# Single call
+res = sanotts.synthesize("Hello world!", voice="heart-nano")  # float32 NumPy array @ 24 kHz
+
+# True chunk-by-chunk streaming (2.1 ms time to first audio on CPU)
+syn = sanotts.Synthesizer("heart-nano")
+for chunk in syn.synthesize_stream("Streaming speech from 104,215 parameters."):
+    ...
+```
+
+Voices download automatically from this Hugging Face repo into `~/.cache/sanotts/` with SHA-256 verification and fall back to [GitHub Releases (`voices-v1`..`voices-v7`)](https://github.com/Ampixa/sanoTTS/releases).
+
+### Browser (`sanotts-web`)
+
+```bash
+npm install sanotts-web
+```
+
+```js
+import { SanoTTS } from 'sanotts-web';
+
+const tts = await SanoTTS.load();
+const { samples, sampleRate } = await tts.synthesize('Hello from the browser!', { voice: 'hfc-nano' });
+```
+
+---
+
+## Audio Samples
+
+### `heart-nano` (104,215 voice params + 96,511 OOV G2P = 200,726 params total, 24 kHz)
 
 | # | Text | Sample |
 | --- | --- | --- |
@@ -28,407 +225,223 @@ parameters from text to 24 kHz audio**, in NumPy on one CPU thread.
 | 3 | Can you believe the train left at 7:05, two minutes early, with 312 passengers on board? | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/english-heart-nano-201k-3.mp3"></audio> |
 | 4 | Doctor Okonkwo flew from Reykjavik to Ouagadougou on Tuesday, then took the overnight bus to Timbuktu. | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/english-heart-nano-201k-4.mp3"></audio> |
 
-On the [Open TTS Leaderboard](https://huggingface.co/spaces/hf-audio/open_tts_leaderboard?streaming-cpu=)
-it has the fastest time to first audio in the CPU streaming category: **2.1 ms p50 and 2.8 ms p95**,
-with composite WER **0.92 %**, UTMOS **3.88** and RTFx 173. Those numbers are from the maintainers' run of
-sanotts 0.5.7 ([PR #69](https://github.com/huggingface/open-tts-leaderboard/pull/69)). These clips are
-0.5.8, the same voice with the smaller G2P model; see [below](#heart-nano-smaller-sanotts-058) for how they differ.
+### Multilingual & Hardware Samples
 
-```bash
-pip install sanotts
-sanotts say "Hello from heart nano." --voice heart-nano -o hello.wav
-```
-
-![text in → ESP32 → speech out](https://raw.githubusercontent.com/Ampixa/sanoTTS/master/docs/assets/saanotts-mcu-hero.png)
-
-| | |
-| --- | --- |
-| Parameter range | **104,215 – 2,272,145** |
-| Runs real-time on a $3 microcontroller | ESP32-S3, out a GPIO into an LM386 |
-| Runs in the browser | WebAssembly & JavaScript, no server |
-| Per-voice footprint | **~215 KB to 8.7 MB** |
-| Live browser demo | **40+ voices** across **17 languages** — English, Nepali (नेपाली), Hindi (हिन्दी), Vietnamese (Tiếng Việt), Indonesian (Bahasa), Chinese (中文), German, French, Spanish, Italian, Portuguese, Russian, Czech, Romanian, Turkish, Arabic, and Polish |
-| License | open source, **GPL-3.0** (MIT core Python runtime); commercial inquiries: Ampixa Labs (ashish@ampixa.com / https://ampixa.com) |
-
-**Live demo:** [tts.ampixa.com/sanoTTS](https://tts.ampixa.com/sanoTTS) —
-**31 voices across 17 languages**, synthesizing your text live in the browser, no server, no upload.
-
-The count is the live demo's voice-picker inventory, including separate model sizes for the same language. **Polish is currently demo-only:** its weights are not yet hosted in this Hugging Face repository. The repository also retains the older Chinese voice for compatibility; the live picker uses its Chinese Xiaoya replacement.
-
-## sanotts 0.7.1 & sanotts-web 0.4.1: hfc in 26,435 parameters
-
-`en-hfc-26k` is the hfc English speaker in **26,435 parameters, one 53 KB file** (24 kHz, streaming), selectable
-next to `hfc-nano` (110k) and the classic `hfc`: `--voice en-hfc-26k` (alias `hfc-26k`) in Python, `en-hfc-26k`
-in `sanotts-web`, the 26k size of the hfc tile on [ampixa.com/sanotts](https://ampixa.com/sanotts/), and
-`SanoTTSTiny` in the Arduino library 0.2.0 / `mcu/src/snt_tiny.c` in C99. Folders: [`en-hfc-26k/`](https://huggingface.co/ampixa/sanoTTS/tree/main/en-hfc-26k)
-and `web/voices/en-hfc-26k/`.
-
-| Python voice | Browser key | HF folder | Params | WER plain | UTMOS plain |
-| --- | --- | --- | ---: | ---: | ---: |
-| `en-hfc-26k` | `en-hfc-26k` | `en-hfc-26k/` | 26,435 | 4.23 % | 3.69 |
-| `hfc-nano` | `hfc-nano` | `en-hfc-nano/` | 110,143 | 3.89 % | 4.19 |
-
-Same 200 held-out sentences and scorers as below. Needs `pip install "sanotts[piper]"`.
-
-## sanotts 0.7.0 & sanotts-web 0.4.0: smaller heart and twelve ~110k nano voices
-
-`heart` is now **888,097 parameters and 3.44 MB**: heart's own front end with a 75,218-parameter
-harmonic-plus-noise decoder in float16, replacing the 1.46M-parameter neural decoder. It streams like
-`heart-nano`. The 2.27M voice remains available as `--voice heart-2p27m` (folder `heart/`).
-
-| | `heart` (0.7.0, `heart-dsp/`) | `heart-2p27m` (heart up to 0.5.8, `heart/`) |
-| --- | ---: | ---: |
-| Parameters | **888,097** | 2,272,145 |
-| Folder | **3.44 MB** | 9.14 MB |
-| WER, 200 held-out sentences, plain / with symbols | **2.83 % / 6.23 %** | 3.27 % / 6.48 % |
-| UTMOS, plain / with symbols | **4.05 / 4.09** | 3.27 / 3.29 |
-
-Twelve new nano voices are about **110k parameters and ~215 KB each**, 24 kHz, streaming, across ten languages
-(English [Amy, HFC, Kristin], German, French, Spanish, Italian, Vietnamese, Russian, Hindi, Indonesian, and
-Nepali). In Python they phonemize with Piper's espeak-ng via the optional extra:
-
-```bash
-pip install "sanotts[piper]"
-sanotts say "Guten Morgen, wie geht es dir?" --voice de-nano -o de.wav
-sanotts say "नमस्ते! आज मौसम धेरै राम्रो छ।" --voice ne-nano -o ne.wav
-```
-
-In the browser (`sanotts-web 0.4.0`), their bundles live under `web/voices/*-nano/`.
-
-WER on 200 held-out Wikipedia sentences, plain / with symbols (Qwen3-ASR-1.7B, UTMOS22-strong):
-
-| Python voice | Browser key | HF folder | Params | WER plain / symbols | UTMOS plain |
-| --- | --- | --- | ---: | --- | ---: |
-| `hfc-nano` | `hfc-nano` | `en-hfc-nano/` | 110,143 | **3.89 % / 4.03 %** | **4.19** |
-| `amy-nano` | `amy-nano` | `en-amy-nano/` | 110,143 | 4.06 % plain | **4.04** |
-| `kristin-nano` | `kristin-nano` | `en-kristin-nano/` | 109,630 | **4.57 % / 5.14 %** | **4.12** |
-| `de-nano` | `german-nano` | `de-thorsten-nano/` | 110,143 | **8.33 % / 11.41 %** | – |
-| `fr-nano` | `french-nano` | `fr-siwis-nano/` | 110,143 | **7.13 % / 10.54 %** | 2.74 |
-| `es-nano` | `spanish-nano` | `es-davefx-nano/` | 110,143 | **5.12 % / 8.44 %** | 2.18 |
-| `it-nano` | `italian-nano` | `it-serena-nano/` | 110,143 | **4.95 % / 6.69 %** | 2.91 |
-| `id-nano` | `indonesian-nano` | `id-newstts-nano/` | 109,858 | 8.27 % / 10.79 % | 2.18 |
-| `vi-nano` | `vietnamese-nano` | `vi-vais1000-nano/` | 110,143 | **17.61 % / 13.77 %** | 1.96 |
-| `ru-nano` | `russian-nano` | `ru-irina-nano/` | 109,288 | 10.35 % / 9.15 % | 2.96 |
-| `hi-nano` | `hindi-nano` | `hi-pratham-nano/` | 109,630 | 10.73 % / 14.43 % | 3.27 |
-| `ne-nano` | `nepali-nano` | `ne-chitwan-nano/` | 110,143 | – | 2.10 |
-
-For commercial use or licensing inquiries, please contact Ampixa Labs (ashish@ampixa.com / https://ampixa.com).
-
-## Download
-
-Both packages stream their weights from **this repo** by default.
-
-```python
-import sanotts
-sanotts.synthesize("Hello world", voice="heart-nano")  # downloads heartnano-f16/ from here
-```
-
-```js
-import { SanoTTS } from 'sanotts-web';               // fetches web/voices/ from here
-const tts = await SanoTTS.load();
-const result = await tts.synthesize('Hello world', { voice: 'heart' });
-```
-
-Python needs `sanotts` >= 0.3.0, the browser `sanotts-web` >= 0.3.0. Both fall
-back to the GitHub releases or the Pages host if Hugging Face cannot be
-reached, so an outage here cannot break an install. Python packages land in
-`~/.cache/sanotts/`; set `SANOTTS_VOICE_SOURCE=hf` or `=github` to pin one
-host. In the browser, passing `voiceBase` yourself turns the fallback off, so
-a self-hosted deployment never quietly reaches back to our servers.
-
-## Samples
-
-Selected samples are embedded below; this is not the full 31-voice demo inventory.
-"Package here" links to a voice's Python/C package when available. Browser
-bundles for Nepali, Hindi, and Chinese are also hosted here under `web/voices/`.
-The older Chinese sample below is retained for compatibility; the live demo
-uses [Chinese Xiaoya](https://huggingface.co/ampixa/sanoTTS/tree/main/web/voices/chinese-xiaoya).
-
-The browser collection additionally includes German, French, Spanish, Italian,
-Portuguese, Russian, Czech, Romanian, Turkish, Arabic, and the experimental
-English Trellis voice. Browse the [browser bundles](https://huggingface.co/ampixa/sanoTTS/tree/main/web/voices)
-and try all 31 voices, including demo-only Polish, in the [live demo](https://tts.ampixa.com/sanoTTS).
-
-| Voice | Language | Params | SCOREQ | Package here | Sample |
-| --- | --- | ---: | :---: | :---: | --- |
-| heart-nano (streaming) | English 🇺🇸 | 104 k voice, 201 k with its G2P | — | [`heartnano-f16/`](https://huggingface.co/ampixa/sanoTTS/tree/main/heartnano-f16) | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/english-heart-nano-201k-1.mp3"></audio> |
-| heart | English 🇺🇸 | 2.27 M | 3.48 | [`heart/`](https://huggingface.co/ampixa/sanoTTS/tree/main/heart) | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/english-heart-1.mp3"></audio> |
-| hfc | English 🇺🇸 | 1.83 M | 3.94 | [`hfc-en-1p8m/`](https://huggingface.co/ampixa/sanoTTS/tree/main/hfc-en-1p8m) | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/english-hfc-1.mp3"></audio> |
-| amy | English 🇺🇸 | 1.46 M | **4.13** | [`amy-en-1p46m/`](https://huggingface.co/ampixa/sanoTTS/tree/main/amy-en-1p46m) | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/english-amy-1.mp3"></audio> |
-| Indonesian | Bahasa | 1.46 M | — | [`id-newstts-1p46m/`](https://huggingface.co/ampixa/sanoTTS/tree/main/id-newstts-1p46m) | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/indonesian-1.mp3"></audio> |
-| Vietnamese | Tiếng Việt | 1.46 M | — | [`vi-vais1000-1p46m/`](https://huggingface.co/ampixa/sanoTTS/tree/main/vi-vais1000-1p46m) | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/vietnamese-1.mp3"></audio> |
-| Nepali | नेपाली | 1.47 M | — | [browser bundle](https://huggingface.co/ampixa/sanoTTS/tree/main/web/voices/nepali) | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/nepali-1.mp3"></audio> |
-| Hindi | हिन्दी | 1.50 M | — | [browser bundle](https://huggingface.co/ampixa/sanoTTS/tree/main/web/voices/hindi) | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/hindi-1.mp3"></audio> |
-| Chinese | 中文 | 1.50 M | — | [browser bundle](https://huggingface.co/ampixa/sanoTTS/tree/main/web/voices/chinese) | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/chinese-1.mp3"></audio> |
-
-SCOREQ is a no-reference naturalness predictor, higher is better; it is only
-reported for the English voices, which share one 24-sentence eval set. The
-other languages haven't been scored against a comparable reference yet.
-
-**Size does not order this table, and we are not going to pretend it does.**
-`amy` at 1.46M scores higher than `heart` at 2.27M because they come from
-different teachers and different architectures, not because one is bigger.
-`amy` and the voices above it are the **piperlite** lineage, distilled from a
-Piper/VITS teacher at 22.05 kHz. `heart` and `heart-nano` are the newer
-**nano** lineage — 24 kHz, mel-100 → ConvNeXt1D → iSTFT, distilled from a
-Kokoro teacher through a frozen Vocos — which is the one that quantizes to
-int8 and runs on a microcontroller. The two are not interchangeable and the
-`sanotts` package picks the right runtime for you.
-
-The `heart` score was re-measured on 2026-09-04; the eval set, checkpoint
-hashes, exact commands and all 24 per-clip scores are in
-[`evidence/heart-diverse24-remeasure-20260904.json`](https://huggingface.co/ampixa/sanoTTS/blob/main/evidence/heart-diverse24-remeasure-20260904.json).
-It was scored on the float32 reference render; `heart` ships as float32 because
-its int8 export reached only 0.951 against a 0.98 gate. The same file scores the
-first heart-nano (294 k, SCOREQ 2.29), which a streaming 263 k heart-nano
-replaced on 2026-11-25 and the 104 k heart-nano on 2026-11-26; neither has a
-SCOREQ measurement yet (their UTMOS and WER are below).
-
-
-## Install & use
-
-| Platform | Install | Then |
+| Voice | Language | Sample |
 | --- | --- | --- |
-| Python | `pip install sanotts` | `sanotts say "Hello" --voice heart -o hello.wav` |
-| Web (npm) | `npm install sanotts-web` | `const tts = await SanoTTS.load(); await tts.synthesize('Hello', {voice:'heart'})` |
-| Web (no build) | copy `dist/` + `voices/` | see [Deploy on your own site](https://github.com/Ampixa/sanoTTS#deploy-on-your-own-site) in the GitHub README |
-| Arduino / PlatformIO | zip-install or `lib_deps = https://github.com/Ampixa/sanoTTS.git` | [`arduino/README.md`](https://github.com/Ampixa/sanoTTS/blob/master/arduino/README.md) |
-| Hugging Face | this repo | the voice packages above, downloaded for you by `pip install sanotts` |
-| Browser | nothing | [tts.ampixa.com/sanoTTS](https://tts.ampixa.com/sanoTTS) |
+| `heart` | English 🇺🇸 | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/english-heart-1.mp3"></audio> |
+| `amy` | English 🇺🇸 | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/english-amy-1.mp3"></audio> |
+| `hfc` | English 🇺🇸 | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/english-hfc-1.mp3"></audio> |
+| ESP32-S3 on-device (`567k` int8) | English 🇺🇸 | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/mcu-567k.mp3"></audio> |
+| Nepali (`ne-nano`) | नेपाली 🇳🇵 | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/nepali-1.mp3"></audio> |
+| Hindi (`hi-nano`) | हिन्दी 🇮🇳 | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/hindi-1.mp3"></audio> |
+| Chinese (`zh-nano`) | 中文 🇨🇳 | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/chinese-1.mp3"></audio> |
+| Indonesian (`id-nano`) | Bahasa 🇮🇩 | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/indonesian-1.mp3"></audio> |
+| Vietnamese (`vi-nano`) | Tiếng Việt 🇻🇳 | <audio controls src="https://huggingface.co/ampixa/sanoTTS/resolve/main/samples/vietnamese-1.mp3"></audio> |
 
-Pip voices: `heart`, `hfc`, `amy-1p8m`, `amy`, `kristin`, `vi`, `id`,
-`amy-1p1m`, `heart-nano` (the streaming 104 k voice with a harmonic-plus-noise decoder; since sanotts 0.5.8 its decoder is stored in float16 and the English G2P model is 96 k, so the whole stack is 201 k; `heart-nano-s` is an alias). Pure numpy inference, no torch, no onnxruntime.
+---
 
-## Streaming and the Open TTS Leaderboard
+## Benchmarks & Open TTS Leaderboard
 
-`sanotts` streams: `Synthesizer.synthesize_stream(text)` yields audio chunk by
-chunk, and the chunks join to exactly what `synthesize()` returns, up to
-float32 rounding.
+### Open TTS Leaderboard (CPU Streaming, Single Thread)
 
-```python
-from sanotts import Synthesizer
-syn = Synthesizer("heart-nano")
-for chunk in syn.synthesize_stream("Hello from a 104k-parameter voice."):
-    ...  # float32 at syn.sample_rate, ready to play
-```
+Evaluated independently by the [Open TTS Leaderboard](https://huggingface.co/spaces/hf-audio/open_tts_leaderboard?streaming-cpu=) maintainers on HF Jobs (`cpu-upgrade`, 1 thread, batch 1; [PR #69](https://github.com/huggingface/open-tts-leaderboard/pull/69), [PR #53](https://github.com/huggingface/open-tts-leaderboard/pull/53)). `heart-nano` holds the **fastest time to first audio in the CPU streaming category**:
 
-The three English voices were evaluated by the maintainers of the
-[Open TTS Leaderboard](https://huggingface.co/spaces/hf-audio/open_tts_leaderboard)
-on HF Jobs: heart-nano and heart under sanotts 0.5.7
-([PR #69](https://github.com/huggingface/open-tts-leaderboard/pull/69)), amy under 0.5.4
-([PR #53](https://github.com/huggingface/open-tts-leaderboard/pull/53)).
-Time to first audio is measured on CPU (`cpu-upgrade`, one thread, batch size 1)
-over the 497 CV3-Eval English prompts; RTFx is the main eval's throughput, run
-on one CPU thread. WER is from Qwen3-ASR over Seed-TTS, CV3-Eval and MiniMax English.
-
-| Voice | Params | TTFA p50 | TTFA p95 | RTFx | WER | UTMOS |
+| Voice | Params | TTFA p50 | TTFA p95 | RTFx (1-thread CPU) | Composite WER | Composite UTMOS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **heart-nano** | 104 k | **2.1 ms** | **2.8 ms** | 173 | 0.92 % | 3.88 |
-| heart | 2.27 M | 4.3 ms | 6.3 ms | 131 | 0.91 % | 3.26 |
-| amy | 1.46 M | 22.7 ms | 36.3 ms | 15 | 1.12 % | 3.99 |
+| **`heart-nano`** | **104k** | **2.1 ms** | **2.8 ms** | **173×** | **0.92 %** | **3.88** |
+| `heart` (2.27M legacy) | 2.27M | 4.3 ms | 6.3 ms | 131× | 0.91 % | 3.26 |
+| `amy` (piperlite) | 1.46M | 22.7 ms | 36.3 ms | 15× | 1.12 % | 3.99 |
 
-On that board, larger and newer models score higher on UTMOS than these voices
-do; what sanoTTS brings is the latency, the throughput and the size. Before PR #69
-the heart-nano row was the first, 294 k model (TTFA p50 2.8 ms, p95 5.9 ms, WER 1.16 %,
-UTMOS 2.36). Those WER and UTMOS figures are composites over Seed-TTS, CV3-Eval, MiniMax
-and ZTTS2-mini English.
+### Extreme Compression Scaling (200 Held-Out English Sentences, Qwen3-ASR 1.7B & UTMOS22)
 
-### heart-nano, smaller (sanotts 0.5.8)
+| Model | Params | Stored Size | WER | UTMOS22 | Notes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `hfc-nano` | 110,143 | 203 KB (`q8/f16`) | 3.89 % | 4.19 | Standard studio nano class |
+| `en-hfc-26k` | 26,435 | 53.3 KB (`f16`) | 4.23 % | 3.69 | Compiles into ESP32 / RP2040 / Teensy flash |
+| `9.0k` baseline (`f16`) | 8,979 | 18.3 KB (`f16`) | 6.09 % | 2.92 | Uncompressed 16-bit reference |
+| **`9.0k` in 1 QR** | **8,979** | **2,795 B (`V40-L QR`)** | **11.04 %** | **2.46** | Live zero-network decode at [ampixa.com/Q](https://ampixa.com/Q) |
 
-0.5.8 keeps the 104 k voice and shrinks what ships with it. Folder `heartnano-f16/`:
+---
 
-| | 0.5.7 | 0.5.8 |
-| --- | ---: | ---: |
-| Voice parameters | 104,215 | 104,215 |
-| Voice folder | 518 KB (`heartnano-dsp/`) | **187 KB** (`heartnano-f16/`) |
-| English OOV G2P model | 751,551 params, 2.8 MB | **96,511 params, 212 KB** |
-| Voice + G2P model | 855,766 | **200,726** |
-| Wheel | 6.79 MB | **4.17 MB** |
+## Complete 124-Language Voice Catalog (`sanotts 0.11.0`)
 
-- The decoder's weights are stored in float16 (computed in float32/64 as before),
-  and the folder no longer carries the 0.5.6 neural decoder that 0.5.7 kept only for
-  older installs.
-- The OOV model only runs for words that are in neither pronunciation dictionary nor
-  the table of 618,928 common words precomputed with the 751 k model, which stays in
-  front of it: on CV3-Eval that was 38 of 7,274 words. The 96 k model is distilled from
-  the 751 k one. It affects every English voice, not only heart-nano.
-- Same 200 + 200 held-out Wikipedia sentences as the 0.5.7 selection (plain / with
-  brackets, quotes and digits), rendered through the package, Qwen3-ASR WER and
-  UTMOS22 strong:
+<details open>
+<summary><strong>Part 1 — 60 Clean Studio Languages (62 Piper / Kokoro ~104k–110k self-contained voices)</strong></summary>
 
-| | held-out WER | heldsym WER | held-out UTMOS | heldsym UTMOS |
-| --- | ---: | ---: | ---: | ---: |
-| 0.5.7 | 2.75 % | 6.56 % | 3.86 | 3.92 |
-| 0.5.8 | 3.07 % | 6.56 % | 3.86 | 3.91 |
+| Alias | Package Folder | Locale | Params | Archive | Runtimes | Source / Notes |
+| --- | --- | --- | ---: | ---: | --- | --- |
+| `af-nano` | `af-google-nano` | `af_ZA` | 110,143 | ~184 KB | Browser + Python | Afrikaans (110,143 params, streaming DSP decoder, CC-BY-SA-4.0) |
+| `amy-nano` | `en-amy-nano` | `en_US` | 110,143 | ~211 KB | Browser + Python |  |
+| `ar-nano` | `ar-kareem-nano` | `ar_JO` | 109,744 | ~210 KB | Browser + Python |  |
+| `bg-nano` | `bg-dimitar-nano` | `bg_BG` | 110,143 | ~184 KB | Browser + Python | Bulgarian (110,143 params, streaming DSP decoder, CC0) |
+| `bn-nano` | `bn-google-nano` | `bn_BD` | 110,143 | ~184 KB | Browser + Python |  |
+| `ca-nano` | `ca-ona-nano` | `ca_ES` | 110,143 | ~184 KB | Browser + Python | Catalan (110,143 params, streaming DSP decoder, CC-BY-SA-3.0) |
+| `cs-nano` | `cs-jirka-nano` | `cs_CZ` | 110,143 | ~213 KB | Browser + Python |  |
+| `cy-nano` | `cy-gwryw-nano` | `cy_GB` | 109,630 | ~181 KB | Browser + Python | Welsh (109,630 params, streaming DSP decoder, CC0) |
+| `da-nano` | `da-talesyntese-nano` | `da_DK` | 109,459 | ~181 KB | Browser + Python | Danish (109,459 params, streaming DSP decoder, CC0) |
+| `de-nano` | `de-thorsten-nano` | `de_DE` | 110,143 | ~211 KB | Browser + Python |  |
+| `el-nano` | `el-rapunzelina-nano` | `el_GR` | 110,143 | ~184 KB | Browser + Python |  |
+| `es-nano` | `es-davefx-nano` | `es_ES` | 110,143 | ~211 KB | Browser + Python |  |
+| `et-nano` | `et-news-nano` | `et_EE` | 110,143 | ~184 KB | Browser + Python | Estonian (110,143 params, streaming DSP decoder, CC-BY) |
+| `eu-nano` | `eu-antton-nano` | `eu_ES` | 110,143 | ~184 KB | Browser + Python | Basque (110,143 params, streaming DSP decoder, CC-BY-4.0) |
+| `fa-nano` | `fa-amir-nano` | `fa_IR` | 110,143 | ~184 KB | Browser + Python |  |
+| `fi-nano` | `fi-harri-nano` | `fi_FI` | 110,143 | ~184 KB | Browser + Python | Finnish (110,143 params, streaming DSP decoder, CC0) |
+| `fr-nano` | `fr-siwis-nano` | `fr_FR` | 110,143 | ~211 KB | Browser + Python |  |
+| `gu-nano` | `gu-google-nano` | `gu_IN` | 110,143 | ~184 KB | Browser + Python | Gujarati (110,143 params, streaming DSP decoder, CC-BY-SA-4.0) |
+| `he-nano` | `he-saspeech-nano` | `he_IL` | 110,143 | ~184 KB | Python (`sanotts[piper]`) |  |
+| `hfc-nano` | `en-hfc-nano` | `en_US` | 110,143 | ~211 KB | Browser + Python |  |
+| `hi-nano` | `hi-pratham-nano` | `hi_IN` | 109,630 | ~209 KB | Browser + Python |  |
+| `hu-nano` | `hu-anna-nano` | `hu_HU` | 110,143 | ~184 KB | Browser + Python | Hungarian (110,143 params, streaming DSP decoder, CC0) |
+| `hy-nano` | `hy-gor-nano` | `hy_AM` | 109,630 | ~182 KB | Browser + Python | Armenian (109,630 params, streaming DSP decoder, GPL-2.0) |
+| `id-nano` | `id-newstts-nano` | `id_ID` | 109,858 | ~210 KB | Browser + Python |  |
+| `is-nano` | `is-bui-nano` | `is_IS` | 108,091 | ~176 KB | Browser + Python | Icelandic (108,091 params, streaming DSP decoder, CC-BY-4.0) |
+| `it-nano` | `it-serena-nano` | `it_IT` | 110,143 | ~211 KB | Browser + Python |  |
+| `ja-nano` | `ja-kokoro-nano` | `ja_JP` | 110,143 | ~184 KB | Python (`sanotts[ja]`) |  |
+| `kk-nano` | `kk-issai-nano` | `kk_KZ` | 108,091 | ~176 KB | Browser + Python | Kazakh (108,091 params, streaming DSP decoder, CC-BY-4.0) |
+| `kn-nano` | `kn-google-nano` | `kn_IN` | 110,143 | ~184 KB | Browser + Python | Kannada (110,143 params, streaming DSP decoder, CC-BY-SA-4.0) |
+| `ko-nano` | `ko-kss-nano` | `ko_KR` | 110,143 | ~184 KB | Browser + Python |  |
+| `kristin-nano` | `en-kristin-nano` | `en_US` | 109,630 | ~209 KB | Browser + Python |  |
+| `ku-nano` | `ku-berfin-nano` | `ku_TR` | 109,858 | ~182 KB | Browser + Python | Kurdish (109,858 params, streaming DSP decoder, CC-BY-NC-4.0 (non-commercial)) |
+| `lb-nano` | `lb-marylux-nano` | `lb_LU` | 110,143 | ~184 KB | Browser + Python | Luxembourgish (110,143 params, streaming DSP decoder, CC-BY-NC-SA-4.0 (non-commercial)) |
+| `lt-nano` | `lt-reginute-nano` | `lt_LT` | 110,200 | ~183 KB | Python (`sanotts[piper]`) | Lithuanian (110,200 params, streaming DSP decoder, CC-BY-4.0) |
+| `lv-nano` | `lv-aivars-nano` | `lv_LV` | 109,630 | ~181 KB | Browser + Python | Latvian (109,630 params, streaming DSP decoder, CC0) |
+| `ml-nano` | `ml-arjun-nano` | `ml_IN` | 110,143 | ~184 KB | Browser + Python | Malayalam (110,143 params, streaming DSP decoder, CC-BY-4.0) |
+| `mr-nano` | `mr-google-nano` | `mr_IN` | 110,143 | ~184 KB | Browser + Python |  |
+| `ne-nano` | `ne-chitwan-nano` | `ne_NP` | 110,143 | ~211 KB | Browser + Python |  |
+| `nl-nano` | `nl-pim-nano` | `nl_NL` | 110,143 | ~184 KB | Browser + Python |  |
+| `no-nano` | `no-talesyntese-nano` | `no_NO` | 110,143 | ~184 KB | Browser + Python | Norwegian (110,143 params, streaming DSP decoder, CC0) |
+| `pl-nano` | `pl-gosia-nano` | `pl_PL` | 110,143 | ~213 KB | Browser + Python |  |
+| `pt-nano` | `pt-cadu-nano` | `pt_BR` | 110,143 | ~213 KB | Browser + Python |  |
+| `ro-nano` | `ro-mihai-nano` | `ro_RO` | 110,143 | ~213 KB | Browser + Python |  |
+| `ru-nano` | `ru-irina-nano` | `ru_RU` | 109,288 | ~207 KB | Browser + Python |  |
+| `si-nano` | `si-google-nano` | `si_LK` | 110,143 | ~184 KB | Browser + Python | Sinhala (110,143 params, streaming DSP decoder, CC-BY-SA-4.0) |
+| `sk-nano` | `sk-lili-nano` | `sk_SK` | 110,143 | ~184 KB | Browser + Python | Slovak (110,143 params, streaming DSP decoder, CC0) |
+| `sl-nano` | `sl-artur-nano` | `sl_SI` | 109,630 | ~182 KB | Browser + Python | Slovenian (109,630 params, streaming DSP decoder, CC-BY-4.0) |
+| `sq-nano` | `sq-edon-nano` | `sq_AL` | 110,143 | ~184 KB | Browser + Python | Albanian (110,143 params, streaming DSP decoder, CC0) |
+| `st-nano` | `st-google-nano` | `st_ZA` | 110,143 | ~184 KB | Python (`sanotts[piper]`) | Southern Sotho (110,143 params, streaming DSP decoder, CC-BY-SA-4.0) |
+| `sv-nano` | `sv-nst-nano` | `sv_SE` | 108,091 | ~176 KB | Browser + Python |  |
+| `sw-nano` | `sw-lanfrica-nano` | `sw_CD` | 110,143 | ~184 KB | Browser + Python | Swahili (110,143 params, streaming DSP decoder, CC-BY-4.0) |
+| `ta-nano` | `ta-google-nano` | `ta_IN` | 110,143 | ~184 KB | Browser + Python |  |
+| `te-nano` | `te-padmavathi-nano` | `te_IN` | 109,630 | ~182 KB | Browser + Python |  |
+| `th-nano` | `th-tsync2-nano` | `th_TH` | 110,143 | ~184 KB | Python (`sanotts[th]`) | Thai (110,143 params, streaming DSP decoder, CC-BY-NC-SA-3.0 (non-commercial)) (install with `pip install "sanotts[th]"`) |
+| `tn-nano` | `tn-google-nano` | `tn_ZA` | 110,143 | ~184 KB | Python (`sanotts[piper]`) | Tswana (110,143 params, streaming DSP decoder, CC-BY-SA-4.0) |
+| `tr-nano` | `tr-dfki-nano` | `tr_TR` | 110,143 | ~213 KB | Browser + Python |  |
+| `tt-nano` | `tt-issai-nano` | `tt_RU` | 110,143 | ~184 KB | Browser + Python | Tatar (110,143 params, streaming DSP decoder, CC-BY-4.0) |
+| `uk-nano` | `uk-mykyta-nano` | `uk_UA` | 109,459 | ~181 KB | Browser + Python |  |
+| `ur-nano` | `ur-aegis-nano` | `ur_PK` | 110,143 | ~184 KB | Browser + Python |  |
+| `vi-nano` | `vi-vais1000-nano` | `vi_VN` | 110,143 | ~211 KB | Browser + Python |  |
+| `xh-nano` | `xh-google-nano` | `xh_ZA` | 110,143 | ~184 KB | Python (`sanotts[piper]`) | Xhosa (110,143 params, streaming DSP decoder, CC-BY-SA-4.0) |
+| `zh-nano` | `zh-xiaoya-nano` | `zh_CN` | 104,842 | ~189 KB | Browser + Python |  |
 
-  The held-out difference is about 8 of 2,450 words. 19 of the 200 sentences transcribe
-  differently, and nearly all of those differences are on rare names and
-  transliterations (Totleigh, Purohiths, Ghanashyam). CV3-Eval was not used for any
-  0.5.8 choice and has not been re-run.
-- TTFA on the same replica as below, three fresh processes each, both versions in the
-  same session: 0.5.8 p50 1.59–1.60 ms, p95 1.85 ms, RTFx 190–192; 0.5.7 p50
-  1.58–1.59 ms, p95 1.84–1.90 ms, RTFx 188–190. No change.
-- Details: [`evidence/heart-nano-201k-20261126.json`](https://huggingface.co/ampixa/sanoTTS/blob/main/evidence/heart-nano-201k-20261126.json).
+</details>
 
-### heart-nano, streaming (sanotts 0.5.7)
+<details open>
+<summary><strong>Part 2 — 9 Clean Studio Indian Languages (AI4Bharat Rasa 48 kHz human studio · CC-BY-4.0 · 102k params · zero espeak-ng)</strong></summary>
 
-The 0.5.7 `heart-nano` (folder `heartnano-dsp/`; `heart-nano-s` is still accepted
-as an alias) has 104,215 parameters. Its front end is the streaming 263 k model's,
-unchanged: int8 duration and acoustic models (56,981 parameters) that see only
-nearby phonemes, so the first chunk is decoded from the first few words before the
-rest of the text has been converted. Its decoder is new: a 47,234-parameter
-harmonic-plus-noise decoder that runs in NumPy, distilled from the same Kokoro
-af_heart teacher.
+Trained directly on real 48 kHz single-speaker studio human recordings from [AI4Bharat Rasa](https://huggingface.co/datasets/ai4bharat/Rasa) (`CC-BY-4.0`, commercial-friendly) using `MMS_FA` forced alignment and a 33-token `uroman` vocabulary — **zero `espeak-ng` and zero GPL runtime dependency**:
 
-On our replica of the leaderboard's TTFA probe (CV3-Eval English, the harness's own
-`Voice` loop, numpy 2.5.4, one BLAS thread pinned to one core of an i5-10400, three
-fresh processes, cold pass each), and on CV3-Eval English WER (Qwen3-ASR,
-leaderboard normaliser) and UTMOS (UTMOS22 strong):
+| Alias | Package Folder | Locale | Params | Archive | Runtimes | Source & License |
+| --- | --- | --- | ---: | ---: | --- | --- |
+| `as-nano` | `as-rasa-nano` | `as_IN` | 102,562 | ~155 KB | Python (`sanotts[uroman]`, zero espeak-ng) | AI4Bharat Rasa 48 kHz studio (**CC-BY-4.0**) |
+| `doi-nano` | `doi-rasa-nano` | `doi_IN` | 102,562 | ~155 KB | Python (`sanotts[uroman]`, zero espeak-ng) | AI4Bharat Rasa 48 kHz studio (**CC-BY-4.0**) |
+| `kok-nano` | `kok-rasa-nano` | `kok_IN` | 102,562 | ~155 KB | Python (`sanotts[uroman]`, zero espeak-ng) | AI4Bharat Rasa 48 kHz studio (**CC-BY-4.0**) |
+| `ks-nano` | `ks-rasa-nano` | `ks_IN` | 102,562 | ~155 KB | Python (`sanotts[uroman]`, zero espeak-ng) | AI4Bharat Rasa 48 kHz studio (**CC-BY-4.0**) |
+| `mai-nano` | `mai-rasa-nano` | `mai_IN` | 102,562 | ~155 KB | Python (`sanotts[uroman]`, zero espeak-ng) | AI4Bharat Rasa 48 kHz studio (**CC-BY-4.0**) |
+| `or-nano` | `or-rasa-nano` | `or_IN` | 102,562 | ~155 KB | Python (`sanotts[uroman]`, zero espeak-ng) | AI4Bharat Rasa 48 kHz studio (**CC-BY-4.0**) |
+| `pa-nano` | `pa-rasa-nano` | `pa_IN` | 102,562 | ~155 KB | Python (`sanotts[uroman]`, zero espeak-ng) | AI4Bharat Rasa 48 kHz studio (**CC-BY-4.0**) |
+| `sa-nano` | `sa-rasa-nano` | `sa_IN` | 102,562 | ~155 KB | Python (`sanotts[uroman]`, zero espeak-ng) | AI4Bharat Rasa 48 kHz studio (**CC-BY-4.0**) |
+| `sd-nano` | `sd-rasa-nano` | `sd_IN` | 102,562 | ~155 KB | Python (`sanotts[uroman]`, zero espeak-ng) | AI4Bharat Rasa 48 kHz studio (**CC-BY-4.0**) |
 
-| Voice | TTFA p50 | TTFA p95 | RTFx | CV3 WER | CV3 UTMOS |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| first heart-nano, 294 k (0.5.5) | 1.61–1.66 ms | 2.93–3.00 ms | 228–231 | 1.57 % | 2.37 |
-| heart-nano, 263 k (0.5.6) | 1.32–1.33 ms | 1.59 ms | 230–236 | 1.42 % | 2.52 |
-| **heart-nano, 104 k (0.5.7)** | 1.61–1.67 ms | 1.89–2.01 ms | 182–189 | **1.15 %** | **3.88** |
+</details>
 
-The 104 k voice sounds much better and transcribes slightly better, and it is
-slower: about 20 % less throughput and 0.3–0.4 ms more at p95 than the 263 k one,
-because the harmonic synthesis costs more than the int8 neural decoder did. The
-decoder checkpoint was selected on 400 held-out Wikipedia sentences (UTMOS 3.86 /
-3.92), never on CV3; CV3 was run once on the frozen voice. Paired bootstrap against
-the 263 k heart-nano on the same 500 CV3 rows: WER −0.27 pp (95% CI −0.50 to
-−0.07), UTMOS +1.36 (95% CI +1.33 to +1.39). Details:
-[`evidence/heart-nano-dsp-20261126.json`](https://huggingface.co/ampixa/sanoTTS/blob/main/evidence/heart-nano-dsp-20261126.json);
-the 263 k release:
-[`evidence/heart-nano-s-20261125.json`](https://huggingface.co/ampixa/sanoTTS/blob/main/evidence/heart-nano-s-20261125.json).
+<details>
+<summary><strong>Part 3 — 55 Zero-eSpeak Long-Tail Languages (MMS · CC-BY-NC-4.0 · ~180 KB front end + 1 shared 761 KB DSP vocoder)</strong></summary>
 
-`heartnanos/` (the 263 k voice) and `heartnano-dsp/` stay in this repo: sanotts 0.5.6
-and 0.5.7 still download them under the name heart-nano.
+All 55 languages share a single 24 kHz harmonic-plus-noise universal DSP vocoder ([`universal-mms-s128/`](https://huggingface.co/ampixa/sanoTTS/tree/main/universal-mms-s128), `382,738` params, `761 KB`, downloaded once and cached automatically). **54 of 55 require zero optional extras in Python (pure NumPy) and zero WASM in the browser** (`am-nano` uses `sanotts[uroman]`):
 
-## How it stacks up
+| Alias | Package Folder | Locale | Params | Archive | Runtimes | Source & License |
+| --- | --- | --- | ---: | ---: | --- | --- |
+| `ace-nano` | `mms-ace-nano` | `ace_ID` | 165,243 + shared DSP | ~171 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ach-nano` | `mms-ach-nano` | `ach_UG` | 164,207 + shared DSP | ~168 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ak-nano` | `mms-aka-nano` | `ak_GH` | 164,355 + shared DSP | ~168 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `am-nano` | `mms-amh-nano` | `am_ET` | 164,207 + shared DSP | ~167 KB | Python (`sanotts[uroman]`) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ay-nano` | `mms-ayr-nano` | `ay_BO` | 165,169 + shared DSP | ~170 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `az-nano` | `mms-azj-script_latin-nano` | `az_AZ` | 165,243 + shared DSP | ~171 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ba-nano` | `mms-bak-nano` | `ba_RU` | 165,613 + shared DSP | ~172 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ban-nano` | `mms-ban-nano` | `ban_ID` | 163,985 + shared DSP | ~167 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `bcl-nano` | `mms-bcl-nano` | `bcl_PH` | 164,429 + shared DSP | ~168 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `bem-nano` | `mms-bem-nano` | `bem_ZM` | 164,577 + shared DSP | ~168 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `bm-nano` | `mms-bam-nano` | `bm_ML` | 164,799 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `bo-nano` | `mms-bod-nano` | `bo_CN` | 166,575 + shared DSP | ~176 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ceb-nano` | `mms-ceb-nano` | `ceb_PH` | 165,169 + shared DSP | ~170 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `cv-nano` | `mms-chv-nano` | `cv_RU` | 165,021 + shared DSP | ~170 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `dyu-nano` | `mms-dyu-nano` | `dyu_CI` | 164,503 + shared DSP | ~168 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ee-nano` | `mms-ewe-nano` | `ee_GH` | 165,909 + shared DSP | ~173 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ff-nano` | `mms-ful-nano` | `ff_SN` | 165,169 + shared DSP | ~170 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `fj-nano` | `mms-fij-nano` | `fj_FJ` | 164,799 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `fon-nano` | `mms-fon-nano` | `fon_BJ` | 165,539 + shared DSP | ~172 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `gn-nano` | `mms-grn-nano` | `gn_PY` | 166,057 + shared DSP | ~173 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ha-nano` | `mms-hau-nano` | `ha_NG` | 164,651 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `hil-nano` | `mms-hil-nano` | `hil_PH` | 165,243 + shared DSP | ~171 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ht-nano` | `mms-hat-nano` | `ht_HT` | 164,503 + shared DSP | ~168 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ilo-nano` | `mms-ilo-nano` | `ilo_PH` | 165,169 + shared DSP | ~170 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `jv-nano` | `mms-jav-nano` | `jv_ID` | 164,059 + shared DSP | ~167 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ki-nano` | `mms-kik-nano` | `ki_KE` | 164,873 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `km-nano` | `mms-khm-nano` | `km_KH` | 167,611 + shared DSP | ~180 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ky-nano` | `mms-kir-nano` | `ky_KG` | 164,947 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `lg-nano` | `mms-lug-nano` | `lg_UG` | 164,355 + shared DSP | ~167 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `lo-nano` | `mms-lao-nano` | `lo_LA` | 165,909 + shared DSP | ~173 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `mad-nano` | `mms-mad-nano` | `mad_ID` | 164,651 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `mg-nano` | `mms-mlg-nano` | `mg_MG` | 164,355 + shared DSP | ~168 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `min-nano` | `mms-min-nano` | `min_ID` | 164,725 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `mn-nano` | `mms-mon-nano` | `mn_MN` | 166,871 + shared DSP | ~177 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `mos-nano` | `mms-mos-nano` | `mos_BF` | 164,725 + shared DSP | ~168 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ms-nano` | `mms-zlm-nano` | `ms_MY` | 164,651 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `my-nano` | `mms-mya-nano` | `my_MM` | 166,353 + shared DSP | ~175 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ny-nano` | `mms-nya-nano` | `ny_MW` | 165,021 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `om-nano` | `mms-orm-nano` | `om_ET` | 164,281 + shared DSP | ~168 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `quh-nano` | `mms-quh-nano` | `quh_BO` | 165,317 + shared DSP | ~171 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `quy-nano` | `mms-quy-nano` | `quy_PE` | 164,799 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `rn-nano` | `mms-run-nano` | `rn_BI` | 164,281 + shared DSP | ~168 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `rw-nano` | `mms-kin-nano` | `rw_RW` | 165,391 + shared DSP | ~171 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `sg-nano` | `mms-sag-nano` | `sg_CF` | 165,095 + shared DSP | ~170 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `sm-nano` | `mms-smo-nano` | `sm_WS` | 164,059 + shared DSP | ~166 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `sn-nano` | `mms-sna-nano` | `sn_ZW` | 164,577 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `so-nano` | `mms-som-nano` | `so_SO` | 164,133 + shared DSP | ~167 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `su-nano` | `mms-sun-nano` | `su_ID` | 164,873 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `teo-nano` | `mms-teo-nano` | `teo_UG` | 164,133 + shared DSP | ~167 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `tg-nano` | `mms-tgk-nano` | `tg_TJ` | 165,169 + shared DSP | ~170 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `tl-nano` | `mms-tgl-nano` | `tl_PH` | 165,317 + shared DSP | ~169 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `tpi-nano` | `mms-tpi-nano` | `tpi_PG` | 164,873 + shared DSP | ~170 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `ts-nano` | `mms-tso-nano` | `ts_ZA` | 164,355 + shared DSP | ~168 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `war-nano` | `mms-war-nano` | `war_PH` | 165,243 + shared DSP | ~170 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
+| `yo-nano` | `mms-yor-nano` | `yo_NG` | 165,317 + shared DSP | ~170 KB | Browser (zero-WASM) + Python (pure NumPy) | Meta MMS (**CC-BY-NC-4.0**, non-commercial) |
 
-Open small-scale TTS on an honest gate — a diverse 24-sentence set scored
-with the **same** no-reference suite (SCOREQ / UTMOS are naturalness
-predictors, DNSMOS-SIG is signal quality; higher is better). Parameter
-counts are inference-time and exclude the shared external G2P.
+</details>
 
-| System | Params | SCOREQ | UTMOS | DNS-SIG |
-| --- | ---: | :---: | :---: | :---: |
-| **sanoTTS (amy)** | **1.46 M** | **4.13** | **4.10** | 3.61 |
-| TinyTTS | 1.62 M | 3.94 | 3.65 | **3.62** |
-| Inflect Nano | 4.63 M | 3.81 | 3.65 | 3.58 |
-| Kitten TTS nano | 15 M | 3.02 | 3.58 | 3.43 |
-| _Piper (our teacher)_ | _~15 M_ | _4.71_ | _4.47_ | _3.65_ |
-| _Kokoro_ | _82 M_ | _4.89_ | _4.52_ | _3.69_ |
+---
 
-Among the systems in this table, sanoTTS amy is the **smallest** and scores
-**highest on naturalness (SCOREQ and UTMOS) below Piper** — beating TinyTTS
-while being smaller. This is our own 24-sentence comparison; on the Open TTS
-Leaderboard's larger sets, several small models (for example Paradee-8M and
-PiVo-1.4M) have higher UTMOS than amy. On DNSMOS-SIG, TinyTTS edges us by 0.01 — no single
-metric tells the whole story. It's the only one that runs a full neural
-stack on a $3 MCU. The frontier only pulls ahead at Piper, the ~15M teacher
-we distilled from, and Kokoro (82M, 56× larger) — a gap we don't claim to
-close. Reproduce it with `tools/eval_mos_all.py` + `tools/eval_scorecard.py`
-in the GitHub repo.
+## How It Works & Repository Layout
 
-Shipped-file sizes: sanoTTS amy 2.8 MB fp16 and TinyTTS 3.5 MB fp16, both
-verified from the released files; Kokoro's ~330 MB fp32 is its widely cited
-public figure.
+Every `nano` voice runs a compact 3-stage local-context pipeline at **24 kHz** (100% pure NumPy / JavaScript / C99):
+1. **Duration predictor** (int8 Conv1D, local context) → frame counts per phoneme/character.
+2. **Acoustic predictor** (int8 Conv1D, local context) → 100-bin log-mel spectrogram.
+3. **Harmonic-plus-noise DSP decoder** (float16 ConvNeXt1D, `47k` params per studio voice or `383k` shared universal vocoder for MMS long-tail) → predicts pitch, voicing, harmonic amplitudes, and minimum-phase noise filters, synthesized directly into 24 kHz PCM audio with **2.1 ms streaming TTFA**.
 
-## How it works
+### Files in this Repository
+- **Top-level voice folders** (`heartnano-f16/`, `heart-dsp/`, `en-hfc-26k/`, `*-nano/`, `mms-*-nano/`): consumed by `pip install sanotts` and the C99 runtime. Each contains `meta.json` (SHA-256 digests), `front_q8.bin`, `nano_q8_meta.h`, `dsp_decoder.npz` (or `shared_vocoder: "universal-mms-s128"`), and its phoneme/vocab config.
+- **`universal-mms-s128/`**: shared `761 KB` float16 harmonic-plus-noise DSP vocoder used by all `mms-*-nano` voices.
+- **`web/voices/` & `web/g2p-lazy/espeak/`**: browser mirror consumed by `sanotts-web`, GitHub Pages, and Ampixa Playground (on-demand lazy eSpeak dictionaries + zero-WASM MMS voice folders).
+- **`samples/` & `evidence/`**: embedded MP3 clips and reproducible benchmark reports.
 
-![text → duration → acoustic → decoder → audio](https://raw.githubusercontent.com/Ampixa/sanoTTS/master/docs/assets/saanotts-signal-path.png)
+---
 
-espeak-ng provides phoneme IDs; a duration model predicts timing; an
-acoustic model predicts generator latents; a decoder renders audio. The
-piperlite voices (amy, kristin, hfc, and the other languages) use a compact
-time-domain decoder running in fp32 at 22.05 kHz. The nano voices (heart,
-heart-nano) and the 567,008-parameter on-device model use an iSTFT decoder
-at 24 kHz, quantized to int8 where it has to fit and run in real time on the
-ESP32-S3. Models are distilled from a Piper/VITS or Kokoro teacher — see
-[`docs/distillation-recipe.md`](https://github.com/Ampixa/sanoTTS/blob/master/docs/distillation-recipe.md)
-in the GitHub repo for the full recipe.
+## License & Commercial Use
 
-## Deploy
+- **Repository & bundled runtimes:** **GPL-3.0** ([`LICENSE`](https://github.com/Ampixa/sanoTTS/blob/master/LICENSE)).
+- **Core Python runtime (`sanotts`):** **MIT** (pure NumPy; optional `piper` extra uses `piper-tts` GPL-3.0; optional `uroman` extra is Apache-2.0).
+- **Per-voice source dataset licenses:** each voice folder's `README.md` documents its exact upstream dataset license (`CC0`, `CC-BY-4.0`, `CC-BY-SA-4.0`, `MIT`, `Apache-2.0`, `GPL-2.0`, or **non-commercial `CC-BY-NC-*`** where applicable).
+- **Commercial licensing & custom voices:** contact **Ampixa Labs** — **ashish@ampixa.com** · [https://ampixa.com](https://ampixa.com).
 
-- **ESP32-S3 talking device** — a standalone WiFi dashboard: type text, the
-  board phonemizes (on-chip espeak-ng) and speaks. See
-  [`mcu/ports/esp32s3/`](https://github.com/Ampixa/sanoTTS/tree/master/mcu/ports/esp32s3).
-  Board-by-board measurements are in
-  [`BOARDS.md`](https://github.com/Ampixa/sanoTTS/blob/master/BOARDS.md); the
-  silicon figures there are for the `en_us_e12nano` lineage, which is a
-  sibling of `heart-nano`, not the same weights.
-- **Browser** — the full stack in WASM, no server. **[▶ Hear and synthesize
-  all 31 voices across 17 languages live](https://tts.ampixa.com/sanoTTS)**; source in
-  [`web/`](https://github.com/Ampixa/sanoTTS/tree/master/web).
-- **Other MCUs** — which chips can run it and how well:
-  [`docs/mcu-classes-and-porting.md`](https://github.com/Ampixa/sanoTTS/blob/master/docs/mcu-classes-and-porting.md).
-
-## Links
-
-- Source, recipes, eval tooling: [github.com/Ampixa/sanoTTS](https://github.com/Ampixa/sanoTTS)
-- Live browser demo: [tts.ampixa.com/sanoTTS](https://tts.ampixa.com/sanoTTS)
-- npm package: [sanotts-web](https://www.npmjs.com/package/sanotts-web)
-- PyPI package: [sanotts](https://pypi.org/project/sanotts/)
-
-## License
-
-GPLv3 — see [`LICENSE`](https://github.com/Ampixa/sanoTTS/blob/master/LICENSE).
-The core Python runtime (`sanotts`) is MIT. For commercial use or licensing inquiries,
-please contact Ampixa Labs (ashish@ampixa.com / https://ampixa.com).
-
-Copyright (C) 2026 Ampixa.
-
-## Files here
-
-Two package layouts, because there are two graphs.
-
-**piperlite** (`amy-en-1p46m/`, `kristin-en-1p4m/`, `hfc-en-1p8m/`,
-`amy-en-1p1m/`, `id-newstts-1p46m/`, `vi-vais1000-1p46m/`, plus the ten-language and Chinese packs) — a flat fp16
-blob addressed by manifest offsets:
-
-```
-manifest.json                 weights.fp16.bin
-piper-phoneme-config.json     (+ sibilant-injection calibration where applicable)
-```
-
-**nano** (`heart-dsp/`, `heart/`, `heartnanos/`, `heartnano-dsp/`, `heartnano-f16/`, and the twelve
-~110k nano folders `en-amy-nano/`, `en-hfc-nano/`, `en-kristin-nano/`, `de-thorsten-nano/`,
-`fr-siwis-nano/`, `es-davefx-nano/`, `it-serena-nano/`, `vi-vais1000-nano/`, `ru-irina-nano/`,
-`hi-pratham-nano/`, `id-newstts-nano/`, `ne-chitwan-nano/`) — the mel-100 stack:
-
-```
-meta.json          lineage, per-file sha256, sample rate, vocab
-front_*.bin        duration + acoustic
-model_*.bin        decoder
-nano_q8_meta.h     tensor offsets
-```
-
-`heartnanos/` (the 263 k heart-nano of 0.5.6) ships `*_q8.bin` (int8, 311,440 bytes total, header flag
-`NANO_LOCAL_FEATURES 1`). `heartnano-dsp/` (heart-nano since 0.5.7) holds the same
-`front_q8.bin` plus `dsp_decoder.npz` (the harmonic-plus-noise decoder, float32,
-198,632 bytes, sha256 in `meta.json`); its `model_q8.bin` is the 0.5.6 neural decoder,
-kept only so sanotts <= 0.5.6 can still load the folder. `heartnano-f16/` (heart-nano
-since 0.5.8) holds `front_q8.bin`, the same decoder in float16 (`dsp_decoder.npz`,
-104,164 bytes), `nano_q8_meta.h` and `meta.json`, and no `model_*.bin`. `heart/` ships
-`*_f32.bin` (float32, 9,137,920 bytes) because its int8 export missed the
-fidelity gate. Both layouts are consumed by the `sanotts` Python package and
-the portable C runtime.
-
-**`web/voices/`** is a third thing and exists for the browser. The piperlite
-voices ship there as `front_f32.bin` + `dec_f32.bin`, a different artifact
-from the `weights.fp16.bin` the Python package reads, which is why the same
-voice appears twice in this repo under two names. It mirrors `web/` in the
-GitHub repo byte for byte and is what `sanotts-web` fetches. The nano voices
-are not duplicated: `web/voices/heart/` and `heart/` hold the same blobs.
-`web/voices/heartnano-dsp/` is the 104 k heart-nano for the browser
-(`heartnano_dsp.js`, float32 decoder); `web/voices/heartnano/` is the first heart-nano
-(294 k), kept for older `sanotts-web` versions. Its
-top-level `heartnano/` folder was removed on 2026-11-25; sanotts <= 0.5.5 still
-downloads it from the GitHub `voices-v2` release, and older revisions of this repo
-keep it.
-
-`samples/` holds the audio clips embedded above (mp3, one to four per voice,
-plus the on-device `mcu-567k.mp3`), and `evidence/` the eval report behind the
-heart scores.
+Copyright © 2026 Ampixa Labs.

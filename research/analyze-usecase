@@ -135,6 +135,16 @@ GBENCH_MODES = [("gbench.overall", "gscore (all games)", None),
                 ("gbench.oneshot", "gscore (one-shot coding)", "oneshot_coding"),
                 ("gbench.decision", "gscore (decision making)", "decision_making")]
 
+GBENCH2_AXES = [
+    ("gbench2.overall", "overall (v2)", None, None),
+    ("gbench2.coding", "coding (v2)", "sections", "coding"),
+    ("gbench2.agentic", "agentic coding (v2)", "groups", "harbor_games"),
+    ("gbench2.oneshot", "one-shot coding (v2)", "groups", "oneshot_games"),
+    ("gbench2.compression", "text compression (v2)", "groups", "text_compression"),
+    ("gbench2.ee", "electrical engineering (v2)", "sections", "electrical_engineering"),
+    ("gbench2.chemistry", "chemistry (v2)", "sections", "chemistry"),
+]
+
 # a language with two games behind it is noise. gbench reports `total` as the
 # number of scored submissions in that language, which is the sample that
 # matters rather than the match count.
@@ -162,6 +172,8 @@ SOURCES = {
             "model_url": "https://artificialanalysis.ai/models/%s"},
     "gbench": {"label": "gert labs gbench", "file": "data/gbench.json",
                "url": "https://gertlabs.com/rankings"},
+    "gbench2": {"label": "gert labs gbench 2.0", "file": "data/gbench2.json",
+                "url": "https://gertlabs.com/rankings"},
     "lmarena": {"label": "lmarena", "file": "data/lmarena.json",
                 "url": "https://lmarena.ai/leaderboard"},
     "swerebench": {"label": "swe-rebench", "file": "data/swe-rebench.json",
@@ -266,6 +278,9 @@ USE_FOR = {
     "aa-cyber.cybergym": "cybersecurity",
     "gbench.agentic": "agentic / tool use",
     "gbench.oneshot": "one-shot coding", "swerebench.resolved": "real-world bug fixing",
+    "gbench2.coding": "coding", "gbench2.agentic": "agentic / tool use",
+    "gbench2.oneshot": "one-shot coding",
+    "gbench2.ee": "electrical engineering", "gbench2.chemistry": "chemistry",
     "seal.swe_atlas": "real-world bug fixing",
     "seal.swe_bench_pro_v2": "real-world bug fixing",
     "seal.multichallenge": "instruction following",
@@ -420,6 +435,23 @@ def gbench_facets(row, gid, bt):
             "unit": "share", "group": "gbench languages", "games": l["games"],
             "ref": l["ref"]}
     return out, langs
+
+
+def gbench2_facets(row, gid):
+    """GBENCH 2.0 weighted overall plus coding, EE, and chemistry breakdowns."""
+    out = {}
+    if not row:
+        return out
+    parts = [p for p in (row.get("harness"),
+                         ("%d slots" % row["slots"]) if row.get("slots") else None) if p]
+    note = ", ".join(parts) or None
+    for key, label, bucket, field in GBENCH2_AXES:
+        val = row.get("score") if bucket is None else (row.get(bucket) or {}).get(field)
+        if val is None:
+            continue
+        out[key] = {"value": val, "label": label, "unit": "share",
+                    "group": "gbench 2.0", "ref": ref("gbench2", gid, note, row)}
+    return out
 
 
 def epoch_losses(epoch):
@@ -1185,6 +1217,7 @@ def build(bt, registry):
     """One record per registry model, plus the cohort percentiles across them."""
     aa, epoch = load("artificial-analysis"), load("epoch")
     gb = {m["model_id"]: m for m in (load("gbench").get("rankings") or [])}
+    gb2 = {m["model_id"]: m for m in (load("gbench2").get("rankings") or [])}
     sent, cards = load("sentiment"), load("model-cards")
     speech = load("artificial-analysis-speech")
     open_asr = (load("open-asr") or {}).get("models") or {}
@@ -1228,6 +1261,7 @@ def build(bt, registry):
         facets.update(aa_facets(aa.get(ids.get("aa")) or {}, ids.get("aa")))
         gfacets, langs = gbench_facets(gb.get(ids.get("gbench")), ids.get("gbench"), bt)
         facets.update(gfacets)
+        facets.update(gbench2_facets(gb2.get(ids.get("gbench2")), ids.get("gbench2")))
         facets.update(epoch_facets(epoch, ids.get("epoch")))
         facets.update(card_facets(cards.get(repo), repo, bt.CARD_BIAS))
         facets.update(community_facet(sent.get(short) or {}))
@@ -1553,7 +1587,7 @@ def main():
               % (len(losses), ", ".join(losses)), file=sys.stderr)
     kept = merge_assessed(models, load_authored(args.assessed), old)
     doc = {"version": 1,
-           "provenance": provenance(["artificial-analysis", "gbench", "lmarena",
+           "provenance": provenance(["artificial-analysis", "gbench", "gbench2", "lmarena",
                                      "swe-rebench", "epoch", "livebench",
                                      "livebench2", "seal", "openevals", "surge", "model-cards",
                                      "sentiment"]),

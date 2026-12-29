@@ -33,8 +33,11 @@ A 1.1 B-parameter Japanese ASR model:
 | File | Size | Notes |
 | --- | ---: | --- |
 | `parakeet-ctc-1.1b-ja-f16.gguf`  | 2.13 GB | F16 — highest fidelity, closest to the NeMo reference |
-| `parakeet-ctc-1.1b-ja-q8_0.gguf` | 1.26 GB | Q8_0 — **default** download, near-F16 quality |
-| `parakeet-ctc-1.1b-ja-q4_k.gguf` | 795 MB  | Q4_K — smallest; some accuracy loss, fine for quick checks |
+| `parakeet-ctc-1.1b-ja-q8_0.gguf` | 1.14 GB | Q8_0 — **default** download, near-F16 quality |
+| `parakeet-ctc-1.1b-ja-q4_k.gguf` | 674 MB  | Q4_K — smallest; CTC head in 8 bits, some accuracy loss |
+
+**The Q4_K file was replaced on 2026-12-28.** The earlier one had its CTC head in 4 bits.
+Wrong characters in 12 recordings of FLEURS (`ja_jp`): 30.5 % before, 22.4 % now, 20.2 % for Q8_0.
 
 For a CTC model the Q8_0 quant is robust (CTC is far less sensitive to
 quantisation noise than the small JA TDT decoder, which can loop). Use

@@ -2534,15 +2534,16 @@ test('a preset re-sorts the table', () => {
 // composite used to be, and what the cases below measure the shrinkage against.
 // each percentile on its newest board version's scale, as score() reads it
 const rawScore = m => {
-  const only = Object.keys(W).filter(k => W[k] && relevant(k) && asked(m, k)
+  const only = Object.keys(W).filter(k => W[k] && !isDerivedKey(k) && relevant(k) && asked(m, k)
     && facetPct(m, k) !== null);
   return only.reduce((a, k) => a + W[k] * chainPct(m, k), 0)
     / only.reduce((a, k) => a + W[k], 0);
 };
 const coveredWeight = m => Object.keys(W)
-  .filter(k => W[k] && relevant(k) && asked(m, k) && facetPct(m, k) !== null)
+  .filter(k => W[k] && !isDerivedKey(k) && relevant(k) && asked(m, k) && facetPct(m, k) !== null)
   .reduce((a, k) => a + W[k], 0);
-const askedWeight = m => Object.keys(W).filter(k => W[k] && relevant(k) && asked(m, k))
+const askedWeight = m => Object.keys(W)
+  .filter(k => W[k] && !isDerivedKey(k) && relevant(k) && asked(m, k))
   .reduce((a, k) => a + W[k], 0);
 
 test('a missing factor is shrunk toward the middle, never scored zero', () => {
@@ -2552,7 +2553,7 @@ test('a missing factor is shrunk toward the middle, never scored zero', () => {
   ok(s.have < s.want, 'this model is measured by only some of the factors');
   ok(s.value > 0, 'and still scores on the ones it has');
   const fill = codingFill(m);
-  const missing = Object.keys(W).filter(k => W[k] && relevant(k) && asked(m, k)
+  const missing = Object.keys(W).filter(k => W[k] && !isDerivedKey(k) && relevant(k) && asked(m, k)
     && facetPct(m, k) === null);
   // a missing version of a board reads the version the model was run on; a
   // missing coding factor otherwise reads the model's own coding boards
@@ -2562,10 +2563,13 @@ test('a missing factor is shrunk toward the middle, never scored zero', () => {
   const sum = (ks, f) => ks.reduce((a, k) => a + W[k] * f(k), 0);
   const filled = sum(versioned, () => 1) + sum(coding, () => 1);
   const k = SHRINK_LAMBDA * (askedWeight(m) - coveredWeight(m) - filled);
+  const wPerf = (W['derived.perf'] && relevant('derived.perf') && asked(m, 'derived.perf')
+    && facetPct(m, 'derived.perf') !== null) ? W['derived.perf'] : 0;
+  const perfTerm = wPerf ? wPerf * facetPct(m, 'derived.perf') : 0;
   near(s.value,
        (rawScore(m) * coveredWeight(m) + sum(versioned, x => chainFill(m, x))
-         + sum(coding, () => fill.value) + k * SHRINK_PRIOR)
-         / (coveredWeight(m) + filled + k),
+         + sum(coding, () => fill.value) + k * SHRINK_PRIOR + perfTerm)
+         / (coveredWeight(m) + filled + k + wPerf),
        1e-9, 'the composite is the mean over present factors, a missing version'
          + ' read from the one it ran, a missing coding factor predicted from its'
          + ' own, and the rest shrunk toward the middle');
@@ -2723,7 +2727,7 @@ test('evidence reports the weight that was measured, not the count of factors',
     // wants this factor, `asked` whether the model could answer it. a speech
     // model in the text view is asked nothing, which is a coverage of 0
     const coverOf = m => {
-      const ks = Object.keys(W).filter(k => W[k] && relevant(k) && asked(m, k));
+      const ks = Object.keys(W).filter(k => W[k] && !isDerivedKey(k) && relevant(k) && asked(m, k));
       const all = ks.reduce((a, k) => a + W[k], 0);
       return all ? ks.filter(k => facetPct(m, k) !== null)
         .reduce((a, k) => a + W[k], 0) / all : 0;
@@ -4836,7 +4840,11 @@ test('chainPct preserves order inside a successor zero-tie plateau', () => {
 // ranking presets + hardware presets dropdown (with hardware names removed from bw/flops datalists)
 test('presets include research, chat, ml and hardware presets replace named bw/flops entries', () => {
   RESET();
-  ['research', 'chat', 'ml'].forEach(p => ok(PRESETS[p], 'preset ' + p + ' exists'));
+  ['quality', 'worker', 'frontend', 'research', 'chat', 'ml'].forEach(
+    p => ok(PRESETS[p], 'preset ' + p + ' exists'));
+  near(PRESETS.default.w()['derived.perf'], 0.15, 1e-6, 'default carries 15% derived.perf');
+  eq(PRESETS.quality.w()['derived.perf'], undefined, 'quality preset drops derived.perf');
+  near(PRESETS.worker.w()['derived.perf'], 0.45, 1e-6, 'worker carries 45% derived.perf');
   ok(Array.isArray(HARDWARE_PRESETS) && HARDWARE_PRESETS.length >= 10,
      'HARDWARE_PRESETS has at least 10 machines');
   ['strix-halo-128', 'gorgon-halo-192', 'mac-m4-max-128', 'mac-m3-ultra-256',
@@ -5478,12 +5486,13 @@ test('cyber preset ranks on artificial analysis cyber index and discounts compon
   const ds1017 = model('deepseek v4.1 flash 1017');
   const ds1214 = model('deepseek v4.1 flash 1214');
   const m5nano = model('mistral 5 nano');
-  ok(score(ds1017).value > score(ds1214).value,
-     'measured cyber model deepseek v4.1 flash 1017 (' + score(ds1017).value.toFixed(1)
-     + ') outranks unmeasured deepseek v4.1 flash 1214 (' + score(ds1214).value.toFixed(1) + ') in raw');
-  ok(score(m5nano).value > score(ds1214).value + 10,
+  eq(score(ds1214).value, null,
+     'unmeasured cyber model deepseek v4.1 flash 1214 carries no cyber score');
+  ok(score(ds1017).value !== null && score(ds1017).value > 40,
+     'measured cyber model deepseek v4.1 flash 1017 scores on cyber (' + score(ds1017).value.toFixed(1) + ')');
+  ok(score(m5nano).value !== null && score(m5nano).value > score(ds1017).value,
      'top measured cyber model mistral 5 nano (' + score(m5nano).value.toFixed(1)
-     + ') beats unmeasured deepseek v4.1 flash 1214 (' + score(ds1214).value.toFixed(1) + ') by >10 pts');
+     + ') outranks deepseek v4.1 flash 1017 (' + score(ds1017).value.toFixed(1) + ') in raw');
   RESET();
 });
 
@@ -5840,6 +5849,16 @@ test('derived.perf and derived.evidence are weightable without breaking evidence
   const d1 = score(highCov).value - score(lowCov).value;
   ok(d1 > d0, `weighting derived.evidence boosts higher-coverage model (${d0.toFixed(1)} -> ${d1.toFixed(1)})`);
   near(score(highCov).cover, cHigh, 1e-6, 'derived.evidence does not change reported evidence%');
+
+  // derived.perf applies only to text models and text views, never leaking into
+  // speech/decision tables or inverting a single model's expanded quant ladder
+  RESET();
+  const speech = D.models.find(m => m.kind === 'speech');
+  ok(speech, 'fixture carries a speech model');
+  eq(asked(speech, 'derived.perf'), false, 'derived.perf is never asked of speech models');
+  eq(facetPct(speech, 'derived.perf'), null, 'speech model gets null derived.perf percentile');
+  filters.mods = new Set(['speech']);
+  eq(relevant('derived.perf'), false, 'derived.perf is not relevant in speech modality view');
   RESET();
 });
 

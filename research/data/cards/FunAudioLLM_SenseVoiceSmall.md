@@ -1,7 +1,7 @@
 ---
 license: other
-license_name: model-license
-license_link: https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE
+license_name: funasr-model-license-v1.1
+license_link: https://github.com/QwenAudio/SenseVoice/blob/995f3f014d60436dd3f0272b1cad4daa6a46d35c/MODEL_LICENSE.md
 language:
 - zh
 - en
@@ -26,18 +26,28 @@ tags:
 
 # SenseVoiceSmall
 
-[Try it in your browser](https://huggingface.co/spaces/FunAudioLLM/SenseVoice) · [SenseVoice on GitHub](https://github.com/QwenAudio/SenseVoice) · [Local HTTP server](https://github.com/QwenAudio/SenseVoice/blob/main/README.md#deployment-with-fastapi) · [Fine-tuning](https://github.com/QwenAudio/SenseVoice/blob/main/README.md#finetune)
+**Commercial use is permitted** under the [FunASR Model License v1.1 and SenseVoiceSmall clarification](https://github.com/QwenAudio/SenseVoice/blob/995f3f014d60436dd3f0272b1cad4daa6a46d35c/MODEL_LICENSE.md). You may run the model on devices or servers, redistribute original or converted weights and keep fine-tuned weights private. Credit the source and authors and retain the SenseVoiceSmall name.
+
+[Edit saved captions on a 9-second video](https://funaudiollm-sensevoice-web.static.hf.space/?demo=video) · [Edit a stereo transcript with left and right labels](https://funaudiollm-sensevoice-web.static.hf.space/?demo=stereo) · Both previews use saved captions. No model download.
+
+**[Caption audio and video in your browser](https://funaudiollm-sensevoice-web.static.hf.space/)** · Try the sample or drop a clip (up to 5 minutes and 32 MB). Correct the text and save TXT, SRT or WebVTT. Files stay on your device. The first transcription downloads about 256 MB. [Formats and self-hosting](https://github.com/QwenAudio/SenseVoice/blob/main/web/README.md).
+
+[Try SenseVoice on CPU](https://huggingface.co/spaces/FunAudioLLM/SenseVoice) · [SenseVoice on GitHub](https://github.com/QwenAudio/SenseVoice) · [Local HTTP server](https://github.com/QwenAudio/SenseVoice/blob/main/README.md#deployment-with-fastapi) · [Fine-tuning](https://github.com/QwenAudio/SenseVoice/blob/main/README.md#finetune)
 
 Transcribe a recording and inspect its language, emotion and sound event tags. This checkpoint supports five languages. Select a sample to listen before downloading the weights.
 
 [English (`en`)](https://huggingface.co/FunAudioLLM/SenseVoiceSmall/blob/main/example/en.mp3) · [Mandarin (`zh`)](https://huggingface.co/FunAudioLLM/SenseVoiceSmall/blob/main/example/zh.mp3) · [Cantonese (`yue`)](https://huggingface.co/FunAudioLLM/SenseVoiceSmall/blob/main/example/yue.mp3) · [Japanese (`ja`)](https://huggingface.co/FunAudioLLM/SenseVoiceSmall/blob/main/example/ja.mp3) · [Korean (`ko`)](https://huggingface.co/FunAudioLLM/SenseVoiceSmall/blob/main/example/ko.mp3)
 
+[**Same words, different tone**](https://huggingface.co/spaces/FunAudioLLM/SenseVoice?demo=emotion) · Listen to two readings of one sentence. Which sounds happier? Select **Compare both on CPU** to see both transcripts and predicted emotion tags. The demo uses two built-in clips.
+
+Select `en.mp3` in the demo and click **Recognize on CPU**. This works for clips up to 30 seconds without GPU quota. The Space processes uploaded audio on its servers. For private recordings, use the local example below.
+
 ## Transcribe a short clip on CPU
 
-In a Python 3.12 environment, install [FunASR](https://github.com/modelscope/FunASR) and PyTorch. The first run downloads about 940 MB from Hugging Face. The example uses the bundled English recording and needs no repository checkout.
+Keep your existing [FunASR](https://github.com/modelscope/FunASR) and PyTorch environment if the example runs. For a new Python 3.12 environment, install matching PyTorch and TorchAudio builds for your device. The first run downloads about 940 MB from Hugging Face. The example uses the bundled English recording and needs no repository checkout.
 
 ```shell
-python -m pip install "funasr==1.4.29" torch torchaudio "numpy<2"
+python -m pip install funasr torch torchaudio
 ```
 
 ```python
@@ -51,18 +61,95 @@ model = AutoModel(
     disable_update=True,
 )
 audio = f"{model.model_path}/example/en.mp3"
+language = "en"
 result = model.generate(
     input=audio,
-    language="auto",
+    language=language,
     use_itn=True,
 )[0]
 print(result["text"])
 print(rich_transcription_postprocess(result["text"]))
 ```
 
-For this clip, the raw result starts with `<|en|>`. The second print shows the transcript beginning with “The tribal chieftain”. To try your own short recording, set `audio = "speech.wav"`. To switch samples, replace `en.mp3` with another filename such as `ko.mp3`.
+The demo selects `language="en"` for this clip. The raw result starts with `<|en|>` and the formatted text begins with “The tribal chieftain”. To try Korean, switch to `ko.mp3` and set `language="ko"`. For your own recording, set `audio = "speech.wav"`. Use `language="auto"` if you don’t know the language.
+
+**Run offline.** With the packages installed, run `hf download FunAudioLLM/SenseVoiceSmall --local-dir sv-model` once while online. You can then disconnect and run `python sv-model/demo.py` to transcribe the English sample. For your own short clip, set `model="./sv-model"` in the example above. For recordings over 30 seconds, use the VAD example below with the same model path and point `vad_model` to your downloaded FSMN-VAD folder.
 
 For a standalone CPU binary, [transcribe six seconds and save an SRT file](https://huggingface.co/FunAudioLLM/SenseVoiceSmall-GGUF) or [check platform downloads](https://www.funasr.com/en/deploy/llama-cpp.html). For microphone input, [build the live caption server](https://github.com/QwenAudio/SenseVoice/tree/main/runtime/llama.cpp/sensevoice-server#try-live-captions-on-cpu). The guide also includes a file test without a microphone.
+
+**Prefer a file upload form?** The [n8n transcription guide](https://modelscope.github.io/FunASR/workflows.html#n8n-http-request-node) includes an importable workflow and a 5.5-second Mandarin sample. Run the packaged FunASR server on CPU and use a private, self-hosted n8n instance to download `transcript.txt`. The server's `sensevoice` preset downloads SenseVoiceSmall and FSMN-VAD from ModelScope. The test form has no login. Try the sample before using your own audio and check execution retention.
+
+## Fine-tune SenseVoiceSmall with ms-swift
+
+[Train on CPU in Colab](https://colab.research.google.com/github/QwenAudio/SenseVoice/blob/main/examples/ms_swift/quickstart.ipynb) · [Local CPU or single-GPU guide](https://github.com/QwenAudio/SenseVoice/blob/main/examples/ms_swift/README.md) · [Training options](https://www.funasr.com/en/docs/training.html#sensevoice-ms-swift)
+
+Run all cells to train a LoRA on two of this model's recordings, validate on two others, then reload and download the adapter. The example uses ms-swift's Python API with FunASR's transcription and rich-label losses. Model-generated labels let you test the workflow. Use a separate, human-labeled set to measure accuracy. Keep the original checkpoint for inference.
+
+## Transcribe a NumPy array
+
+Reuse the short-clip model above. If you already have a one-dimensional, normalized float32 waveform, pass it directly with its actual sample rate in Hz. The example reads a recording into memory and averages its channels.
+
+```python
+import soundfile as sf
+
+samples, rate = sf.read(audio, dtype="float32", always_2d=True)
+waveform = samples.mean(axis=1)
+raw = model.generate(input=waveform, fs=rate, language=language, use_itn=True)[0]["text"]
+print(raw)
+```
+
+For signed 16-bit PCM samples, use `pcm.astype("float32") / 32768.0` before averaging channels. Read the raw `text` field to keep the language, emotion and event tags. If the model returns `<|EMO_UNKNOWN|>`, it has no specific emotion label for that segment. Passing `ban_emo_unk=True` to `generate` suppresses that token. This does not make another label more reliable.
+
+## Label a two-person interview on CPU
+
+[**Try two speakers without installing anything**](https://huggingface.co/spaces/FunAudioLLM/SenseVoice?demo=speakers). Select **Label speakers on CPU** on the English sample, correct the labels and download the SRT. The Space processes uploaded clips of up to 30 seconds on its server. For longer or private recordings, use the local command below.
+
+Check `funasr --help` for `--speakers`. If it's missing, [install FunASR from source](https://www.funasr.com/en/docs/command-line.html#speakers-and-hotwords). Use a local recording or [make the 16-second example with three public Mandarin clips](https://github.com/modelscope/FunASR/discussions/4385).
+
+```bash
+funasr interview.wav --device cpu --hub hf --speakers 2 -f srt -o ./hf-subs
+```
+
+Open `hf-subs/interview.srt`. On the example, the five cues are labeled 0, 0, 1, 0, 0. FunASR combines SenseVoiceSmall with FSMN-VAD and CAM++. Use `--speakers auto` if you don't know the count. IDs apply to one file only. Check short or overlapping turns by ear.
+
+## Export SRT and WebVTT subtitles
+
+Reuse the short-clip model and audio above. Save the raw result before formatting the text. Choose a folder without an existing `sensevoice.json`.
+
+Each entry in `words` has a matching `[start_ms, end_ms]` pair in `timestamp`. A unit can be a word in English or a character in Chinese. Numbers and punctuation may have their own entries.
+
+```python
+import json
+
+result = model.generate(input=audio, language=language, use_itn=True,
+                        output_timestamp=True, cache={})[0]
+for word, (start_ms, end_ms) in zip(result["words"], result["timestamp"]):
+    print(word, start_ms, end_ms)
+with open("sensevoice.json", "x", encoding="utf-8") as f:
+    json.dump(result, f, ensure_ascii=False)
+```
+
+Download [review_transcript.py](https://github.com/QwenAudio/Qwen-Audio-Jev/blob/003daa857f837f81ad7a2bc460f5dd3f0c6c5bbb/examples/review_transcript.py) from Qwen-Audio-Jev into the same folder. Run this with Python 3.10–3.12 and a new `subs` directory. Caption export needs no additional weights.
+
+```shell
+python review_transcript.py --transcript sensevoice.json --export-captions subs --include-text
+```
+
+Open `subs/captions.srt` or `subs/captions.vtt`. Omit `--include-text` to export just times and cue numbers. [See how the words are grouped or use Jev-Tiny to choose clips to replay](https://github.com/QwenAudio/Qwen-Audio-Jev/blob/main/docs/transcript-review.md#from-sensevoice-to-subtitles).
+
+## Find a phrase by example
+
+Record a phrase once and find it in another speaker’s recording. The [FunASR example](https://github.com/modelscope/FunASR/tree/a0378f999d46222892f57a36878db50d7c5cfee4/examples/training_free_kws) uses this encoder on CPU and exports a WAV clip without fine-tuning.
+
+Run the commands below from the FunASR repository root at the linked revision or later. Use a separate environment with PyTorch and torchaudio. If you already have the model files, skip the download and replace `./sv-model` with their directory.
+
+```shell
+python -m pip install -e .
+hf download FunAudioLLM/SenseVoiceSmall --local-dir ./sv-model
+python examples/training_free_kws/demo.py --model ./sv-model --heldout-demo --export_hits_dir ./kws_hits
+```
+
+For “old woman”, the bundled positive recording yields [one clip at 0.72–1.26 s](https://github.com/modelscope/FunASR/blob/a0378f999d46222892f57a36878db50d7c5cfee4/examples/training_free_kws/assets/detected_old_woman_spk5911_0.72s_1.26s.wav). The negative recording yields none. [Try your own WAV files](https://www.funasr.com/en/docs/keyword-spotting.html) and tune the threshold on separate examples before deployment.
 
 ## Longer recordings and batches
 
@@ -93,12 +180,18 @@ print(rich_transcription_postprocess(result["text"]))
 
 For several short clips, reuse the first model and pass a list of paths as `input`. Set `batch_size` to limit the number of clips per batch. Iterate over every result instead of taking only `[0]`. With VAD, `batch_size_s` limits the total duration per batch in seconds. Set `use_itn=False` to turn off inverse text normalization.
 
+## Use SenseVoice in other apps
+
+- [Home Assistant](https://github.com/modelscope/FunASR/blob/main/docs/home_assistant.md) — Select the FunASR backend in the Whisper app or connect a local Wyoming server.
+- [Buzz](https://github.com/modelscope/FunASR/blob/main/docs/buzz.md) — Import a video and export SRT or VTT. Leave **Word-level timings** off for this model.
+- [OpenClaw](https://github.com/modelscope/FunASR/blob/main/docs/agent_integration.md#openclaw) — Transcribe recorded voice notes on the Gateway host. Keep the CPU server running for frequent messages.
+
 ## Local speech recognition with Pipecat
 
 Run the short CPU example first to cache the model. In the same environment, install the [Pipecat FunASR service](https://docs.pipecat.ai/api-reference/server/services/stt/funasr). Save the Python block below as a script to check your setup without a microphone.
 
 ```shell
-python -m pip install "pipecat-ai[funasr]==1.18.0" "funasr==1.4.29"
+python -m pip install "pipecat-ai[funasr]>=1.18.0"
 ```
 
 ```python
@@ -134,11 +227,13 @@ In a [live Pipecat pipeline](https://github.com/pipecat-ai/pipecat/blob/v1.18.0/
 
 ## Use the source repository
 
-The [SenseVoice repository](https://github.com/QwenAudio/SenseVoice) contains `model.py`, `webui.py`, `api.py` and `finetune.sh`. Clone it and run the following commands from its root if you want to use these tools.
+The [SenseVoice repository](https://github.com/QwenAudio/SenseVoice) contains `model.py`, `webui.py`, `api.py` and `finetune.sh`. Skip this section for basic transcription. The optional tools have additional requirements, including a NumPy version limit. Install them in a separate environment to preserve your current packages.
 
 ```shell
 git clone https://github.com/QwenAudio/SenseVoice.git
 cd SenseVoice
+python3.12 -m venv .venv-sensevoice
+. .venv-sensevoice/bin/activate
 python -m pip install -r requirements.txt
 ```
 

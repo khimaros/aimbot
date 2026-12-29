@@ -15,63 +15,53 @@ tags:
 library_name: funasr
 ---
 
-<div align="center">
-
-### ⭐ Powered by [FunASR](https://github.com/modelscope/FunASR) — please give us a GitHub Star!
-
-This model is part of the **FunASR** ecosystem — one industrial-grade open-source toolkit for **ASR · VAD · punctuation · speaker diarization · emotion / event · LLM-ASR**. A Star really helps the project (and keeps you updated):
-
-[**🌟 FunASR**](https://github.com/modelscope/FunASR)  ·  [**🌟 SenseVoice**](https://github.com/FunAudioLLM/SenseVoice)  ·  [**🌟 Fun-ASR**](https://github.com/FunAudioLLM/Fun-ASR)  ·  [**🌟 FunClip**](https://github.com/modelscope/FunClip)
-
-</div>
-
-
 # Paraformer-zh
 
-**Non-autoregressive end-to-end speech recognition** — 120x realtime on GPU, production-ready for Mandarin Chinese.
+Transcribe a recorded Mandarin utterance, including mixed Chinese and English speech. For live input, use [streaming Paraformer](https://huggingface.co/funasr/paraformer-zh-streaming).
 
-Paraformer is a non-autoregressive (NAR) ASR model that generates the entire output in parallel, achieving significant speedups over autoregressive models like Whisper while maintaining competitive accuracy.
+[FunASR on GitHub](https://github.com/modelscope/FunASR) · [Implementation guide](https://www.funasr.com/en/docs/python-api.html)
 
-## Quick Start
+## Run on CPU
 
-```python
-from funasr import AutoModel
+Use a Python environment with a compatible PyTorch and TorchAudio pair. The first run downloads the model from Hugging Face.
 
-# Basic recognition
-model = AutoModel(model="funasr/paraformer-zh", hub="hf", device="cuda")
-result = model.generate(input="audio.wav")
-print(result[0]["text"])
+```bash
+python -m pip install funasr torch torchaudio huggingface_hub soundfile scikit-learn
 ```
 
-## Full Pipeline (VAD + ASR + Punctuation + Speaker Diarization)
-
 ```python
+from pathlib import Path
 from funasr import AutoModel
 
-model = AutoModel(
-    model="funasr/paraformer-zh",
-    hub="hf",
-    vad_model="funasr/fsmn-vad",
-    punc_model="funasr/ct-punc",
-    spk_model="funasr/campplus",
-    device="cuda",
+asr = AutoModel(model="funasr/paraformer-zh", hub="hf", device="cpu")
+audio = Path(asr.model_path) / "example/asr_example.wav"
+result = asr.generate(input=str(audio))[0]
+print(result["text"])
+```
+
+The example prints a transcript beginning with `正是因为存在绝对正义`. Replace the sample path with your own 16 kHz mono WAV. This checkpoint returns text without token timestamps.
+
+## Transcribe with speaker labels
+
+This example loads four checkpoints (about 2 GB in total). It prints the punctuated transcript, then the start and end times in milliseconds, speaker label and text for each speech segment.
+
+```python
+from pathlib import Path
+from funasr import AutoModel
+
+pipeline = AutoModel(
+    model="funasr/paraformer-zh", hub="hf", device="cpu",
+    vad_model="funasr/fsmn-vad", punc_model="funasr/ct-punc",
+    spk_model="funasr/campplus", spk_mode="vad_segment",
 )
-
-result = model.generate(input="meeting.wav")
-# Output includes timestamps, punctuation, and speaker labels
-for sentence in result[0]["sentence_info"]:
-    print(f"[Speaker {sentence['spk']}] {sentence['text']}")
+audio = Path(pipeline.model_path) / "example/asr_example.wav"
+result = pipeline.generate(input=str(audio))[0]
+print(result["text"])
+for row in result["sentence_info"]:
+    print(row["start"], row["end"], row["spk"], row["text"])
 ```
 
-## Features
-
-- **120x realtime** on GPU (non-autoregressive parallel decoding)
-- **Chinese + English** mixed recognition
-- Built-in **VAD** (voice activity detection) for long audio
-- **Punctuation restoration** with ct-punc model
-- **Speaker diarization** with cam++ model
-- Streaming and offline modes
-- ONNX export supported
+The times come from voice activity detection. A segment may span several sentences. Speaker IDs are local to each recording. Try a multi-speaker recording to see different labels.
 
 ## Model Details
 
@@ -82,7 +72,6 @@ for sentence in result[0]["sentence_info"]:
 | Languages | Chinese, English |
 | Sample Rate | 16kHz |
 | Training Data | 60,000+ hours |
-
 ## Related Models
 
 | Model | Description | Link |
@@ -92,10 +81,6 @@ for sentence in result[0]["sentence_info"]:
 | funasr/campplus | Speaker Verification | [HF](https://huggingface.co/funasr/campplus) |
 | funasr/paraformer-zh-streaming | Streaming version | [HF](https://huggingface.co/funasr/paraformer-zh-streaming) |
 
-## Links
-
-- **GitHub**: [FunASR](https://github.com/modelscope/FunASR)
-- **Docs**: [modelscope.github.io/FunASR](https://modelscope.github.io/FunASR/)
 - **Paper**: [Paraformer: Fast and Accurate Parallel Transformer for Non-autoregressive End-to-End Speech Recognition](https://arxiv.org/abs/2206.08317)
 
 ## Citation

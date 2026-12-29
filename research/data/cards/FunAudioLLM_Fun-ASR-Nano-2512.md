@@ -49,11 +49,11 @@ This model is part of the **FunASR** ecosystem — one industrial-grade open-sou
 
 The language argument guides transcription with the loaded weights. Changing it cannot switch checkpoints. Russian is outside the published language lists for both models.
 
-[Try Nano on Hugging Face](https://huggingface.co/spaces/FunAudioLLM/Fun-ASR-Nano). Select **Chinese · Fun-ASR-Nano**, then click **Transcribe**. No upload is needed.
+Play a recording in [English](https://funaudiollm-fun-asr-nano.hf.space/?demo=nano-en), [Mandarin](https://funaudiollm-fun-asr-nano.hf.space/?demo=nano-zh), [Cantonese](https://funaudiollm-fun-asr-nano.hf.space/?demo=nano-yue) or [Japanese](https://funaudiollm-fun-asr-nano.hf.space/?demo=nano-ja). Press **Transcribe** to see the result without uploading a file.
 
-To test Nano with your own English or Japanese recording, upload it and select **Fun-ASR-Nano** and **Auto**. The built-in English example uses **SenseVoiceSmall**.
+Compare the same English clip with [MLT-Nano](https://funaudiollm-fun-asr-nano.hf.space/?demo=mlt-en) and [SenseVoiceSmall](https://funaudiollm-fun-asr-nano.hf.space/?demo=sensevoice-en).
 
-[Fun-ASR source and examples](https://github.com/QwenAudio/Fun-ASR) · [FunASR documentation](https://www.funasr.com/en/docs/)
+[Fun-ASR source and examples](https://github.com/QwenAudio/Fun-ASR) · [FunASR documentation](https://www.funasr.com/en/docs/) · [Compare downloads and runtimes](https://huggingface.co/collections/FunAudioLLM/fun-asr-6b300d7f4f5cdcc24f0ede59)
 
 <div align="center">
 <img src="images/funasr-v2.png">
@@ -99,15 +99,13 @@ You can also try [ModelScope Studio](https://modelscope.cn/studios/FunAudioLLM/F
 
 # Environment Setup
 
-Use Python 3.12 and matching PyTorch and torchaudio builds. The example uses a CPU. To use a CUDA GPU, install the CUDA builds and change `device="cpu"` to `device="cuda:0"`.
+Run on CPU with the current FunASR package. The two `AutoModel` examples use the built-in model implementation. No Git checkout or remote Python code is needed. The first run downloads about 2 GB of weights and sample audio. Transcription runs locally.
 
 ```bash
-git clone https://github.com/QwenAudio/Fun-ASR.git
-cd Fun-ASR
-python -m pip install -r requirements.txt
+python -m pip install torch torchaudio funasr
 ```
 
-Run the Python examples from the cloned folder. They use its `model.py` and load `FunAudioLLM/Fun-ASR-Nano-2512` from Hugging Face with `hub="hf"`. Use a clean working directory. A local folder named `FunAudioLLM/Fun-ASR-Nano-2512` can take precedence over a Hub download.
+In an existing environment, keep matching PyTorch and torchaudio builds for your device and install only missing packages. If an older installation reports `FunASRNano is not registered`, upgrade `funasr` and restart Python.
 
 # Usage Tutorial
 
@@ -115,9 +113,7 @@ Run the Python examples from the cloned folder. They use its `model.py` and load
 
 ### Using funasr for inference
 
-Save the next Python block as `transcribe.py` in the cloned `Fun-ASR` directory. From that directory, run `python -i transcribe.py` to see the transcript and keep the session open for the timestamp example.
-
-The first run downloads the checkpoint with `example/zh.mp3`. To transcribe your own audio, replace `wav_path` and set the language for that recording. For English or Japanese, use `language="英文"` or `language="日文"` and remove the Chinese hotword or supply your own.
+Run this in a fresh directory. For your own recording, replace `wav_path = sample` with `wav_path = "clip.wav"`. The sample hint then switches off. Set `language="英文"` for English or `language="日文"` for Japanese.
 
 ```python
 from funasr import AutoModel
@@ -126,18 +122,19 @@ model_dir = "FunAudioLLM/Fun-ASR-Nano-2512"
 model = AutoModel(
     model=model_dir,
     hub="hf",
-    trust_remote_code=True,
-    remote_code="./model.py",
+    trust_remote_code=False,
     device="cpu",
     disable_update=True,
 )
 
-wav_path = f"{model.model_path}/example/zh.mp3"
+sample = f"{model.model_path}/example/zh.mp3"
+wav_path = sample
+hints = ["开放时间"] if wav_path == sample else []
 result = model.generate(
     input=[wav_path],
     cache={},
     batch_size=1,
-    hotwords=["开放时间"],
+    hotwords=hints,
     language="中文",
     itn=True,
     llm_kwargs={"do_sample": False},
@@ -160,18 +157,35 @@ The current **native Fun-ASR-Nano-2512** weights on Hugging Face and [ModelScope
 
 If `timestamps` is missing, check for an older local copy, a pinned revision or offline mode. The [previous checkpoint](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512/tree/23a873edf9feb9938b5bea7e463f8ea9bf4b8bfa) supports transcription only. Download the current revision into a fresh folder and pass its path as `model_dir` in the first example. The MLT-Nano, native Transformers and vLLM packages are separate checkpoints.
 
+### Make subtitles on CPU
+
+In a terminal, use a Fun-ASR checkout with [local caption export](https://github.com/QwenAudio/Fun-ASR/blob/main/examples/README.md#local-subtitles). Try the bundled Mandarin clip without starting a WebSocket server. The first run downloads the model.
+
+```bash
+python examples/quickstart.py --device cpu --hub hf --output sample.srt
+```
+
+For your own short recording, put `clip.wav` before `--device` and choose a new filename. Change the extension to `.vtt` for WebVTT or `.json` for `sentence_info` in milliseconds. Check the CTC timings by ear before publishing. To prioritize clips by sound quality, use [Jev-Tiny](https://github.com/QwenAudio/Qwen-Audio-Jev/blob/main/docs/transcript-review.md) with the same mono 16 kHz PCM16 WAV and any of these files.
+
+**Missing a sentence after a pause?** From a current [Fun-ASR checkout](https://github.com/QwenAudio/Fun-ASR/blob/main/examples/README.md#speech-after-a-pause), try the same recording with `--vad`. This downloads FSMN-VAD on first use and transcribes each detected speech region separately. Subtitle times stay relative to the start of the recording.
+
+```bash
+python examples/quickstart.py call.wav --device cpu --hub hf --language 中文 --vad --output call.srt
+```
+
+If two sentences still fall in one region, try replacing `--vad` with `--vad-silence-ms 800` and use a new filename. Compare the two transcripts. A shorter threshold can split a sentence in the middle.
+
 ### Split long recordings with VAD
 
 For longer recordings, run the next block in the same session. It uses the same model and audio path and adds voice activity detection (VAD) to split speech into segments.
 
-If an older checkout raises an error about `fs` or `data_src`, update the local [model.py](https://github.com/QwenAudio/Fun-ASR/pull/194) and restart Python. Segmentation can affect punctuation and spacing.
+Segmentation can affect punctuation and spacing.
 
 ```python
 model = AutoModel(
     model=model_dir,
     hub="hf",
-    trust_remote_code=True,
-    remote_code="./model.py",
+    trust_remote_code=False,
     vad_model="funasr/fsmn-vad",
     vad_kwargs={"max_single_segment_time": 30000},
     device="cpu",
@@ -181,7 +195,7 @@ result = model.generate(
     input=[wav_path],
     cache={},
     batch_size=1,
-    hotwords=["开放时间"],
+    hotwords=hints,
     language="中文",
     itn=True,
     llm_kwargs={"do_sample": False},
@@ -191,7 +205,13 @@ print(result[0]["text"])
 
 ### Direct Inference
 
-To call the model directly, run this standalone block in the same repository.
+This optional example imports `FunASRNano` from the source repository. Start in a fresh directory and run the following commands first.
+
+```bash
+git clone --depth 1 https://github.com/QwenAudio/Fun-ASR.git
+cd Fun-ASR
+python -m pip install -r requirements.txt
+```
 
 ```python
 from model import FunASRNano
@@ -208,22 +228,24 @@ result, _ = model.inference(data_in=[wav_path], **kwargs)
 print(result[0]["text"])
 ```
 
-For speaker labels, combine the recognizer with a [speaker model](https://github.com/QwenAudio/Fun-ASR#speaker-diarization). For training on your own data, see the [fine-tuning guide](https://github.com/QwenAudio/Fun-ASR/blob/main/docs/finetune.md).
+For speaker labels, combine the recognizer with a [speaker model](https://github.com/QwenAudio/Fun-ASR#speaker-diarization). To fine-tune this `model.pt` checkpoint, follow the [FunASR training guide](https://github.com/QwenAudio/Fun-ASR/blob/main/docs/finetune.md).
+
+For [LoRA with ms-swift](https://github.com/QwenAudio/Fun-ASR/blob/main/examples/ms_swift/README.md), use the separate Transformers checkpoint `FunAudioLLM/Fun-ASR-Nano-2512-hf`. [Train in Colab](https://colab.research.google.com/github/QwenAudio/Fun-ASR/blob/main/examples/ms_swift/quickstart.ipynb) on CPU to compare transcripts and download the adapter. The notebook fetches the Transformers weights automatically. [用自己的录音和转写微调 Nano](https://github.com/QwenAudio/Fun-ASR/blob/main/examples/ms_swift/README_zh.md)。
 
 For GPU batch inference or an HTTP service, the [vLLM guide](https://github.com/QwenAudio/Fun-ASR/blob/main/docs/vllm_guide.md) covers installation, long audio and the `POST /v1/audio/transcriptions` endpoint.
 
 <details><summary> Parameter Description (click to expand) </summary>
 
 - `model_dir`: Model name or local disk model path.
-- `trust_remote_code`: Whether to trust remote code for loading custom model implementations.
-- `remote_code`: Specify the location of specific model code (e.g., `model.py` in the current directory), supporting both absolute and relative paths.
 - `device`: Specify the device to use, such as "cuda:0" or "cpu".
 
 </details>
 
 # Performance
 
-We evaluated Fun-ASR against other state-of-the-art models on open-source benchmarks, Chinese dialect datasets, and industry-specific test sets. The results demonstrate that Fun-ASR achieves superior performance across various scenarios.
+**Lower word error rate (WER) is better.** Compare models within the same row. On AIShell1, for example, Seed-ASR reports 0.68% and Fun-ASR-nano reports 1.80%. The separate Seed-ASR\* column uses the official API. These comparisons apply to the listed test sets and evaluation settings.
+
+The Fun-ASR-nano column refers to the 0.8B model. The last column reports results for the 7.7B Fun-ASR model. See the [Fun-ASR Technical Report](https://arxiv.org/abs/2509.12508) for background.
 
 ### 1. Open-Source Dataset Performance (WER %)
 

@@ -812,6 +812,7 @@ In addition to this GGUF checkpoint, other versions of Dory2.0-4B are available:
 
 * [**NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16**](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16): BF16 checkpoint for vLLM.
 * [**NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4**](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4): mixed-precision export (NVFP4 and MXFP8 weights, BF16 activations; about 3.5 GB) for vLLM.
+* [**NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4-GGUF**](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4-GGUF): NVFP4 GGUF checkpoint for llama.cpp.
 
 ## Ethical Considerations
 

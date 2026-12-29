@@ -137,14 +137,23 @@ def build_row_metadata(tb21_rows, tb41_rows, dswe_rows):
 
 def canonical_name(base_model, repos):
     """Derive a version-accurate base model ID from tested HF repos when available."""
+    bk = norm_key(base_model)
+    def stem_of(r):
+        s = r.split("/")[-1]
+        return SUFFIX_STRIP_RE.sub("", s) or s
+    def matches_base(r):
+        sk = norm_key(stem_of(r))
+        return bool(bk and sk and (bk in sk or sk in bk))
+
     base_repos = [r for r in sorted(repos) if not r.lower().endswith("-gguf")
                   and "gguf" not in r.lower() and "exl3" not in r.lower()]
-    if base_repos:
-        return base_repos[0].split("/")[-1]
     gguf_repos = sorted(r for r in repos if "gguf" in r.lower())
-    if gguf_repos:
-        stem = gguf_repos[0].split("/")[-1]
-        return SUFFIX_STRIP_RE.sub("", stem) or stem
+    for pool in ([r for r in base_repos if matches_base(r)],
+                 [r for r in gguf_repos if matches_base(r)],
+                 base_repos,
+                 gguf_repos):
+        if pool:
+            return stem_of(pool[0])
     return (base_model or "").strip()
 
 

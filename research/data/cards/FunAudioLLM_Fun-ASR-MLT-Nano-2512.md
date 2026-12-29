@@ -64,11 +64,13 @@ This model is part of the **FunASR** ecosystem — one industrial-grade open-sou
 
 **Use this checkpoint for 31 languages**, including Korean, Greek and Portuguese. The table below lists all 31. The example transcribes a Korean recording bundled with the weights. For the base checkpoint trained on Chinese, English and Japanese speech, see [Fun-ASR-Nano-2512](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512).
 
-The language argument guides transcription with the loaded weights. Changing it cannot switch checkpoints. Russian is outside the published language lists for both models.
+The language argument guides transcription with the loaded weights. Changing it cannot switch checkpoints. The 31 published languages exclude Spanish, French, German, Italian and Russian. A single successful transcription in automatic mode does not establish support for a language.
 
-[Fun-ASR source and examples](https://github.com/QwenAudio/Fun-ASR) · [FunASR documentation](https://www.funasr.com/en/docs/)
+[Fun-ASR source and examples](https://github.com/QwenAudio/Fun-ASR) · [FunASR documentation](https://www.funasr.com/en/docs/) · [Compare downloads and runtimes](https://huggingface.co/collections/FunAudioLLM/fun-asr-6b300d7f4f5cdcc24f0ede59)
 
-[Try the Korean example](https://huggingface.co/spaces/FunAudioLLM/Fun-ASR-Nano). Select **Korean · Fun-ASR-MLT-Nano** to load the recording, then click **Transcribe**. No upload is needed.
+Try [Korean](https://funaudiollm-fun-asr-nano.hf.space/?demo=mlt-ko) or [English](https://funaudiollm-fun-asr-nano.hf.space/?demo=mlt-en) with MLT-Nano. Press **Transcribe** to see the result without uploading a file.
+
+For [Arabic](https://funaudiollm-fun-asr-nano.hf.space/?demo=mlt-ar) or [Vietnamese](https://funaudiollm-fun-asr-nano.hf.space/?demo=mlt-vi), the model and language are preselected. Add a short, non-sensitive recording. For private audio, see the [Arabic CPU guide](https://github.com/QwenAudio/Fun-ASR/blob/main/docs/arabic.md).
 
 <div align="center">
 <img src="images/funasr-v2.png">
@@ -111,17 +113,26 @@ Model files · [ModelScope](https://modelscope.cn/models/FunAudioLLM/Fun-ASR-MLT
 
 # Environment Setup
 
-Use Python 3.12 and matching PyTorch and torchaudio builds. The example uses a CPU. To use a CUDA GPU, install the CUDA builds and change `device="cpu"` to `device="cuda:0"`.
+Run on CPU with the current FunASR package. The two `AutoModel` examples use the built-in model implementation. No Git checkout or remote Python code is needed. The first run downloads about 2 GB of weights and sample audio. Transcription runs locally.
 
 ```bash
-git clone https://github.com/QwenAudio/Fun-ASR.git
-cd Fun-ASR
-python -m pip install -r requirements.txt
+python -m pip install torch torchaudio
+python -m pip install -U funasr
 ```
 
-Run the Python examples from the cloned folder. They use its `model.py` and load `FunAudioLLM/Fun-ASR-MLT-Nano-2512` from Hugging Face with `hub="hf"`. Use a clean working directory. A local folder named `FunAudioLLM/Fun-ASR-MLT-Nano-2512` can take precedence over a Hub download.
+In an existing environment, keep matching PyTorch and torchaudio builds for your device and install only missing packages. If an older installation reports `FunASRNano is not registered`, upgrade `funasr` and restart Python.
 
 # Usage Tutorial
+
+## Save subtitles on CPU
+
+Save a short Arabic recording as `clip.wav` and run this command in the same folder. For Korean audio, use `--language ko`.
+
+```bash
+funasr clip.wav --device cpu --hub hf --model fun-asr-mlt-nano --language ar -f srt -o ./subs
+```
+
+Open `subs/clip.srt` in a UTF-8 subtitle editor. The first run also downloads FSMN-VAD. Its timestamps mark speech segments, not individual words. For repeated requests, see the [local API example](https://www.funasr.com/en/docs/command-line.html#multilingual-transcription-on-cpu).
 
 ## Inference
 
@@ -136,8 +147,7 @@ model_dir = "FunAudioLLM/Fun-ASR-MLT-Nano-2512"
 model = AutoModel(
     model=model_dir,
     hub="hf",
-    trust_remote_code=True,
-    remote_code="./model.py",
+    trust_remote_code=False,
     device="cpu",
     disable_update=True,
 )
@@ -160,14 +170,13 @@ On the bundled Korean clip, the first example returned “조금만 생각을 �
 
 For longer recordings, run the next block in the same session. It uses the same model and audio path and adds voice activity detection (VAD) to split speech into segments.
 
-If an older checkout raises an error about `fs` or `data_src`, update the local [model.py](https://github.com/QwenAudio/Fun-ASR/pull/194) and restart Python. Segmentation can affect punctuation and spacing.
+Segmentation can affect punctuation and spacing.
 
 ```python
 model = AutoModel(
     model=model_dir,
     hub="hf",
-    trust_remote_code=True,
-    remote_code="./model.py",
+    trust_remote_code=False,
     vad_model="funasr/fsmn-vad",
     vad_kwargs={"max_single_segment_time": 30000},
     device="cpu",
@@ -186,7 +195,13 @@ print(result[0]["text"])
 
 ### Direct Inference
 
-To call the model directly, run this standalone block in the same repository.
+This optional example imports `FunASRNano` from the source repository. Start in a fresh directory and run the following commands first.
+
+```bash
+git clone --depth 1 https://github.com/QwenAudio/Fun-ASR.git
+cd Fun-ASR
+python -m pip install -r requirements.txt
+```
 
 ```python
 from model import FunASRNano
@@ -211,8 +226,6 @@ For speaker labels, combine the recognizer with a [speaker model](https://github
 <details><summary> Parameter Description (click to expand) </summary>
 
 - `model_dir`: Model name or local disk model path.
-- `trust_remote_code`: Whether to trust remote code for loading custom model implementations.
-- `remote_code`: Specify the location of specific model code (e.g., `model.py` in the current directory), supporting both absolute and relative paths.
 - `device`: Specify the device to use, such as "cuda:0" or "cpu".
 
 </details>

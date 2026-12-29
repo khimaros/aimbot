@@ -11913,6 +11913,184 @@ def engram_and_ngram_sidecars_are_not_offered_as_rungs():
        "build-viewer omits engram and ngram sidecars from available rungs")
 
 
+@test
+def gbench_v1_refuses_v2_overwrite_and_v2_parses_sections_and_groups():
+    """fetch-gbench preserves frozen v1 gscore rows when the API serves v2.0, and --v2 captures v2.0."""
+    v1_seed = {"rankings": [
+        {"rank": 1, "model_id": "qwen/qwen3.8-27b", "model": "qwen3.8-27b", "provider": "qwen",
+         "gscore": 0.3445, "total_matches": 116099, "agentic_coding": {"gscore": 0.41}},
+    ]}
+    v2_payload = {
+        "data": {
+            "suite": {"version": "2.0"},
+            "mode": "composite",
+            "rankings": [
+                {
+                    "key": {"provider": "openrouter", "model": "qwen/qwen3.8-27b", "reasoning_mode": "high"},
+                    "model_id": "qwen/qwen3.8-27b", "model": "qwen3.8-27b", "provider": "qwen",
+                    "harness": "terminus-2", "slots": 139, "failed": 30,
+                    "score": 0.1293, "error": 0.02,
+                    "sections": {"coding": 0.21, "electrical_engineering": 0.0, "chemistry": 0.0},
+                    "groups": {"harbor_games": 0.42, "oneshot_games": 0.28, "text_compression": 0.0},
+                    "languages": {"python": 0.45, "rust": 0.38},
+                },
+                {
+                    "key": {"provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash-1214", "reasoning_mode": "high"},
+                    "model_id": "deepseek/deepseek-v4.1-flash-1214", "model": "deepseek-v4.1-flash-1214", "provider": "deepseek",
+                    "harness": "terminus-2", "slots": 139, "failed": 26,
+                    "score": 0.2672, "error": 0.022,
+                    "sections": {"coding": 0.4454, "electrical_engineering": 0.0, "chemistry": 0.0},
+                    "groups": {"harbor_games": 0.746, "oneshot_games": 0.4721, "text_compression": 0.0},
+                    "languages": {"python": 0.6286, "rust": 0.6773},
+                },
+            ],
+        },
+        "meta": {"timestamp": "2026-12-29T01:22:06Z"},
+    }
+    tmp = tempfile.mkdtemp(prefix="gbench-v2-test-")
+    srv_dir = os.path.join(tmp, "www")
+    os.makedirs(srv_dir, exist_ok=True)
+    with open(os.path.join(srv_dir, "rankings.json"), "w") as f:
+        json.dump(v2_payload, f)
+    url, shutdown = serve(srv_dir)
+    env = dict(os.environ, AIMBOT_CACHE_DIR=os.path.join(tmp, "cache"))
+    try:
+        out_v1 = os.path.join(tmp, "gbench.json")
+        with open(out_v1, "w") as f:
+            json.dump(v1_seed, f)
+        r1 = subprocess.run([os.path.join(RESEARCH, "fetch-gbench"),
+                             "--url", url + "/rankings.json", "--out", out_v1, "--refresh"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        eq(r1.returncode, 0, "v1 fetch exits 0 when v2 suite is served: %s" % r1.stderr)
+        got_v1 = json.load(open(out_v1))["rankings"]
+        eq(len(got_v1), 1, "v1 rows preserved untouched")
+        eq(got_v1[0].get("gscore"), 0.3445, "v1 gscore not overwritten by v2 payload")
+
+        out_v2 = os.path.join(tmp, "gbench2.json")
+        r2 = subprocess.run([os.path.join(RESEARCH, "fetch-gbench"), "--v2",
+                             "--url", url + "/rankings.json", "--out", out_v2, "--refresh"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        eq(r2.returncode, 0, "v2 fetch exits 0: %s" % r2.stderr)
+        doc2 = json.load(open(out_v2))
+        by_id = {m["model_id"]: m for m in doc2["rankings"]}
+        eq(sorted(by_id.keys()), ["deepseek/deepseek-v4.1-flash-1214", "qwen/qwen3.8-27b"], "v2 models captured")
+        ds = by_id["deepseek/deepseek-v4.1-flash-1214"]
+        eq(ds["score"], 0.2672, "v2 composite score captured")
+        eq(ds["groups"]["harbor_games"], 0.746, "v2 agentic harbor_games captured")
+        eq(ds["sections"]["coding"], 0.4454, "v2 coding section captured")
+    finally:
+        shutdown()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+@test
+def openevals_canonical_name_ignores_third_party_ternary_and_fermion_repos():
+    """fetch-openevals must not rename a base model after third-party Neutrino/Loyal-Puli repos."""
+    mod = load_script_with_research("fetch_openevals_cn", "fetch-openevals")
+    eq(mod.canonical_name("Inkling 2 Mini", {"FermionResearch/Neutrino-2", "thinkingmachines/Inkling-2-Mini",
+                                             "unsloth/Inkling-2-Mini-GGUF"}),
+       "Inkling-2-Mini", "Inkling-2-Mini preferred over alphabetical FermionResearch/Neutrino-2")
+    eq(mod.canonical_name("Muse-Glimmer-1.5-30B", {"LoyalAI/Loyal-Puli-1.5-30B",
+                                                   "meta-models/Muse-Glimmer-1.5-30B-NVFP4",
+                                                   "unsloth/Muse-Glimmer-1.5-30B-GGUF"}),
+       "Muse-Glimmer-1.5-30B", "Muse-Glimmer-1.5-30B preferred over alphabetical LoyalAI/Loyal-Puli-1.5-30B")
+
+
+@test
+def resolve_ids_never_fuzzy_matches_unversioned_model_to_versioned_successor():
+    """Muse-Glimmer-30B and Kimi-K3 must never fuzzy-match versioned successors."""
+    ri = load_script("resolve_ids_ver", os.path.join(ROOT, "scripts", "resolve-ids"))
+    space = {"museglimmer15": "Muse-Glimmer-1.5-30B", "museglimmer1530b": "Muse-Glimmer-1.5-30B"}
+    hit, how = ri.candidates(space, ["museglimmer30b", "museglimmer"], sized=["museglimmer"])
+    eq(hit, None, "unversioned muse-glimmer must not match 1.5: got (%r, %r)" % (hit, how))
+    space2 = {"kimik31pro": "moonshot/kimi-k3.1-pro"}
+    hit2, how2 = ri.candidates(space2, ["kimik3"])
+    eq(hit2, None, "kimi-k3 must not fuzzy-match kimi-k3.1-pro: got (%r, %r)" % (hit2, how2))
+
+
+@test
+def gufo_serve_infers_default_speculative_mode_from_lock_parts():
+    """gufo docs now omit --speculative from model-ID examples; fetch-gufo-support infers it from lock parts."""
+    fg = load_script_with_research("fetch_gufo_spec", "fetch-gufo-support")
+    md = "```sh\ngufo serve llm --model qwen27-q4 --sessions 2\n```\n"
+    got = fg.shape(
+        {"qwen3.8-27b": {"display": "Qwen3.8 27B", "doc": "docs/models/qwen3.8-27b.md", "modes": "LLM"}},
+        {"qwen3.8-27b": md},
+        "`gufo serve llm`",
+        locks={"qwen27-q4": {
+            "weights": {"source": {"hf": "unsloth/Qwen3.8-27B-GGUF", "revision": "abc"},
+                        "files": [{"path": "Qwen3.8-27B-UD-Q4_K_XL.gguf", "size": 100}]},
+            "dflash": {"source": {"hf": "z-lab/Qwen3.8-27B-DFlash2-GGUF", "revision": "def"},
+                       "files": [{"path": "Qwen3.8-27B-DFlash2-Q4_K_M.gguf", "size": 10}]},
+        }},
+    )
+    eq(got["models"]["qwen3.8-27b"]["serve"].get("speculative"), "dflash2",
+       "dflash lock part implies default dflash2 speculative mode")
+    eq("dflash-model" in got["models"]["qwen3.8-27b"]["serve"].get("flags", []), True,
+       "dflash lock part also exposes --dflash-model for path-based serve")
+
+
+@test
+def gbench2_facets_and_resolve_ids():
+    """gbench2 joins text models via resolve-ids and emits v2 overall/section/group facets."""
+    tmp = tempfile.mkdtemp()
+    try:
+        g2_doc = {
+            "suite": {"version": "2.0"},
+            "rankings": [{
+                "model_id": "deepseek/deepseek-v4.1-flash-1214",
+                "model": "deepseek-v4.1-flash-1214",
+                "harness": "terminus-2",
+                "slots": 139,
+                "score": 0.2672,
+                "sections": {"coding": 0.4454, "electrical_engineering": 0.12, "chemistry": 0.05},
+                "groups": {"harbor_games": 0.746, "oneshot_games": 0.472, "text_compression": 0.11},
+            }],
+        }
+        reg = (
+            "version: 1\nmodels:\n"
+            "  deepseek-ai/DeepSeek-V4.1-Flash-1214:\n"
+            "    kind: text\n"
+            "    name: {short: deepseek v4.1 flash 1214}\n"
+        )
+        got = ids_fixture(tmp, {"gbench2.json": g2_doc}, reg)
+        eq((got["deepseek-ai/DeepSeek-V4.1-Flash-1214"].get("ids") or {}).get("gbench2"),
+           "deepseek/deepseek-v4.1-flash-1214", "resolve-ids joins gbench2 model_id")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    au = load_script_with_research("analyze_usecase_g2", "analyze-usecase")
+    facets = au.gbench2_facets(g2_doc["rankings"][0], "deepseek/deepseek-v4.1-flash-1214")
+    eq(sorted(facets.keys()),
+       ["gbench2.agentic", "gbench2.chemistry", "gbench2.coding",
+        "gbench2.compression", "gbench2.ee", "gbench2.oneshot", "gbench2.overall"],
+       "gbench2 emits all seven v2 facets")
+    eq(facets["gbench2.agentic"]["value"], 0.746, "gbench2.agentic maps harbor_games")
+    eq(facets["gbench2.overall"]["ref"]["file"], "data/gbench2.json", "provenance points to gbench2.json")
+
+
+@test
+def gguf_voices_and_sdcpp_support_resolve_subdir_paths():
+    """Subdirectory GGUFs keyed by basename or quant tag resolve to their repo-relative path."""
+    fv = load_script_with_research("fetch_gguf_voices_sub", "fetch-gguf-voices")
+    by_tag = {
+        "ltx-2.5-22b-distilled-Q2_K.gguf": [("distilled/ltx-2.5-22b-distilled-Q2_K.gguf", 8000)],
+        "Q2_K": [("HighNoise/Wan2.2-T2V-A14B-HighNoise-Q2_K.gguf", 5000),
+                 ("LowNoise/Wan2.2-T2V-A14B-LowNoise-Q2_K.gguf", 5000)],
+    }
+    eq(fv.rung_paths("ltx-2.5-22b-distilled-Q2_K.gguf", "ltx-2.5-22b-distilled-Q2_K.gguf", by_tag),
+       ["distilled/ltx-2.5-22b-distilled-Q2_K.gguf"],
+       "fetch-gguf-voices resolves subdir basename through by_tag")
+
+    fs = load_script_with_research("fetch_sdcpp_sub", "fetch-sdcpp-support")
+    eq(fs.resolve_diffusion_file("unsloth/LTX-2.5-GGUF", "ltx-2.5-22b-distilled-Q2_K.gguf", by_tag, fv),
+       "distilled/ltx-2.5-22b-distilled-Q2_K.gguf",
+       "fetch-sdcpp-support resolves subdir basename through by_tag")
+    eq(fs.resolve_diffusion_file("QuantStack/Wan2.2-T2V-A14B-GGUF", "Q2_K", by_tag, fv),
+       "HighNoise/Wan2.2-T2V-A14B-HighNoise-Q2_K.gguf",
+       "fetch-sdcpp-support resolves subdir quant tag through by_tag")
+
+
 def _run_case(idx):
     fn = cases[idx]
     try:

@@ -11,7 +11,7 @@ tags:
 # Read our How to [Run Qwen4-35B-A3B Guide!](https://unsloth.ai/docs/models/qwen4)
 <div>
   <p style="margin: 0 0 0px 0; margin-top: 0px;">
-    <em><a href="https://unsloth.ai/docs/basics/dynamic-3.0-ggufs">Unsloth Dynamic v3.1 GGUFs</a> achieve superior accuracy for local inference.</em>
+    <em>Introducing <a href="https://unsloth.ai/docs/basics/dynamic-3.0-ggufs">Unsloth Dynamic v3.5 GGUFs</a>, the strongest quants on Terminal Bench 4.1.</em>
   </p>
   <div style="display: flex; gap: 5px; align-items: center; margin-bottom: 0px;">
     <a href="https://github.com/unslothai/unsloth/">
@@ -25,11 +25,13 @@ tags:
     </a>
   </div>
     <ul style="margin: 0;">
-    <li>Qwen4’s Engram offloads to SSD, reducing RAM/VRAM use. <a href="https://github.com/unslothai/unsloth/">Unsloth Desktop</a> automates this, enabling 3-bit GGUF run on 18GB RAM. You can swap n-grams. <a href="https://unsloth.ai/docs/models/qwen4#mix-n-match-the-engram">Engram Guide</a></li>
+    <li><b>Dec 28 update:</b> New Dynamic v3.5 quants with higher accuracy and 10-20% less reasoning vs other quants. Redownload for the improvements. <a href="https://unsloth.ai/docs/basics/dynamic-3.0-ggufs">See benchmarks</a></li>    <li>Qwen4’s Engram offloads to SSD, reducing RAM/VRAM use. <a href="https://github.com/unslothai/unsloth/">Unsloth Desktop</a> automates this, enabling 3-bit GGUF run on 18GB RAM. You can swap n-grams. <a href="https://unsloth.ai/docs/models/qwen4#mix-n-match-the-engram">Engram Guide</a></li>
     <li>MTP (optional) is built into every quant for faster inference. <a href="https://unsloth.ai/docs/models/qwen4#mtp-speculative-decoding">Read MTP Guide</a></li>
-    <li>To run, use <a href="https://unsloth.ai/docs/desktop">Unsloth Desktop</a> app or llama.cpp. See Qwen4-35B-A3B running in Unsloth Desktop:</li>
+    <li>To run, use <a href="https://unsloth.ai/docs/desktop">Unsloth Desktop</a> app or llama.cpp. See Qwen4-35B-A3B running in Unsloth Desktop below:</li>
     </ul>
 </div>
+
+<img width="900" alt="Qwen4-35B-A3B dynamic v3.5 benchmarks" src="https://unsloth.ai/docs/~gitbook/image?url=https%3A%2F%2Fcontent.gitbook.com%2Fcontent%2FxhOjnexMCB3dmuQFQ2Zq%2Fblobs%2FLJzO6MuJg9WzwFBZmQf0%2Fqwen4-dynamic-3.5-benchmarks.png&width=768&dpr=3&quality=100&sign=060d7252907372a0cd431bb74038acfc&sv=3" />
 
 <img width="900" alt="Qwen4-35B-A3B running in Unsloth Desktop" src="https://unsloth.ai/docs/~gitbook/image?url=https%3A%2F%2F3215535692-files.gitbook.io%2F%7E%2Ffiles%2Fv0%2Fb%2Fgitbook-x-prod.appspot.com%2Fo%2Fspaces%252FxhOjnexMCB3dmuQFQ2Zq%252Fuploads%252F1BsX4t32qLOQKC736Vcu%252FAllFour_grid.gif%3Falt%3Dmedia%26token%3Df4000742-8d4e-4d9b-9cc0-e66e8334b8da&width=768&dpr=3&quality=100&sign=1e844b9172e35de6a8e8231260c5732b&sv=3" />
 

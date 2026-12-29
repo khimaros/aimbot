@@ -3771,6 +3771,9 @@ impl Roster {
         }
         self.perf_pct_cache.clear();
         for m in &self.models {
+            if m.kind != "text" {
+                continue;
+            }
             if let Some(pe) = self.perf_estimate(m, None)
                 && pe.tps.is_finite()
                 && pe.tps > 0.0
@@ -3784,8 +3787,15 @@ impl Roster {
         self.perf_pct_ready = true;
     }
 
-    fn derived_perf_pct(&mut self, m_idx: usize, exp: Option<&Rung>) -> Option<f64> {
-        let pe = self.perf_estimate(&self.models[m_idx], exp)?;
+    // decode tok/s ranks text models against each other at their active fitted
+    // rung. holding exp fixed at None keeps a single model's expanded quant
+    // ladder monotone in bpw and raw-mode rungs identical, while still letting
+    // faster models beat slower ones on the selected hardware.
+    fn derived_perf_pct(&mut self, m_idx: usize, _exp: Option<&Rung>) -> Option<f64> {
+        if self.models[m_idx].kind != "text" {
+            return None;
+        }
+        let pe = self.perf_estimate(&self.models[m_idx], None)?;
         if !pe.tps.is_finite() || pe.tps <= 0.0 {
             return None;
         }
@@ -3901,7 +3911,7 @@ impl Roster {
 
     fn asked(&self, m: &Model, key: &str) -> bool {
         if key == DERIVED_PERF_KEY {
-            return self.perf_estimate(m, None).is_some();
+            return m.kind == "text" && self.perf_estimate(m, None).is_some();
         }
         if key == DERIVED_EVIDENCE_KEY {
             return true;
@@ -3937,6 +3947,12 @@ impl Roster {
     }
 
     fn relevant(&self, key: &str) -> bool {
+        if key == DERIVED_PERF_KEY {
+            return match self.asking_about() {
+                None => true,
+                Some(about) => about.contains("text"),
+            };
+        }
         let prefix = key.split('.').next().unwrap_or("");
         let Some(need) = self.board_needs.get(prefix) else {
             return true;
@@ -4088,7 +4104,11 @@ impl Roster {
             .weights
             .get(DERIVED_PERF_KEY)
             .copied()
-            .filter(|&w| w > 0.0 && self.asked(&self.models[m_idx], DERIVED_PERF_KEY))
+            .filter(|&w| {
+                w > 0.0
+                    && self.relevant(DERIVED_PERF_KEY)
+                    && self.asked(&self.models[m_idx], DERIVED_PERF_KEY)
+            })
             .unwrap_or(0.0);
         let w_ev = self
             .weights

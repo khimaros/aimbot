@@ -26,6 +26,8 @@ experts on the GPU, the next in RAM and the rest on the SSD, so all five run wel
 30 GB of RAM in the measurements below). More memory is faster, and every machine is different: try it on yours.
 All five are made from Z.ai's own FP8 release - the precision the model is served at - not from a re-quantized file.
 
+Alternatively, you can [run GLM 5.3 Flash via API](https://aimlapi.com/app/auth/sign-up?ref=2MLBBNWW).
+
 - **Maya-XS** (73.4 GB) is the smallest, made to run without the SSD on a PC with 64 GB of RAM and one 24 GB card, at
   128K context with the KV cache in int8: its routed experts in about 1.5 bits (IQ1_S gate and up, IQ2_XXS down),
   more bits in the layers that lose the most, and Maya-S24's 4-bit attention and shared experts. It gives up some

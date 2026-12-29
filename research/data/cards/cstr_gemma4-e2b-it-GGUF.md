@@ -25,7 +25,10 @@ GGUF conversion of [`google/gemma-4-E2B-it`](https://huggingface.co/google/gemma
 | `gemma4-e2b-it.gguf` | F16 | ~9.5 GB | Full precision |
 | `gemma4-e2b-it-q8_0.gguf` | Q8_0 | ~5.0 GB | Near-lossless quant |
 | `gemma4-e2b-it-q4_k.gguf` | Q4_K | ~2.8 GB | Standard quant |
-| `gemma4-e2b-it-q2_k.gguf` | Q2_K | ~2.2 GB | Smallest, quality drop |
+| `gemma4-e2b-it-q2_k.gguf` | Q2_K / Q4_K | ~2.1 GB | Smallest. Embedding tables in Q2_K, layers and audio encoder in Q4_K |
+
+`gemma4-e2b-it-q2_k.gguf` was replaced: the first one had every tensor in Q2_K and recognized nothing. Wrong characters in
+6 recordings of FLEURS, English and German: 4.7 % and 2.3 %, against 3.7 % and 1.6 % with `gemma4-e2b-it-q4_k.gguf`.
 
 ## Model details
 

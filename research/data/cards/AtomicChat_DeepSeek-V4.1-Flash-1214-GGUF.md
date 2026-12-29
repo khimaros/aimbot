@@ -29,7 +29,7 @@ tags:
   <ul style="margin: 0;">
     <li><a href="https://atomic.chat/?utm_source=huggingface&amp;utm_medium=referral&amp;utm_campaign=hf_deepseek_v4_1_flash_1214&amp;utm_content=bullet_app">Atomic Chat</a> is the best way to run it locally. It also runs in <a href="#run-with-llamacpp">llama.cpp</a>.</li>
     <li>For a smaller download, try <a href="https://huggingface.co/AtomicChat/DeepSeek-V4.1-Flash-1214-GSQ-RCO-GGUF">GSQ-RCO</a>. For an uncensored model, see <a href="https://huggingface.co/AtomicChat/DeepSeek-V4.1-Flash-1017-Uncensored-GSQ-RCO-GGUF">Flash 1017 Uncensored</a>.</li>
-    <li>Or try DeepSeek V4.1 Flash 1214 Uncensored <a href="https://aimlapi.com/deepseek-v4-1-flash-1214-uncensored?utm_source=huggingface&amp;utm_medium=referral&amp;utm_campaign=hf_deepseek_v4_1_flash_1214&amp;utm_content=bullet_api">via API</a>.</li>
+    <li>Run DeepSeek V4.1 Flash 1214 <a href="https://aimlapi.com/uncensored-ai-api">via Uncensored API</a>.</li>
   </ul>
 </div>
 

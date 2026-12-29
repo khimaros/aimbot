@@ -16,7 +16,7 @@ tags:
 
 **High-quality Text-to-Speech, on your device.**
 
-phonon-31m is a text-to-speech model from the Phonon family.
+phonon-31m is a text-to-speech model from the [Phonon](https://gradium.ai/phonon) family.
 It turns text into natural 24 kHz speech in English.
 It streams audio while it is still generating, and it is small enough to run
 in a browser tab, on a phone, or on a laptop CPU.

@@ -45,17 +45,16 @@ version: 1
 weights:
   aa5.terminalbench_v41: 0.15
   aa5.frontiercode: 0.15
-  aa4.scicode: 0.10
-  aa4.terminalbench: 0.10
+  aa5.automationbench: 0.05
+  aa4.scicode: 0.05
+  aa4.terminalbench: 0.05
   aa5.hle_diamond: 0.10
-  aa5.non_hallucination: 0.10
+  aa5.non_hallucination: 0.05
   gbench.agentic: 0.10
   lmarena.rating: 0.05
-  seal.swe_atlas: 0.05
-  # swe-rebench's newest task window closed 2026-07-24 and has scored none of
-  # the Sep-Dec 2026 releases; scale seal's swe atlas (active Dec 2026, 16% new
-  # information over AA v5) takes its 0.05 slot in default while swe-rebench
-  # remains rankable at 0.0 and at 0.05 in coding.
+  # seal swe atlas stays at 0.0 in default so it remains visible by slider and
+  # carries 0.15 in coding; swe-rebench closed 2026-07-24 and rides at 0.0.
+  seal.swe_atlas: 0.0
   swerebench.resolved: 0.0
   # livebench v1/v2 and the remaining seal / lmarena / cyber boards stay at 0.0
   # in the default composite so they are visible and rankable by slider without
@@ -63,6 +62,7 @@ weights:
   aa-cyber.*: 0.0
   livebench.*: 0.0
   livebench2.*: 0.0
+  gbench2.*: 0.0
   seal.swe_bench_pro_v2: 0.0
   seal.multichallenge: 0.0
   seal.mcp_atlas: 0.0
@@ -72,7 +72,10 @@ weights:
   lmarena.agent: 0.0
   community.elo: 0.05
   reviews.elo: 0.05
-  derived.perf: 0.0
+  # 15% decode throughput keeps default grounded in local usability on the
+  # selected hardware without burying frontier quality; `quality` drops
+  # `derived.*` for a pure speed-agnostic ranking.
+  derived.perf: 0.15
   derived.evidence: 0.0
   card.*: 0.00
   # the open asr leaderboard carries the transcription half at more depth than
@@ -168,6 +171,9 @@ successors:
 - [livebench.agentic, livebench2.long_agentic]
 - [livebench.reasoning, livebench2.reasoning]
 - [livebench.data, livebench2.data]
+- [gbench.overall, gbench2.overall]
+- [gbench.agentic, gbench2.agentic]
+- [gbench.oneshot, gbench2.oneshot]
 - [epoch.weirdml, epoch.weirdml_v3]
 
 # the named weightings the page offers, each a whole answer to "what is
@@ -192,61 +198,81 @@ presets:
 - k: default
   title: balanced ranking
   base: true
-- k: coding
-  title: writing code
+- k: quality
+  title: balanced quality (no speed)
+  base: true
+  drop_prefixes: [derived]
+- k: worker
+  title: fast worker and subagent
   weights:
-    aa5.frontiercode: 0.25
-    aa4.scicode: 0.15
-    gbench.oneshot: 0.20
-    gbench.agentic: 0.15
-    seal.swe_atlas: 0.10
-    surge.sudo_l7: 0.05
-    card.*: 0.05
-    community.elo: 0.05
+    derived.perf: 0.45
+    aa5.automationbench: 0.15
+    aa5.terminalbench_v41: 0.10
+    surge.corecraft: 0.10
+    seal.multichallenge: 0.10
+    aa5.non_hallucination: 0.10
 - k: agentic
   title: agentic and tool use
   weights:
     aa5.terminalbench_v41: 0.25
-    aa4.terminalbench: 0.05
     aa5.automationbench: 0.15
     surge.corecraft: 0.10
-    gbench.agentic: 0.20
-    lmarena.agent: 0.10
+    gbench.agentic: 0.15
+    livebench2.long_agentic: 0.10
+    lmarena.agent: 0.05
     seal.mcp_atlas: 0.05
     aa5.mlcr: 0.05
+    aa5.non_hallucination: 0.05
     community.elo: 0.05
-- k: ml
-  title: ml development and kernels
+- k: coding
+  title: writing code
   weights:
+    aa5.frontiercode: 0.25
+    gbench.oneshot: 0.20
+    seal.swe_atlas: 0.15
+    aa4.scicode: 0.10
+    livebench2.coding: 0.10
+    surge.sudo_l7: 0.10
+    card.*: 0.05
+    community.elo: 0.05
+- k: frontend
+  title: frontend, web ui, and browser
+  weights:
+    lmarena.webdev: 0.30
+    livebench2.design: 0.15
+    livebench2.browser: 0.15
     aa5.frontiercode: 0.15
+    gbench.oneshot: 0.15
+    lang.typescript: 0.05
+    lang.javascript: 0.05
+- k: ml
+  title: ml, optimization, and systems
+  weights:
+    aa5.terminalbench_science: 0.30
     aa4.scicode: 0.15
-    aa5.terminalbench_v41: 0.15
-    aa5.terminalbench_science: 0.15
-    epoch.weirdml: 0.10
+    gbench2.compression: 0.15
+    epoch.weirdml: 0.15
     epoch.ale_bench: 0.10
-    lang.cpp: 0.05
-    lang.python: 0.05
-    lang.rust: 0.05
-    aa4.gpqa: 0.05
+    surge.sudo_l7: 0.10
+    livebench2.data: 0.05
 - k: cyber
   title: cybersecurity
   weights:
-    aa-cyber.cwe_bench: 0.25
-    aa-cyber.cybergym: 0.25
-    aa-cyber.deepsecbench: 0.20
+    aa-cyber.cwe_bench: 0.35
+    aa-cyber.cybergym: 0.35
+    aa-cyber.deepsecbench: 0.25
     card.cybergym: 0.05
-    aa5.terminalbench_v41: 0.15
-    aa5.frontiercode: 0.10
 - k: research
   title: research and knowledge work
   weights:
-    aa5.briefcase: 0.15
+    aa5.briefcase: 0.10
     aa5.gdp_pdf: 0.15
-    aa5.automationbench: 0.10
+    aa5.automationbench: 0.05
     aa5.omniscience_index: 0.15
     aa5.non_hallucination: 0.10
     aa5.hle_diamond: 0.10
     aa5.mlcr: 0.05
+    livebench2.research: 0.10
     surge.gdp_xlsx: 0.10
     surge.law: 0.05
     surge.finance: 0.05
@@ -280,10 +306,12 @@ presets:
   title: science and math
   weights:
     aa5.hle_diamond: 0.25
-    aa4.gpqa: 0.20
+    aa4.gpqa: 0.15
     aa5.critpt_hard: 0.15
     aa5.terminalbench_science: 0.15
-    epoch.frontiermath_tiers_1_3_v2: 0.15
+    epoch.frontiermath_tiers_1_3_v2: 0.10
+    gbench2.ee: 0.05
+    gbench2.chemistry: 0.05
     surge.riemann: 0.05
     surge.newtonometry: 0.05
 - k: longctx
@@ -294,7 +322,7 @@ presets:
 - k: measured
   title: third-party measurement only
   base: true
-  drop_prefixes: [card, community, reviews]
+  drop_prefixes: [card, community, reviews, derived]
 - k: openevals
   title: openevals local agentic
   weights:

@@ -32,12 +32,18 @@ Released under **Apache 2.0**.
 
 | File | Quant | Size | Notes |
 |---|---|---:|---|
-| `dia-1.6b-f16.gguf` | F16 | 3.0 GB | Main model — reference quality |
+| `dia-1.6b-f16.gguf` | F16 | 3.0 GB | Main model — reference quality, used by `-m auto` |
+| `dia-1.6b-q8_0.gguf` | Q8_0 | 1.6 GB | Main model, 2 errors in 138 words (see below) |
+| `dia-1.6b-q4_k.gguf` | Q4_K | 0.9 GB | Main model, 1 error in 138 words (see below) |
 | `dac-44khz.gguf`    | —   | 104 MB | DAC codec — **required** companion (download both) |
 
-> Lower-bit quants (Q8_0 / Q4_K) are not published yet: Dia uses `scale=1.0`
-> attention (no `1/√d`), which is precision-sensitive, so quants need an
-> ASR-roundtrip check before release.
+You need one main model and the codec.
+
+> **How the smaller files were checked** (2026-12-28): two English texts of about 130 characters
+> with three seeds each, read back with Whisper small. The errors are two US spellings
+> ("neighbors") and one missing plural "s". Nobody has rated the sound by ear, and F16 was not part of
+> this test. Texts below about 100 characters are unreliable: with three shorter sentences
+> Q8_0 lost 10 of 33 words.
 
 ## Quick start
 

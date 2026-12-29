@@ -135,14 +135,17 @@ def index(body):
     return out
 
 
-def serve(model_md):
+LOCK_SPECULATIVE = (("dflash", "dflash2"), ("dspark", "dspark"), ("mtp", "mtp"))
+
+
+def serve(model_md, weight_list=None):
     """the first `gufo serve <kind> ...` line a guide tells you to run, or None.
 
     picks the primary example ("how do i run this") instead of later variants
     like voice cloning or alternate ports, keeping flags such as
-    `--speculative dflash2 --dflash-model PATH`.
-    configuration and dropping it would print a command that runs slower than
-    the figure the index quotes.
+    `--speculative dflash2 --dflash-model PATH`. when a guide runs by model ID
+    (so gufo auto-loads the drafter from models.lock.json), infer the default
+    speculative mode from the locked drafter part.
     """
     # the guides break a command across lines with a trailing backslash, which
     # is the same command and would otherwise read as `serve tts` with no flags
@@ -156,6 +159,15 @@ def serve(model_md):
     mode = re.search(r"--speculative[ \t]+([a-z0-9-]+)", m.group(2))
     if mode:
         out["speculative"] = mode.group(1)
+    elif weight_list:
+        parts = {(w.get("part") or "").lower() for w in weight_list}
+        for part, smode in LOCK_SPECULATIVE:
+            if part in parts:
+                out["speculative"] = smode
+                for f in ("speculative", "%s-model" % part):
+                    if f not in out["flags"]:
+                        out["flags"].append(f)
+                break
     return out
 
 
@@ -228,7 +240,7 @@ def shape(models, docs, server, locks=None):
         w = lock_weights(own_text(docs.get(slug) or "", rec.get("anchor"), siblings), locks)
         if w:
             got["weights"] = w
-        s = serve(docs.get(slug))
+        s = serve(docs.get(slug), got.get("weights"))
         if s:
             got["serve"] = s
         out[slug] = got

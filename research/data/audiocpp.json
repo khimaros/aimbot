@@ -3,9 +3,85 @@
   "repo": "0xShug0/audio.cpp",
   "ref": "main",
   "source": "https://api.github.com/repos/0xShug0/audio.cpp/contents/model_specs",
-  "specs": 150
+  "specs": 187
  },
  "families": {
+  "ace_music": {
+   "family": "ace_music",
+   "display_name": "ACE Music V1 Flash",
+   "description": "Text-conditioned music and singing with a looped hybrid language model, flow-matching DiT and stereo spectral decoder.",
+   "category": "audio_generation",
+   "status": "experimental",
+   "tasks": [
+    "music"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "auto"
+   ],
+   "packages": [
+    {
+     "id": "ace_music_v1_flash_q8_0",
+     "display_name": "ACE Music V1 Flash Q8_0",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "ACE-Music-V1-Flash-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/ACE-Music-V1-Flash-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "ace-music-v1-flash-q8_0.gguf"
+     ],
+     "bytes": 6772988896
+    },
+    {
+     "id": "ace_music_v1_flash_q4_0",
+     "display_name": "ACE Music V1 Flash Q4_0",
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "ACE-Music-V1-Flash-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/ACE-Music-V1-Flash-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "ace-music-v1-flash-q4_0.gguf"
+     ],
+     "bytes": 4889680864
+    },
+    {
+     "id": "ace_music_v1_flash_f16",
+     "display_name": "ACE Music V1 Flash F16",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "ACE-Music-V1-Flash-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/ACE-Music-V1-Flash-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "ace-music-v1-flash-f16.gguf"
+     ],
+     "bytes": 10301631456
+    }
+   ],
+   "ui": {
+    "recommended_package": "ace_music_v1_flash_q8_0",
+    "docs": [
+     "docs/models/ace_music.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
   "ace_step": {
    "family": "ace_step",
    "display_name": "ACE-Step",
@@ -819,6 +895,67 @@
     ]
    }
   },
+  "beat_this": {
+   "family": "beat_this",
+   "display_name": "Beat This!",
+   "description": "Offline beat and downbeat tracking in seconds.",
+   "category": "audio_tools",
+   "status": "supported",
+   "tasks": [
+    "midi"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "music"
+   ],
+   "packages": [
+    {
+     "id": "beat_this_final0",
+     "display_name": "Beat This! final0 F32",
+     "default": true,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "Beat-This-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "shiwano/beat-this-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "beat_this-final0.gguf"
+     ],
+     "bytes": 81028832
+    },
+    {
+     "id": "beat_this_small0",
+     "display_name": "Beat This! small0 F32",
+     "default": false,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "Beat-This-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "shiwano/beat-this-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "beat_this-small0.gguf"
+     ],
+     "bytes": 8421920
+    }
+   ],
+   "ui": {
+    "recommended_package": "beat_this_final0",
+    "docs": [
+     "docs/models/beat_this.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
   "breeze_tts": {
    "family": "breeze_tts",
    "display_name": "BreezeTTS 2",
@@ -907,7 +1044,7 @@
   "bs_roformer": {
    "family": "bs_roformer",
    "display_name": "BS-RoFormer",
-   "description": "Band-Split RoFormer music source-separation model that estimates vocals from explicit non-overlapping frequency bands and derives accompaniment from the input mixture.",
+   "description": "Band-Split RoFormer music source-separation model using explicit non-overlapping frequency bands. Supports checkpoint-defined stems; single-vocal packages also derive accompaniment from the input mixture.",
    "category": "audio_tools",
    "status": "supported",
    "tasks": [
@@ -936,6 +1073,38 @@
       "BS-RoFormer-ep368-GGUF/bs-roformer-ep368-q8_0.gguf"
      ],
      "bytes": 172533760
+    },
+    {
+     "id": "bs_roformer_sw_q8_0",
+     "display_name": "BS-RoFormer-SW six-stem Q8_0 GGUF",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "BS-RoFormer-SW-GGUF",
+     "strip_prefix": "BS-RoFormer-SW-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf"
+     ],
+     "bytes": 188281088
+    },
+    {
+     "id": "bs_roformer_sw_f32",
+     "display_name": "BS-RoFormer-SW six-stem F32 GGUF",
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "BS-RoFormer-SW-GGUF",
+     "strip_prefix": "BS-RoFormer-SW-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "BS-RoFormer-SW-GGUF/bs-roformer-sw-f32.gguf"
+     ],
+     "bytes": 698919136
     }
    ],
    "ui": {
@@ -1138,6 +1307,7 @@
     "fr",
     "hi",
     "it",
+    "ja",
     "ko",
     "ms",
     "nl",
@@ -1146,7 +1316,8 @@
     "pt",
     "sv",
     "sw",
-    "tr"
+    "tr",
+    "zh"
    ],
    "packages": [
     {
@@ -1249,21 +1420,6 @@
       "Chatterbox-Turbo-GGUF/chatterbox-turbo-q8_0.gguf"
      ],
      "bytes": 699102368
-    },
-    {
-     "id": "chatterbox_turbo_f16",
-     "display_name": "Chatterbox Turbo F16 GGUF",
-     "format": "gguf",
-     "precision": "f16",
-     "target_directory": "Chatterbox-Turbo-GGUF",
-     "strip_prefix": "Chatterbox-Turbo-GGUF",
-     "kind": "huggingface_snapshot",
-     "repo": "audio-cpp/audio.cpp-gguf",
-     "revision": "main",
-     "gated": false,
-     "files": [
-      "Chatterbox-Turbo-GGUF/chatterbox-turbo-f16.gguf"
-     ]
     }
    ],
    "ui": {
@@ -1272,6 +1428,53 @@
      "docs/models/chatterbox_turbo.md",
      "docs/tts.md",
      "docs/gguf.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "chotu_tts": {
+   "family": "chotu_tts",
+   "display_name": "Chotu-TTS v0.3",
+   "description": "Native CPU FP32 English TTS with eight built-in voices and a standalone GGUF package.",
+   "category": "tts",
+   "status": "experimental",
+   "tasks": [
+    "tts"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "en"
+   ],
+   "packages": [
+    {
+     "id": "chotu_tts_v0_3_f32",
+     "display_name": "Chotu-TTS v0.3 F32 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "Chotu-TTS-v0.3-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "estebanstifli/Chotu-TTS-v0.3-GGUF",
+     "revision": "4bac501eaae9134ea196d81b868121ca2e665a93",
+     "gated": false,
+     "files": [
+      "chotu-tts-v0.3-f32.gguf"
+     ],
+     "bytes": 3691648
+    }
+   ],
+   "ui": {
+    "recommended_package": "chotu_tts_v0_3_f32",
+    "docs": [
+     "docs/models/chotu_tts.md",
+     "docs/espeak_phonemizer.md"
     ]
    },
    "runtime": {
@@ -1420,6 +1623,118 @@
     ]
    }
   },
+  "cohere_asr2": {
+   "family": "cohere_asr2",
+   "display_name": "Cohere Transcribe 2.0",
+   "description": "Cohere Transcribe 2.0 and Nano multilingual speech recognition.",
+   "category": "asr",
+   "status": "supported",
+   "tasks": [
+    "asr",
+    "align"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "en",
+    "fr",
+    "de",
+    "es",
+    "it",
+    "pt",
+    "nl",
+    "pl",
+    "el",
+    "ar",
+    "ja",
+    "zh",
+    "vi",
+    "ko"
+   ],
+   "packages": [
+    {
+     "id": "cohere_transcribe_2_nano_q8_0",
+     "display_name": "Nano GGUF Q8_0",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Cohere-Transcribe-2-GGUF",
+     "strip_prefix": "Cohere-Transcribe-2-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-nano-q8_0.gguf"
+     ],
+     "bytes": 544394400
+    },
+    {
+     "id": "cohere_transcribe_2_nano_bf16",
+     "display_name": "Nano GGUF BF16",
+     "format": "gguf",
+     "precision": "bf16",
+     "target_directory": "Cohere-Transcribe-2-GGUF",
+     "strip_prefix": "Cohere-Transcribe-2-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-nano-bf16.gguf"
+     ],
+     "bytes": 942771360
+    },
+    {
+     "id": "cohere_transcribe_2_q8_0",
+     "display_name": "2B GGUF Q8_0",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Cohere-Transcribe-2-GGUF",
+     "strip_prefix": "Cohere-Transcribe-2-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-q8_0.gguf"
+     ],
+     "bytes": 2365879904
+    },
+    {
+     "id": "cohere_transcribe_2_bf16",
+     "display_name": "2B GGUF BF16",
+     "format": "gguf",
+     "precision": "bf16",
+     "target_directory": "Cohere-Transcribe-2-GGUF",
+     "strip_prefix": "Cohere-Transcribe-2-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-bf16.gguf"
+     ],
+     "bytes": 4341053024
+    }
+   ],
+   "ui": {
+    "recommended_package": "cohere_transcribe_2_nano_q8_0",
+    "docs": [
+     "docs/models/cohere_asr2.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "cpu",
+     "cuda",
+     "vulkan"
+    ]
+   }
+  },
   "confucius4_r2t2": {
    "family": "confucius4_r2t2",
    "display_name": "Confucius4-R2T2",
@@ -1499,18 +1814,63 @@
     },
     {
      "id": "confucius4_r2t2_q4_k_m",
-     "display_name": "Confucius4-R2T2 Q4_K_M GGUF",
+     "display_name": "Confucius4-R2T2 1.7B Q4_K_M GGUF (speech imatrix)",
      "format": "gguf",
      "precision": "q4_k_m",
-     "target_directory": "Confucius4-R2T2-Q4_K_M-GGUF",
+     "target_directory": "Confucius4-R2T2-1.7B-GGUF",
      "kind": "huggingface_snapshot",
-     "repo": "Nairod785/Confucius4-R2T2-Q4_K_M-GGUF",
-     "revision": "b1ea19256fb77a8d8ab7b091dc75378e15952605",
+     "repo": "Nairod785/Confucius4-R2T2-1.7B-GGUF",
+     "revision": "66d1eb220580db18986630c44c45b934ff05d1e6",
      "gated": false,
      "files": [
-      "r2t2-q4_k_m.gguf"
+      "r2t2-1.7b-q4_k_m.gguf"
      ],
-     "bytes": 1186939968
+     "bytes": 1318213440
+    },
+    {
+     "id": "confucius4_r2t2_q3_k_m",
+     "display_name": "Confucius4-R2T2 1.7B Q3_K_M GGUF (compact speech imatrix)",
+     "format": "gguf",
+     "precision": "q3_k_m",
+     "target_directory": "Confucius4-R2T2-1.7B-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Nairod785/Confucius4-R2T2-1.7B-GGUF",
+     "revision": "66d1eb220580db18986630c44c45b934ff05d1e6",
+     "gated": false,
+     "files": [
+      "r2t2-1.7b-q3_k_m.gguf"
+     ],
+     "bytes": 1194350400
+    },
+    {
+     "id": "confucius4_r2t2_0_6b_q6_k",
+     "display_name": "Confucius4-R2T2 0.6B Q6_K GGUF (speech imatrix)",
+     "format": "gguf",
+     "precision": "q6_k",
+     "target_directory": "Confucius4-R2T2-0.6B-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Nairod785/Confucius4-R2T2-0.6B-GGUF",
+     "revision": "f6a9611f9a59e50ae5909b2997b165d850f9d83b",
+     "gated": false,
+     "files": [
+      "r2t2-0.6b-q6_k.gguf"
+     ],
+     "bytes": 680541600
+    },
+    {
+     "id": "confucius4_r2t2_0_6b_iq4_xs",
+     "display_name": "Confucius4-R2T2 0.6B IQ4_XS GGUF (compact fast speech imatrix)",
+     "format": "gguf",
+     "precision": "iq4_xs",
+     "target_directory": "Confucius4-R2T2-0.6B-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Nairod785/Confucius4-R2T2-0.6B-GGUF",
+     "revision": "f6a9611f9a59e50ae5909b2997b165d850f9d83b",
+     "gated": false,
+     "files": [
+      "r2t2-0.6b-iq4_xs.gguf"
+     ],
+     "bytes": 560789408
     },
     {
      "id": "confucius4_r2t2_safetensors",
@@ -1678,12 +2038,13 @@
   "cosyvoice3": {
    "family": "cosyvoice3",
    "display_name": "CosyVoice3",
-   "description": "Fun-CosyVoice3 native GGUF package for zero-shot, cross-lingual, and instruction-conditioned text-to-speech using CosyVoice3 speech-token AR generation, causal masked flow mel decoding, CAM++ speaker conditioning, and causal HiFT waveform decoding.",
+   "description": "Fun-CosyVoice3 native GGUF package for text-to-speech, voice cloning and speech-to-speech voice conversion using S3 speech tokens, causal masked flow mel decoding, CAM++ speaker conditioning, and causal HiFT waveform decoding.",
    "category": "tts",
    "status": "supported",
    "tasks": [
     "tts",
-    "clone"
+    "clone",
+    "vc"
    ],
    "modes": [
     "offline"
@@ -1913,6 +2274,36 @@
       "CrisperWhisper2.0-GGUF/crisperwhisper-2-large-q4_k.gguf"
      ],
      "bytes": 982302624
+    },
+    {
+     "id": "whisper_large_v3_turbo_q8_0",
+     "display_name": "Whisper large-v3-turbo GGUF Q8_0",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "whisper-large-v3-turbo-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/whisper-large-v3-turbo-GGUF",
+     "revision": "f9fa6fb36f38952b8d7fcce6e2272ae7429c78ea",
+     "gated": false,
+     "files": [
+      "whisper-large-v3-turbo-q8_0.gguf"
+     ],
+     "bytes": 934337536
+    },
+    {
+     "id": "thewhisper_large_v3_turbo_q8_0",
+     "display_name": "TheWhisper large-v3-turbo GGUF Q8_0",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "TheWhisper-large-v3-turbo-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TheWhisper-large-v3-turbo-GGUF",
+     "revision": "bd5bef575f67570f356aa5d6c5b2e599aee2bf60",
+     "gated": false,
+     "files": [
+      "thewhisper-large-v3-turbo-q8_0.gguf"
+     ],
+     "bytes": 934114720
     }
    ],
    "ui": {
@@ -1924,6 +2315,366 @@
    "runtime": {
     "tags": [
      "gguf"
+    ]
+   }
+  },
+  "dbs": {
+   "family": "dbs",
+   "display_name": "DBS",
+   "description": "Dynamic Band Splitting cinematic audio separation with DBS-BSRNN and DBS-TIGER backbones. Separates mono soundtracks into music, sound effects and speech.",
+   "category": "audio_tools",
+   "status": "supported",
+   "tasks": [
+    "sep"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "language_agnostic"
+   ],
+   "packages": [
+    {
+     "id": "dbs_tiger_f32",
+     "display_name": "DBS-TIGER DnR F32 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "DBS-GGUF",
+     "strip_prefix": "DBS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "DBS-GGUF/dbs-tiger-dnr-f32.gguf"
+     ],
+     "bytes": 4150052
+    },
+    {
+     "id": "dbs_bsrnn_f32",
+     "display_name": "DBS-BSRNN DnR F32 GGUF",
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "DBS-GGUF",
+     "strip_prefix": "DBS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "DBS-GGUF/dbs-bsrnn-dnr-f32.gguf"
+     ],
+     "bytes": 18912928
+    }
+   ],
+   "ui": {
+    "recommended_package": "dbs_tiger_f32",
+    "docs": [
+     "docs/models/dbs.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "deformer": {
+   "family": "deformer",
+   "display_name": "DeFormer",
+   "description": "Meta FAIR DeFormer latent-based music source separation. Separates a 44.1 kHz stereo mixture into twelve instrument-family stems: drums, bass, vocals, piano, acoustic guitar, electric guitar, wind, pitched percussion, keys, sitar, sound effects and strings.",
+   "category": "audio_tools",
+   "status": "community",
+   "tasks": [
+    "sep"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "language_agnostic"
+   ],
+   "packages": [
+    {
+     "id": "deformer_m_f32",
+     "display_name": "DeFormer-M F32 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "DeFormer-GGUF",
+     "strip_prefix": "DeFormer-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "DeFormer-GGUF/deformer-m-f32.gguf"
+     ],
+     "bytes": 610025568
+    },
+    {
+     "id": "deformer_s_f32",
+     "display_name": "DeFormer-S F32 GGUF",
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "DeFormer-GGUF",
+     "strip_prefix": "DeFormer-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "DeFormer-GGUF/deformer-s-f32.gguf"
+     ],
+     "bytes": 184104000
+    },
+    {
+     "id": "deformer_m_f16",
+     "display_name": "DeFormer-M F16 GGUF",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "DeFormer-GGUF",
+     "strip_prefix": "DeFormer-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "DeFormer-GGUF/deformer-m-f16.gguf"
+     ],
+     "bytes": 317386336
+    },
+    {
+     "id": "deformer_s_f16",
+     "display_name": "DeFormer-S F16 GGUF",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "DeFormer-GGUF",
+     "strip_prefix": "DeFormer-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "DeFormer-GGUF/deformer-s-f16.gguf"
+     ],
+     "bytes": 98230816
+    },
+    {
+     "id": "deformer_m_bf16",
+     "display_name": "DeFormer-M BF16 GGUF",
+     "format": "gguf",
+     "precision": "bf16",
+     "target_directory": "DeFormer-GGUF",
+     "strip_prefix": "DeFormer-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "DeFormer-GGUF/deformer-m-bf16.gguf"
+     ],
+     "bytes": 317385632
+    },
+    {
+     "id": "deformer_s_bf16",
+     "display_name": "DeFormer-S BF16 GGUF",
+     "format": "gguf",
+     "precision": "bf16",
+     "target_directory": "DeFormer-GGUF",
+     "strip_prefix": "DeFormer-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "DeFormer-GGUF/deformer-s-bf16.gguf"
+     ],
+     "bytes": 98230112
+    }
+   ],
+   "ui": {
+    "recommended_package": "deformer_m_f32",
+    "docs": [
+     "docs/models/deformer.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "dettato": {
+   "family": "dettato",
+   "display_name": "Dettato",
+   "description": "Experimental multi-instrument audio-to-MIDI transcription with note detection, evidence repair, instrument grouping and drum transcription.",
+   "category": "audio_tools",
+   "status": "experimental",
+   "tasks": [
+    "midi"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "music"
+   ],
+   "packages": [
+    {
+     "id": "dettato_f16",
+     "display_name": "Dettato 28M F16",
+     "default": true,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "Dettato-GGUF",
+     "strip_prefix": "Dettato-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Dettato-GGUF/dettato-f16.gguf"
+     ],
+     "bytes": 75177344
+    }
+   ],
+   "ui": {
+    "recommended_package": "dettato_f16",
+    "docs": [
+     "docs/models/dettato.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "dialogue_sidon2": {
+   "family": "dialogue_sidon2",
+   "display_name": "DialogueSidon2",
+   "description": "Two-speaker dialogue separation and restoration with 24 kHz output.",
+   "category": "audio_tools",
+   "status": "supported",
+   "tasks": [
+    "sep"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "language_agnostic"
+   ],
+   "packages": [
+    {
+     "id": "dialogue_sidon2_f16",
+     "display_name": "DialogueSidon2 F16 GGUF",
+     "default": false,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "DialogueSidon2-GGUF",
+     "strip_prefix": "DialogueSidon2-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "DialogueSidon2-GGUF/dialogue-sidon2-f16.gguf"
+     ],
+     "bytes": 799487328
+    },
+    {
+     "id": "dialogue_sidon2_q8_0",
+     "display_name": "DialogueSidon2 Q8_0 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "DialogueSidon2-GGUF",
+     "strip_prefix": "DialogueSidon2-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "DialogueSidon2-GGUF/dialogue-sidon2-q8_0.gguf"
+     ],
+     "bytes": 625021280
+    }
+   ],
+   "ui": {
+    "recommended_package": "dialogue_sidon2_q8_0",
+    "docs": [
+     "docs/models/dialogue_sidon2.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "ditto": {
+   "family": "ditto",
+   "display_name": "DITTO",
+   "description": "Audio-driven talking-portrait generation with complete DITTO facial motion and LivePortrait rendering.",
+   "category": "audio_generation",
+   "status": "supported",
+   "tasks": [
+    "sfx"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "language_agnostic"
+   ],
+   "packages": [
+    {
+     "id": "ditto_f16",
+     "display_name": "DITTO F16",
+     "default": true,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "DITTO-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/DITTO-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "ditto-f16.gguf"
+     ],
+     "bytes": 1293186816
+    },
+    {
+     "id": "ditto_q8_0",
+     "display_name": "DITTO Q8_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "DITTO-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/DITTO-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "ditto-q8_0.gguf"
+     ],
+     "bytes": 942876896
+    }
+   ],
+   "ui": {
+    "recommended_package": "ditto_f16",
+    "docs": [
+     "docs/models/ditto.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "stream"
     ]
    }
   },
@@ -2732,6 +3483,53 @@
     ]
    }
   },
+  "fish_atd": {
+   "family": "fish_atd",
+   "display_name": "Fish Audio Realtime1-Mini ATD",
+   "description": "Detect speech, interruptions, backchannels and turn endings in 320 ms chunks.",
+   "category": "audio_tools",
+   "status": "experimental",
+   "tasks": [
+    "turn"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "auto"
+   ],
+   "packages": [
+    {
+     "id": "fish_atd_q8_0",
+     "display_name": "Fish Realtime1-Mini ATD Q8_0",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Fish-Realtime1-Mini-ATD-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Jmica/Fish-Realtime1-Mini-ATD-GGUF-audiocpp",
+     "revision": "c8734a973803d59375794bd113e454630ebb3bb6",
+     "gated": false,
+     "files": [
+      "Fish-Realtime1-Mini-ATD-Q8_0.gguf"
+     ],
+     "bytes": 6383142208
+    }
+   ],
+   "ui": {
+    "recommended_package": "fish_atd_q8_0",
+    "docs": [
+     "docs/community_models/fish_realtime.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "stream"
+    ]
+   }
+  },
   "fish_audio": {
    "family": "fish_audio",
    "display_name": "Fish Audio S2 Pro",
@@ -2905,6 +3703,184 @@
     ]
    }
   },
+  "fish_realtime": {
+   "family": "fish_realtime",
+   "display_name": "Fish Audio Realtime1-Mini Thinker",
+   "description": "Answer spoken questions and generate text or tool calls from speech.",
+   "category": "asr",
+   "status": "experimental",
+   "tasks": [
+    "asr"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "auto"
+   ],
+   "packages": [
+    {
+     "id": "fish_realtime_q8_0",
+     "display_name": "Fish Realtime1-Mini Thinker Q8_0",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Fish-Realtime1-Mini-Thinker-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Jmica/Fish-Realtime1-Mini-Thinker-GGUF-audiocpp",
+     "revision": "fcc70a8b1c21afdcd8c33b59fc40ed4428602a7d",
+     "gated": false,
+     "files": [
+      "Fish-Realtime1-Mini-Thinker-Q8_0.gguf"
+     ],
+     "bytes": 38666361056
+    },
+    {
+     "id": "fish_realtime_q4_experts_q8_backbone",
+     "display_name": "Fish Realtime1-Mini Thinker Q4_K experts / Q8_0 backbone",
+     "format": "gguf",
+     "precision": "q4_k",
+     "target_directory": "Fish-Realtime1-Mini-Thinker-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Jmica/Fish-Realtime1-Mini-Thinker-GGUF-audiocpp",
+     "revision": "fcc70a8b1c21afdcd8c33b59fc40ed4428602a7d",
+     "gated": false,
+     "files": [
+      "Fish-Realtime1-Mini-Thinker-Q8_0-experts-Q4_K.gguf"
+     ],
+     "bytes": 22560233696
+    },
+    {
+     "id": "fish_realtime_q3_experts_q8_backbone",
+     "display_name": "Fish Realtime1-Mini Thinker Q3_K experts / Q8_0 backbone",
+     "format": "gguf",
+     "precision": "q3_k",
+     "target_directory": "Fish-Realtime1-Mini-Thinker-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Jmica/Fish-Realtime1-Mini-Thinker-GGUF-audiocpp",
+     "revision": "fcc70a8b1c21afdcd8c33b59fc40ed4428602a7d",
+     "gated": false,
+     "files": [
+      "Fish-Realtime1-Mini-Thinker-Q8_0-experts-Q3_K.gguf"
+     ],
+     "bytes": 18282043616
+    }
+   ],
+   "ui": {
+    "recommended_package": "fish_realtime_q8_0",
+    "docs": [
+     "docs/community_models/fish_realtime.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "stream"
+    ]
+   }
+  },
+  "fluid_speech": {
+   "family": "fluid_speech",
+   "display_name": "Fluid Speech Pro",
+   "description": "FluidVoice Labs' Fluid Speech Pro: a Parakeet-TDT 0.6B v3 fine-tune with one extra residual block between subsampling and the first FastConformer layer, covering 25 European languages with automatic language detection. Runs on the shared Parakeet implementation from a converted GGUF (the upstream Transformers safetensors omit the extra block), with offline full-context, bounded-window long-form, and buffered streaming. An optional clean-mode GGUF folds the publisher's adapter for edited, non-verbatim text.",
+   "category": "asr",
+   "status": "community",
+   "tasks": [
+    "asr"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "bg",
+    "cs",
+    "da",
+    "de",
+    "el",
+    "en",
+    "es",
+    "et",
+    "fi",
+    "fr",
+    "hr",
+    "hu",
+    "it",
+    "lt",
+    "lv",
+    "mt",
+    "nl",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "sk",
+    "sl",
+    "sv",
+    "uk"
+   ],
+   "packages": [
+    {
+     "id": "fluid_speech_pro_q8_0",
+     "display_name": "Fluid Speech Pro Q8_0 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Fluid-Speech-Pro-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Etherll/Fluid-Speech-Pro-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "fluid-speech-pro-q8_0.gguf"
+     ],
+     "bytes": 918042928
+    },
+    {
+     "id": "fluid_speech_pro_f16",
+     "display_name": "Fluid Speech Pro F16 GGUF",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "Fluid-Speech-Pro-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Etherll/Fluid-Speech-Pro-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "fluid-speech-pro-f16.gguf"
+     ],
+     "bytes": 1259618624
+    },
+    {
+     "id": "fluid_speech_pro_clean_q8_0",
+     "display_name": "Fluid Speech Pro clean mode Q8_0 GGUF (edited text)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Fluid-Speech-Pro-Clean-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Etherll/Fluid-Speech-Pro-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "fluid-speech-pro-clean-q8_0.gguf"
+     ],
+     "bytes": 918042960
+    }
+   ],
+   "ui": {
+    "recommended_package": "fluid_speech_pro_q8_0",
+    "docs": [
+     "docs/models/fluid_speech.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "stream"
+    ]
+   }
+  },
   "fun_asr_nano": {
    "family": "fun_asr_nano",
    "display_name": "Fun-ASR-Nano",
@@ -2974,7 +3950,7 @@
       "tokenizer.json"
      ],
      "files_more": 1,
-     "bytes": 1671201624,
+     "bytes": 1671201765,
      "dtype": "BF16"
     }
    ],
@@ -2998,21 +3974,38 @@
   "gigaam_asr": {
    "family": "gigaam_asr",
    "display_name": "GigaAM ASR",
-   "description": "GigaAM v3 and Multilingual Conformer speech recognition with CTC or RNN-T decoding.",
+   "description": "GigaAM v3 and Multilingual Conformer; GigaAM-v4 and Multilingual-v2 Zapformer speech recognition.",
    "category": "asr",
    "status": "supported",
    "tasks": [
     "asr"
    ],
    "modes": [
-    "offline"
+    "offline",
+    "streaming"
    ],
    "languages": [
     "ru",
+    "en",
     "kk",
     "ky",
     "uz",
-    "en"
+    "be",
+    "fr",
+    "es",
+    "ba",
+    "ka",
+    "hy",
+    "ro",
+    "tk",
+    "az",
+    "tg",
+    "de",
+    "it",
+    "nl",
+    "pl",
+    "pt",
+    "tt"
    ],
    "packages": [
     {
@@ -3143,6 +4136,38 @@
       "GigaAM-ASR-GGUF/gigaam-multilingual-large-ctc-f16.gguf"
      ],
      "bytes": 1172282848
+    },
+    {
+     "id": "gigaam_multilingual_v2_rnnt_f16",
+     "display_name": "GigaAM Multilingual-v2 RNN-T F16 GGUF",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "GigaAM-ASR-GGUF",
+     "strip_prefix": "GigaAM-ASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "GigaAM-ASR-GGUF/gigaam-multilingual-v2-rnnt-f16.gguf"
+     ],
+     "bytes": 1579188032
+    },
+    {
+     "id": "gigaam_multilingual_v2_rnnt_q8_0",
+     "display_name": "GigaAM Multilingual-v2 RNN-T Q8_0 GGUF",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "GigaAM-ASR-GGUF",
+     "strip_prefix": "GigaAM-ASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "GigaAM-ASR-GGUF/gigaam-multilingual-v2-rnnt-q8_0.gguf"
+     ],
+     "bytes": 867834368
     }
    ],
    "ui": {
@@ -3154,6 +4179,113 @@
    "runtime": {
     "tags": [
      "gguf"
+    ]
+   }
+  },
+  "gigaam_vad": {
+   "family": "gigaam_vad",
+   "display_name": "GigaAM VAD",
+   "description": "GigaAM's own long-form VAD: a small Conformer that scores speech every 40 ms, with GigaAM's long-form segmentation.",
+   "category": "audio_tools",
+   "status": "experimental",
+   "tasks": [
+    "vad"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "language_agnostic"
+   ],
+   "packages": [
+    {
+     "id": "gigaam_vad_f32",
+     "display_name": "GigaAM VAD GGUF F32",
+     "default": true,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "GigaAM-VAD-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/GigaAM-v4-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "gigaam-vad-f32.gguf"
+     ],
+     "bytes": 5387648
+    }
+   ],
+   "ui": {
+    "recommended_package": "gigaam_vad_f32",
+    "docs": [
+     "docs/models/gigaam_vad.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "gigaedge_tts": {
+   "family": "gigaedge_tts",
+   "display_name": "GigaEdge TTS",
+   "description": "GigaEdge TTS: compact Russian VITS-family text-to-speech with BERT prosody features, two built-in voices and its own Russian text normalization, stress and homograph models.",
+   "category": "tts",
+   "status": "community",
+   "tasks": [
+    "tts"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "ru"
+   ],
+   "packages": [
+    {
+     "id": "gigaedge_tts_f32",
+     "display_name": "GigaEdge TTS F32 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "GigaEdge-TTS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/GigaEdge-TTS-GGUF",
+     "revision": "77a0cda3c61825fd146e2903a2590476188381ff",
+     "gated": false,
+     "files": [
+      "gigaedge-tts-f32.gguf"
+     ],
+     "bytes": 306263584
+    },
+    {
+     "id": "gigaedge_tts_f16",
+     "display_name": "GigaEdge TTS F16 GGUF",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "GigaEdge-TTS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/GigaEdge-TTS-GGUF",
+     "revision": "77a0cda3c61825fd146e2903a2590476188381ff",
+     "gated": false,
+     "files": [
+      "gigaedge-tts-f16.gguf"
+     ],
+     "bytes": 207949472
+    }
+   ],
+   "ui": {
+    "recommended_package": "gigaedge_tts_f32",
+    "docs": [
+     "docs/models/gigaedge_tts.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "stream"
     ]
    }
   },
@@ -3218,7 +4350,21 @@
     "streaming"
    ],
    "languages": [
-    "en"
+    "en",
+    "fr",
+    "de",
+    "es",
+    "pt",
+    "ar",
+    "nl",
+    "fi",
+    "hi",
+    "it",
+    "ja",
+    "ko",
+    "no",
+    "pl",
+    "sv"
    ],
    "packages": [
     {
@@ -3256,6 +4402,326 @@
      ],
      "bytes": 103149735,
      "dtype": "BF16"
+    },
+    {
+     "id": "gradium_phonon_40m_fr_q8_0",
+     "display_name": "Phonon 40m French Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-fr",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-fr",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-fr/phonon-40m-fr-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-fr/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-fr/README.md",
+      "Gradium-Phonon-GGUF/40m-fr/LICENSE",
+      "Gradium-Phonon-GGUF/40m-fr/UPSTREAM.md"
+     ],
+     "bytes": 95568736
+    },
+    {
+     "id": "gradium_phonon_40m_multilingual_q8_0",
+     "display_name": "Phonon 40m Multilingual Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-multilingual",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-multilingual",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-multilingual/phonon-40m-multilingual-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-multilingual/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-multilingual/README.md",
+      "Gradium-Phonon-GGUF/40m-multilingual/LICENSE",
+      "Gradium-Phonon-GGUF/40m-multilingual/UPSTREAM.md"
+     ],
+     "bytes": 95561324
+    },
+    {
+     "id": "gradium_phonon_40m_en_q8_0",
+     "display_name": "Phonon 40m English Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-en",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-en",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-en/phonon-40m-en-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-en/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-en/README.md",
+      "Gradium-Phonon-GGUF/40m-en/LICENSE",
+      "Gradium-Phonon-GGUF/40m-en/UPSTREAM.md"
+     ],
+     "bytes": 95569960
+    },
+    {
+     "id": "gradium_phonon_40m_de_q8_0",
+     "display_name": "Phonon 40m German Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-de",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-de",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-de/phonon-40m-de-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-de/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-de/README.md",
+      "Gradium-Phonon-GGUF/40m-de/LICENSE",
+      "Gradium-Phonon-GGUF/40m-de/UPSTREAM.md"
+     ],
+     "bytes": 95571471
+    },
+    {
+     "id": "gradium_phonon_40m_es_q8_0",
+     "display_name": "Phonon 40m Spanish Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-es",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-es",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-es/phonon-40m-es-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-es/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-es/README.md",
+      "Gradium-Phonon-GGUF/40m-es/LICENSE",
+      "Gradium-Phonon-GGUF/40m-es/UPSTREAM.md"
+     ],
+     "bytes": 95571017
+    },
+    {
+     "id": "gradium_phonon_40m_pt_q8_0",
+     "display_name": "Phonon 40m Portuguese Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-pt",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-pt",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-pt/phonon-40m-pt-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-pt/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-pt/README.md",
+      "Gradium-Phonon-GGUF/40m-pt/LICENSE",
+      "Gradium-Phonon-GGUF/40m-pt/UPSTREAM.md"
+     ],
+     "bytes": 95571226
+    },
+    {
+     "id": "gradium_phonon_40m_ar_q8_0",
+     "display_name": "Phonon 40m Arabic Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-ar",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-ar",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-ar/phonon-40m-ar-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-ar/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-ar/README.md",
+      "Gradium-Phonon-GGUF/40m-ar/LICENSE",
+      "Gradium-Phonon-GGUF/40m-ar/UPSTREAM.md"
+     ],
+     "bytes": 95574404
+    },
+    {
+     "id": "gradium_phonon_40m_nl_q8_0",
+     "display_name": "Phonon 40m Dutch Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-nl",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-nl",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-nl/phonon-40m-nl-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-nl/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-nl/README.md",
+      "Gradium-Phonon-GGUF/40m-nl/LICENSE",
+      "Gradium-Phonon-GGUF/40m-nl/UPSTREAM.md"
+     ],
+     "bytes": 95566148
+    },
+    {
+     "id": "gradium_phonon_40m_fi_q8_0",
+     "display_name": "Phonon 40m Finnish Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-fi",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-fi",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-fi/phonon-40m-fi-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-fi/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-fi/README.md",
+      "Gradium-Phonon-GGUF/40m-fi/LICENSE",
+      "Gradium-Phonon-GGUF/40m-fi/UPSTREAM.md"
+     ],
+     "bytes": 95567696
+    },
+    {
+     "id": "gradium_phonon_40m_hi_q8_0",
+     "display_name": "Phonon 40m Hindi Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-hi",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-hi",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-hi/phonon-40m-hi-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-hi/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-hi/README.md",
+      "Gradium-Phonon-GGUF/40m-hi/LICENSE",
+      "Gradium-Phonon-GGUF/40m-hi/UPSTREAM.md"
+     ],
+     "bytes": 95584326
+    },
+    {
+     "id": "gradium_phonon_40m_it_q8_0",
+     "display_name": "Phonon 40m Italian Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-it",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-it",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-it/phonon-40m-it-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-it/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-it/README.md",
+      "Gradium-Phonon-GGUF/40m-it/LICENSE",
+      "Gradium-Phonon-GGUF/40m-it/UPSTREAM.md"
+     ],
+     "bytes": 95566922
+    },
+    {
+     "id": "gradium_phonon_40m_ja_q8_0",
+     "display_name": "Phonon 40m Japanese Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-ja",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-ja",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-ja/phonon-40m-ja-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-ja/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-ja/README.md",
+      "Gradium-Phonon-GGUF/40m-ja/LICENSE",
+      "Gradium-Phonon-GGUF/40m-ja/UPSTREAM.md"
+     ],
+     "bytes": 95562378
+    },
+    {
+     "id": "gradium_phonon_40m_ko_q8_0",
+     "display_name": "Phonon 40m Korean Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-ko",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-ko",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-ko/phonon-40m-ko-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-ko/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-ko/README.md",
+      "Gradium-Phonon-GGUF/40m-ko/LICENSE",
+      "Gradium-Phonon-GGUF/40m-ko/UPSTREAM.md"
+     ],
+     "bytes": 95565016
+    },
+    {
+     "id": "gradium_phonon_40m_no_q8_0",
+     "display_name": "Phonon 40m Norwegian Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-no",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-no",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-no/phonon-40m-no-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-no/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-no/README.md",
+      "Gradium-Phonon-GGUF/40m-no/LICENSE",
+      "Gradium-Phonon-GGUF/40m-no/UPSTREAM.md"
+     ],
+     "bytes": 95566548
+    },
+    {
+     "id": "gradium_phonon_40m_pl_q8_0",
+     "display_name": "Phonon 40m Polish Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-pl",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-pl",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-pl/phonon-40m-pl-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-pl/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-pl/README.md",
+      "Gradium-Phonon-GGUF/40m-pl/LICENSE",
+      "Gradium-Phonon-GGUF/40m-pl/UPSTREAM.md"
+     ],
+     "bytes": 95567553
+    },
+    {
+     "id": "gradium_phonon_40m_sv_q8_0",
+     "display_name": "Phonon 40m Swedish Q8_0 GGUF (Noncommercial)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Gradium-Phonon-GGUF/40m-sv",
+     "strip_prefix": "Gradium-Phonon-GGUF/40m-sv",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Gradium-Phonon-GGUF/40m-sv/phonon-40m-sv-q8_0.gguf",
+      "Gradium-Phonon-GGUF/40m-sv/default-voice.safetensors",
+      "Gradium-Phonon-GGUF/40m-sv/README.md",
+      "Gradium-Phonon-GGUF/40m-sv/LICENSE",
+      "Gradium-Phonon-GGUF/40m-sv/UPSTREAM.md"
+     ],
+     "bytes": 95566698
     }
    ],
    "ui": {
@@ -3480,6 +4946,76 @@
     "recommended_package": "haas_ja_v1_q8_0",
     "docs": [
      "docs/models/haas.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "stream"
+    ]
+   }
+  },
+  "haru": {
+   "family": "haru",
+   "display_name": "Haru",
+   "description": "Full-duplex speech conversation with a character prompt and optional reference voice. Each 3,200-sample frame at 24 kHz carries audio and incremental text.",
+   "category": "tts",
+   "status": "experimental",
+   "tasks": [
+    "s2s"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "en",
+    "es",
+    "pt",
+    "de",
+    "fr",
+    "zh",
+    "ja",
+    "ru",
+    "ko"
+   ],
+   "packages": [
+    {
+     "id": "haru_4b_q8_0",
+     "display_name": "Haru-4B Q8_0",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Haru-4B-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Jmica/Haru-GGUF-audiocpp",
+     "revision": "579922bb7e8135b6343edf9c66fc33747d59e7da",
+     "gated": false,
+     "files": [
+      "Haru-4B-Q8_0.gguf"
+     ],
+     "bytes": 6621879968
+    },
+    {
+     "id": "haru_122b_iq2_s",
+     "display_name": "Haru-122B Preview IQ2_S/IQ4_XS",
+     "format": "gguf",
+     "precision": "iq2_s",
+     "target_directory": "Haru-122B-A10B-Preview-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Jmica/Haru-GGUF-audiocpp",
+     "revision": "579922bb7e8135b6343edf9c66fc33747d59e7da",
+     "gated": false,
+     "files": [
+      "Haru-122B-A10B-Preview-IQ2_S-IQ4_XS.gguf"
+     ],
+     "bytes": 54562057888
+    }
+   ],
+   "ui": {
+    "recommended_package": "haru_4b_q8_0",
+    "docs": [
+     "docs/community_models/haru.md"
     ]
    },
    "runtime": {
@@ -4433,10 +5969,109 @@
     ]
    }
   },
-  "kitten_tts": {
-   "family": "kitten_tts",
-   "display_name": "KittenTTS Mini 0.8",
-   "description": "Native KittenTTS Mini 0.8 English text-to-speech with eight built-in voices and shared eSpeak-ng phonemization.",
+  "irodori_tts_v5": {
+   "family": "irodori_tts_v5",
+   "display_name": "Irodori-TTS v5",
+   "description": "Japanese TTS with RF and MeanFlow v5 checkpoints: voice and style captions, annotation tags, zero-shot voice cloning, automatic duration prediction and continuation of preceding speech.",
+   "category": "tts",
+   "status": "experimental",
+   "tasks": [
+    "tts",
+    "clone",
+    "design"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "ja"
+   ],
+   "packages": [
+    {
+     "id": "irodori_tts_v5_small_q8_0",
+     "display_name": "Irodori-TTS v5 Small RF Q8_0 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Irodori-TTS-v5-Small-GGUF",
+     "strip_prefix": "Irodori-TTS-v5-Small-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Irodori-TTS-v5-Small-GGUF/irodori-tts-v5-small-q8_0.gguf"
+     ],
+     "bytes": 1917885920
+    },
+    {
+     "id": "irodori_tts_v5_small_f16",
+     "display_name": "Irodori-TTS v5 Small RF F16 GGUF",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "Irodori-TTS-v5-Small-GGUF",
+     "strip_prefix": "Irodori-TTS-v5-Small-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Irodori-TTS-v5-Small-GGUF/irodori-tts-v5-small-f16.gguf"
+     ],
+     "bytes": 2595707104
+    },
+    {
+     "id": "irodori_tts_v5_small_mf_q8_0",
+     "display_name": "Irodori-TTS v5 Small MeanFlow Q8_0 GGUF",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Irodori-TTS-v5-Small-GGUF",
+     "strip_prefix": "Irodori-TTS-v5-Small-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Irodori-TTS-v5-Small-GGUF/irodori-tts-v5-small-mf-q8_0.gguf"
+     ],
+     "bytes": 1925535552
+    },
+    {
+     "id": "irodori_tts_v5_small_mf_f16",
+     "display_name": "Irodori-TTS v5 Small MeanFlow F16 GGUF",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "Irodori-TTS-v5-Small-GGUF",
+     "strip_prefix": "Irodori-TTS-v5-Small-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Irodori-TTS-v5-Small-GGUF/irodori-tts-v5-small-mf-f16.gguf"
+     ],
+     "bytes": 2610115136
+    }
+   ],
+   "ui": {
+    "recommended_package": "irodori_tts_v5_small_q8_0",
+    "docs": [
+     "docs/models/irodori_tts_v5.md",
+     "docs/tts.md",
+     "docs/gguf.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "kale_tts": {
+   "family": "kale_tts",
+   "display_name": "kale-tts-1",
+   "description": "Small English text-to-speech with 10 designed voices (8 US, 2 British): kale-tts-1-tiny (45.7M, Ettin word reader) and kale-tts-1-nano (7.5M). Distilled from kale-tts-1-base (Kokoro-82M fine-tuned), with a frame-rate source-filter decoder. Text goes through the model's own word list; eSpeak-ng reads only numbers and words not in it.",
    "category": "tts",
    "status": "community",
    "tasks": [
@@ -4446,7 +6081,87 @@
     "offline"
    ],
    "languages": [
-    "en"
+    "en-us",
+    "en-gb"
+   ],
+   "packages": [
+    {
+     "id": "kale_tts_1_nano_f32",
+     "display_name": "kale-tts-1-nano F32 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "kale-tts-1-GGUF",
+     "strip_prefix": "kale-tts-1-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "kale-tts-1-GGUF/kale-tts-1-nano-f32.gguf"
+     ],
+     "bytes": 39357540
+    },
+    {
+     "id": "kale_tts_1_tiny_f32",
+     "display_name": "kale-tts-1-tiny F32 GGUF",
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "kale-tts-1-GGUF",
+     "strip_prefix": "kale-tts-1-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "kale-tts-1-GGUF/kale-tts-1-tiny-f32.gguf"
+     ],
+     "bytes": 194146596
+    }
+   ],
+   "ui": {
+    "recommended_package": "kale_tts_1_nano_f32",
+    "docs": [
+     "docs/models/kale_tts.md",
+     "docs/tts.md",
+     "docs/gguf.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "kitten_tts": {
+   "family": "kitten_tts",
+   "display_name": "KittenTTS",
+   "description": "Native KittenTTS Mini 0.8 and multilingual KittenTTS 2 Mini with shared ALBERT, prosody predictor and iSTFTNet inference.",
+   "category": "tts",
+   "status": "community",
+   "tasks": [
+    "tts"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "en",
+    "de",
+    "es",
+    "it",
+    "pt",
+    "ru",
+    "hi",
+    "fr",
+    "da",
+    "fi",
+    "ja",
+    "ko",
+    "nl",
+    "sv",
+    "sw",
+    "tr"
    ],
    "packages": [
     {
@@ -4465,6 +6180,22 @@
       "KittenTTS-GGUF/kitten-tts-mini-0.8-orig.gguf"
      ],
      "bytes": 302167648
+    },
+    {
+     "id": "kitten_tts_2_mini_f32",
+     "display_name": "KittenTTS 2 Mini F32 GGUF",
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "KittenTTS-GGUF",
+     "strip_prefix": "KittenTTS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "KittenTTS-GGUF/kitten-tts-2-mini-f32.gguf"
+     ],
+     "bytes": 388796544
     }
    ],
    "ui": {
@@ -5284,15 +7015,15 @@
      "format": "gguf",
      "precision": "q8_0",
      "target_directory": "d1-Omni-2B-GGUF",
+     "strip_prefix": "d1-omni",
      "kind": "huggingface_snapshot",
-     "repo": "LiquidAI/d1-Omni-2B-GGUF",
-     "revision": "36707287af55fc9ab03e34bda6a6cc82075499b1",
+     "repo": "audio-cpp/Audio-Decision",
+     "revision": "main",
      "gated": false,
      "files": [
-      "d1-Omni-2B-Q8_0.gguf",
-      "mmproj-d1-Omni-2B-Q8_0.gguf"
+      "d1-omni/d1-omni-2b-q8_0.gguf"
      ],
-     "bytes": 2172345280
+     "bytes": 1967538496
     },
     {
      "id": "lfm_d1_omni_2b_f16",
@@ -5301,15 +7032,15 @@
      "format": "gguf",
      "precision": "f16",
      "target_directory": "d1-Omni-2B-GGUF",
+     "strip_prefix": "d1-omni",
      "kind": "huggingface_snapshot",
-     "repo": "LiquidAI/d1-Omni-2B-GGUF",
-     "revision": "36707287af55fc9ab03e34bda6a6cc82075499b1",
+     "repo": "audio-cpp/Audio-Decision",
+     "revision": "main",
      "gated": false,
      "files": [
-      "d1-Omni-2B-F16.gguf",
-      "mmproj-d1-Omni-2B-F16.gguf"
+      "d1-omni/d1-omni-2b-f16.gguf"
      ],
-     "bytes": 4076585920
+     "bytes": 3695814976
     },
     {
      "id": "lfm_d1_omni_2b_bf16",
@@ -5318,15 +7049,15 @@
      "format": "gguf",
      "precision": "bf16",
      "target_directory": "d1-Omni-2B-GGUF",
+     "strip_prefix": "d1-omni",
      "kind": "huggingface_snapshot",
-     "repo": "LiquidAI/d1-Omni-2B-GGUF",
-     "revision": "36707287af55fc9ab03e34bda6a6cc82075499b1",
+     "repo": "audio-cpp/Audio-Decision",
+     "revision": "main",
      "gated": false,
      "files": [
-      "d1-Omni-2B-BF16.gguf",
-      "mmproj-d1-Omni-2B-BF16.gguf"
+      "d1-omni/d1-omni-2b-bf16.gguf"
      ],
-     "bytes": 4076585920
+     "bytes": 3695814976
     }
    ],
    "ui": {
@@ -5339,6 +7070,101 @@
    "runtime": {
     "tags": [
      "gguf"
+    ]
+   }
+  },
+  "libra_tts": {
+   "family": "libra_tts",
+   "display_name": "Libra-TTS",
+   "description": "Libra-TTS preset-voice synthesis in 16 languages with speaking styles.",
+   "category": "tts",
+   "status": "experimental",
+   "tasks": [
+    "tts"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "en",
+    "zh",
+    "ja",
+    "ko",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "pt",
+    "ru",
+    "ar",
+    "hi",
+    "pa",
+    "bn",
+    "ur",
+    "id"
+   ],
+   "packages": [
+    {
+     "id": "libra_tts_q8_0",
+     "display_name": "Libra-TTS Q8_0 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Libra-TTS-GGUF",
+     "strip_prefix": "Libra-TTS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Libra-TTS-GGUF/libra-tts-q8_0.gguf"
+     ],
+     "bytes": 761771616
+    },
+    {
+     "id": "libra_tts_f16",
+     "display_name": "Libra-TTS F16 GGUF",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "Libra-TTS-GGUF",
+     "strip_prefix": "Libra-TTS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Libra-TTS-GGUF/libra-tts-f16.gguf"
+     ],
+     "bytes": 999421536
+    },
+    {
+     "id": "libra_tts_bf16",
+     "display_name": "Libra-TTS BF16 GGUF",
+     "format": "gguf",
+     "precision": "bf16",
+     "target_directory": "Libra-TTS-GGUF",
+     "strip_prefix": "Libra-TTS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Libra-TTS-GGUF/libra-tts-bf16.gguf"
+     ],
+     "bytes": 999421536
+    }
+   ],
+   "ui": {
+    "recommended_package": "libra_tts_q8_0",
+    "docs": [
+     "docs/community_models/libra_tts.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "stream"
     ]
    }
   },
@@ -5389,6 +7215,69 @@
      "cuda",
      "gguf",
      "stream"
+    ]
+   }
+  },
+  "longcat_audiodit2": {
+   "family": "longcat_audiodit2",
+   "display_name": "LongCat-AudioDiT2 NAR 3.5B DMDR",
+   "description": "Two-step non-autoregressive diffusion speech synthesis and zero-shot voice cloning with a UMT5 encoder and continuous WavVAE.",
+   "category": "tts",
+   "status": "experimental",
+   "tasks": [
+    "tts",
+    "clone"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "en",
+    "zh"
+   ],
+   "packages": [
+    {
+     "id": "longcat_audiodit2_nar_3_5b_dmdr_f16",
+     "display_name": "LongCat-AudioDiT2 NAR 3.5B DMDR F16",
+     "default": true,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "LongCat-AudioDiT2-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/LongCat-AudioDiT2-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "longcat-audiodit2-nar-3.5b-dmdr-f16.gguf"
+     ],
+     "bytes": 8523564352
+    },
+    {
+     "id": "longcat_audiodit2_nar_3_5b_dmdr_q8_0",
+     "display_name": "LongCat-AudioDiT2 NAR 3.5B DMDR Q8_0",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "LongCat-AudioDiT2-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/LongCat-AudioDiT2-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "longcat-audiodit2-nar-3.5b-dmdr-q8_0.gguf"
+     ],
+     "bytes": 4757110720
+    }
+   ],
+   "ui": {
+    "recommended_package": "longcat_audiodit2_nar_3_5b_dmdr_f16",
+    "docs": [
+     "docs/models/longcat_audiodit2.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "server"
     ]
    }
   },
@@ -5582,6 +7471,67 @@
     "recommended_package": "magenta_realtime_2_small_f16",
     "docs": [
      "docs/models/magenta_realtime_2.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "magenta_realtime_3": {
+   "family": "magenta_realtime_3",
+   "display_name": "Magenta RealTime 3",
+   "description": "Streaming audio-to-audio musical accompaniment with text or audio style, target roles, and masked-input generation.",
+   "category": "audio_generation",
+   "status": "supported",
+   "tasks": [
+    "music"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "auto"
+   ],
+   "packages": [
+    {
+     "id": "magenta_realtime_3_base_f16",
+     "display_name": "Magenta RealTime 3 Base F16",
+     "default": true,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "Magenta-RealTime-3-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/Magenta-RealTime-3-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "magenta-rt3-base-f16.gguf"
+     ],
+     "bytes": 5721034144
+    },
+    {
+     "id": "magenta_realtime_3_base_q8_0",
+     "display_name": "Magenta RealTime 3 Base Q8_0",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Magenta-RealTime-3-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/Magenta-RealTime-3-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "magenta-rt3-base-q8_0.gguf"
+     ],
+     "bytes": 3594652384
+    }
+   ],
+   "ui": {
+    "recommended_package": "magenta_realtime_3_base_f16",
+    "docs": [
+     "docs/models/magenta_realtime_3.md"
     ]
    },
    "runtime": {
@@ -7788,6 +9738,63 @@
     ]
    }
   },
+  "neutts_mini": {
+   "family": "neutts_mini",
+   "display_name": "NeuTTS Mini 1",
+   "description": "Multilingual autoregressive speech synthesis with 24 kHz streaming audio.",
+   "category": "tts",
+   "status": "supported",
+   "tasks": [
+    "tts",
+    "clone"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "en",
+    "de",
+    "es",
+    "fr",
+    "it",
+    "ja",
+    "ko",
+    "pt",
+    "zh"
+   ],
+   "packages": [
+    {
+     "id": "neutts_mini_q8_0",
+     "display_name": "NeuTTS Mini 1 Q8_0",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "NeuTTS-Mini-1-GGUF",
+     "strip_prefix": "NeuTTS-Mini-1-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "NeuTTS-Mini-1-GGUF/neutts-mini-1-q8_0.gguf"
+     ],
+     "bytes": 191082560
+    }
+   ],
+   "ui": {
+    "recommended_package": "neutts_mini_q8_0",
+    "docs": [
+     "docs/models/neutts_mini.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "stream"
+    ]
+   }
+  },
   "niagara_asr": {
    "family": "niagara_asr",
    "display_name": "Niagara ASR",
@@ -8132,6 +10139,87 @@
      "docs/models/outetts.md",
      "docs/reports/outetts_validation.md",
      "docs/gguf.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "overtone": {
+   "family": "overtone",
+   "display_name": "Overtone",
+   "description": "Overtone: 48 kHz stereo audio bandwidth extension and codec restoration. Restores compressed or band-limited stereo audio (low-bitrate MP3/AAC/OGG/Opus, lowpass-filtered tracks) to full 48 kHz bandwidth in 2 flow-matching steps, operating in cubic-compressed Mid/Side complex STFT space with a 2D Conv U-Net and Axial DiT bottleneck.",
+   "category": "audio_tools",
+   "status": "experimental",
+   "tasks": [
+    "s2s"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "language_agnostic"
+   ],
+   "packages": [
+    {
+     "id": "overtone_base_f16",
+     "display_name": "Overtone Base F16 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "Overtone-GGUF",
+     "strip_prefix": "Overtone-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Overtone-GGUF/overtone-base-f16.gguf"
+     ],
+     "bytes": 61591904
+    },
+    {
+     "id": "overtone_small_f16",
+     "display_name": "Overtone Small F16 GGUF",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "Overtone-GGUF",
+     "strip_prefix": "Overtone-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Overtone-GGUF/overtone-small-f16.gguf"
+     ],
+     "bytes": 37418976
+    },
+    {
+     "id": "overtone_safetensors",
+     "display_name": "Overtone safetensors (base + small)",
+     "default": false,
+     "format": "safetensors",
+     "precision": "f32",
+     "target_directory": "overtone",
+     "kind": "huggingface_snapshot",
+     "repo": "mrfakename/overtone",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "overtone-base.safetensors",
+      "overtone-base.json",
+      "overtone-small.safetensors",
+      "overtone-small.json"
+     ],
+     "bytes": 98990547
+    }
+   ],
+   "ui": {
+    "recommended_package": "overtone_base_f16",
+    "docs": [
+     "docs/models/overtone.md"
     ]
    },
    "runtime": {
@@ -8726,7 +10814,7 @@
      "files": [
       "Parakeet-TDT-0.6B-v3-GGUF/parakeet-tdt-0.6b-v3-q8_0.gguf"
      ],
-     "bytes": 915735760
+     "bytes": 915735472
     },
     {
      "id": "parakeet_tdt_f16",
@@ -8742,7 +10830,7 @@
      "files": [
       "Parakeet-TDT-0.6B-v3-GGUF/parakeet-tdt-0.6b-v3-f16.gguf"
      ],
-     "bytes": 1255386336
+     "bytes": 1255386048
     },
     {
      "id": "orukeet_q8_0",
@@ -9055,7 +11143,7 @@
   "pocket_tts": {
    "family": "pocket_tts",
    "display_name": "PocketTTS",
-   "description": "Kyutai 100M-parameter CPU-friendly TTS package set for real-time local synthesis and small-footprint voice cloning in English, French, German, Italian, Portuguese, and Spanish.",
+   "description": "Kyutai 100M-parameter CPU-friendly TTS package set for real-time local synthesis and small-footprint voice cloning in English, French, German, Italian, Portuguese, and Spanish, plus Greek from the community fine-tune myned-ai/pocket-tts-greek.",
    "category": "tts",
    "status": "supported",
    "tasks": [
@@ -9072,7 +11160,8 @@
     "de",
     "it",
     "pt",
-    "es"
+    "es",
+    "el"
    ],
    "packages": [
     {
@@ -9271,6 +11360,40 @@
       "PocketTTS-GGUF/spanish/pocket-tts-spanish-bf16.gguf"
      ],
      "bytes": 219108864
+    },
+    {
+     "id": "pocket_tts_greek_q8_0",
+     "display_name": "PocketTTS Greek Q8_0 GGUF (community)",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "PocketTTS-GGUF/greek",
+     "strip_prefix": "PocketTTS-GGUF/greek",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "PocketTTS-GGUF/greek/pocket-tts-greek-q8_0.gguf",
+      "PocketTTS-GGUF/greek/embeddings/eleni.safetensors"
+     ],
+     "bytes": 137078840
+    },
+    {
+     "id": "pocket_tts_greek_bf16",
+     "display_name": "PocketTTS Greek BF16 GGUF (community)",
+     "format": "gguf",
+     "precision": "bf16",
+     "target_directory": "PocketTTS-GGUF/greek",
+     "strip_prefix": "PocketTTS-GGUF/greek",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "PocketTTS-GGUF/greek/pocket-tts-greek-bf16.gguf",
+      "PocketTTS-GGUF/greek/embeddings/eleni.safetensors"
+     ],
+     "bytes": 228318168
     },
     {
      "id": "pocket_tts_english_safetensors",
@@ -9658,6 +11781,27 @@
      "dtype": "BF16"
     },
     {
+     "id": "oruk_fourier_2b_safetensors",
+     "display_name": "Oruk Fourier 2B (English, local noncommercial use)",
+     "format": "safetensors",
+     "precision": "native",
+     "target_directory": "Oruk-Fourier-2B",
+     "kind": "huggingface_snapshot",
+     "repo": "oruk/oruk-fourier-2b",
+     "revision": "8c2a8871f1304aa2f634da4fb95e24438c4945b9",
+     "gated": false,
+     "files": [
+      "config.json",
+      "generation_config.json",
+      "model.safetensors",
+      "processor_config.json",
+      "tokenizer_config.json",
+      "tokenizer.json"
+     ],
+     "bytes": 4088462971,
+     "dtype": "BF16"
+    },
+    {
      "id": "qwencleo_asr_q8_0",
      "display_name": "QwenCleo-ASR Egyptian Arabic Q8_0 GGUF",
      "format": "gguf",
@@ -10014,6 +12158,60 @@
      "dtype": "BF16"
     },
     {
+     "id": "qwen3_tts_0_6b_customvoice_q8_0",
+     "display_name": "Qwen3 TTS 12Hz 0.6B CustomVoice Q8_0 GGUF",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF",
+     "strip_prefix": "Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "estebanstifli/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF/qwen3-tts-12hz-0.6b-customvoice-q8_0.gguf"
+     ],
+     "bytes": 1710439392
+    },
+    {
+     "id": "qwen3_tts_0_6b_customvoice_bf16",
+     "display_name": "Qwen3 TTS 12Hz 0.6B CustomVoice BF16 GGUF",
+     "format": "gguf",
+     "precision": "bf16",
+     "target_directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF",
+     "strip_prefix": "Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "estebanstifli/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF/qwen3-tts-12hz-0.6b-customvoice-bf16.gguf"
+     ],
+     "bytes": 2157329440
+    },
+    {
+     "id": "qwen3_tts_0_6b_customvoice_safetensors",
+     "display_name": "Qwen3 TTS 12Hz 0.6B CustomVoice Safetensors",
+     "format": "safetensors",
+     "precision": "native",
+     "target_directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
+     "kind": "huggingface_snapshot",
+     "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "config.json",
+      "generation_config.json",
+      "model.safetensors",
+      "speech_tokenizer/config.json",
+      "speech_tokenizer/model.safetensors",
+      "tokenizer_config.json"
+     ],
+     "files_more": 2,
+     "bytes": 2498383173,
+     "dtype": "BF16"
+    },
+    {
      "id": "qwen3_tts_0_6b_base_speech_decoder_rk3588",
      "display_name": "Qwen3 TTS 12Hz 0.6B NPU Speech Decoder RKNN Pair (RK3588)",
      "format": "rknn",
@@ -10037,6 +12235,87 @@
      "docs/models/qwen3_tts.md",
      "docs/tts.md",
      "docs/gguf.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "qwen_audio_jev": {
+   "family": "qwen_audio_jev",
+   "display_name": "Qwen-Audio-Jev Tiny",
+   "description": "Question-conditioned audio decisions using the Qwen-Audio-3.1-Jev-Tiny encoder, Qwen3.5 backbone and Choice, Noul and Score heads.",
+   "category": "speech_analysis",
+   "status": "supported",
+   "tasks": [
+    "classify"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "multilingual"
+   ],
+   "packages": [
+    {
+     "id": "qwen_audio_jev_tiny_gguf_bf16",
+     "display_name": "Qwen-Audio-Jev Tiny GGUF BF16",
+     "default": false,
+     "format": "gguf",
+     "precision": "bf16",
+     "target_directory": "Qwen-Audio-Jev-GGUF",
+     "strip_prefix": "qwen-audio-jev",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/Audio-Decision",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "qwen-audio-jev/qwen-audio-3.1-jev-tiny-bf16.gguf"
+     ],
+     "bytes": 1884066848
+    },
+    {
+     "id": "qwen_audio_jev_tiny_gguf_q8_0",
+     "display_name": "Qwen-Audio-Jev Tiny GGUF Q8_0",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Qwen-Audio-Jev-GGUF",
+     "strip_prefix": "qwen-audio-jev",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/Audio-Decision",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "qwen-audio-jev/qwen-audio-3.1-jev-tiny-q8_0.gguf"
+     ],
+     "bytes": 1259948768
+    },
+    {
+     "id": "qwen_audio_jev_tiny_gguf_f16",
+     "display_name": "Qwen-Audio-Jev Tiny GGUF F16",
+     "default": false,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "Qwen-Audio-Jev-GGUF",
+     "strip_prefix": "qwen-audio-jev",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/Audio-Decision",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "qwen-audio-jev/qwen-audio-3.1-jev-tiny-f16.gguf"
+     ],
+     "bytes": 1884066848
+    }
+   ],
+   "ui": {
+    "recommended_package": "qwen_audio_jev_tiny_gguf_q8_0",
+    "docs": [
+     "docs/models/qwen_audio_jev.md"
     ]
    },
    "runtime": {
@@ -10093,6 +12372,52 @@
     ]
    }
   },
+  "redimnet": {
+   "family": "redimnet",
+   "display_name": "ReDimNet2+ LMFT",
+   "description": "192-dimensional speaker embeddings for single-speaker audio.",
+   "category": "audio_tools",
+   "status": "experimental",
+   "tasks": [
+    "speaker"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "language_agnostic"
+   ],
+   "packages": [
+    {
+     "id": "redimnet_f32",
+     "display_name": "ReDimNet2+ LMFT F32 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "ReDimNet2-Plus-LMFT-GGUF",
+     "strip_prefix": "ReDimNet2-Plus-LMFT-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "ReDimNet2-Plus-LMFT-GGUF/redimnet2-plus-lmft-f32.gguf"
+     ],
+     "bytes": 50469632
+    }
+   ],
+   "ui": {
+    "recommended_package": "redimnet_f32",
+    "docs": [
+     "docs/models/speaker_encoders.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
   "reuse": {
    "family": "reuse",
    "display_name": "RE-USE",
@@ -10124,36 +12449,6 @@
       "reuse-f32.gguf"
      ],
      "bytes": 39642144
-    },
-    {
-     "id": "reuse_f16",
-     "display_name": "RE-USE F16 GGUF",
-     "default": false,
-     "format": "gguf",
-     "precision": "f16",
-     "target_directory": "RE-USE-GGUF",
-     "kind": "huggingface_snapshot",
-     "repo": "audio-cpp/RE-USE-GGUF",
-     "revision": "main",
-     "gated": false,
-     "files": [
-      "reuse-f16.gguf"
-     ]
-    },
-    {
-     "id": "reuse_q8_0",
-     "display_name": "RE-USE Q8_0 GGUF",
-     "default": false,
-     "format": "gguf",
-     "precision": "q8_0",
-     "target_directory": "RE-USE-GGUF",
-     "kind": "huggingface_snapshot",
-     "repo": "audio-cpp/RE-USE-GGUF",
-     "revision": "main",
-     "gated": false,
-     "files": [
-      "reuse-q8_0.gguf"
-     ]
     }
    ],
    "ui": {
@@ -10167,6 +12462,74 @@
    "runtime": {
     "tags": [
      "gguf"
+    ]
+   }
+  },
+  "reverb": {
+   "family": "reverb",
+   "display_name": "Reverb-TTS",
+   "description": "Software Mansion's 297M-parameter zero-shot voice-cloning TTS for seven languages: a pruned and retrained OmniVoice with prefix-cached masked-diffusion sampling. Reuses the OmniVoice text tokenizer and Higgs Audio v2 codec.",
+   "category": "tts",
+   "status": "experimental",
+   "tasks": [
+    "tts",
+    "clone"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "en",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "pl",
+    "pt"
+   ],
+   "packages": [
+    {
+     "id": "reverb_tts_q8_0",
+     "display_name": "Reverb-TTS Q8_0 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Reverb-TTS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "JRufer/Reverb-TTS-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "reverb-tts-q8_0.gguf"
+     ],
+     "bytes": 875481472
+    },
+    {
+     "id": "reverb_tts_f16",
+     "display_name": "Reverb-TTS F16 GGUF",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "Reverb-TTS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "JRufer/Reverb-TTS-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "reverb-tts-f16.gguf"
+     ],
+     "bytes": 999722176
+    }
+   ],
+   "ui": {
+    "recommended_package": "reverb_tts_q8_0",
+    "docs": [
+     "docs/models/reverb.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "cpu"
     ]
    }
   },
@@ -11976,7 +14339,7 @@
      "files": [
       "Supertonic-3-GGUF/supertonic-3-q8_0.gguf"
      ],
-     "bytes": 454076228
+     "bytes": 193181124
     },
     {
      "id": "supertonic_3_f16",
@@ -12044,6 +14407,97 @@
     "tags": [
      "gguf",
      "stream"
+    ]
+   }
+  },
+  "talkinghead": {
+   "family": "talkinghead",
+   "display_name": "TalkingHead",
+   "description": "Distilled Ditto audio-driven portrait animation with a HuBERT student and one-step motion generator.",
+   "category": "audio_generation",
+   "status": "supported",
+   "tasks": [
+    "sfx"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "language_agnostic"
+   ],
+   "packages": [
+    {
+     "id": "talkinghead_realtime_f16",
+     "display_name": "TalkingHead Real-time F16",
+     "default": true,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "TalkingHead-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/TalkingHead-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "talkinghead-realtime-f16.gguf"
+     ],
+     "bytes": 195399872
+    },
+    {
+     "id": "talkinghead_realtime_f32",
+     "display_name": "TalkingHead Real-time F32",
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "TalkingHead-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/TalkingHead-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "talkinghead-realtime-f32.gguf"
+     ],
+     "bytes": 384249760
+    },
+    {
+     "id": "talkinghead_full_f16",
+     "display_name": "TalkingHead Full F16",
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "TalkingHead-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/TalkingHead-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "talkinghead-full-f16.gguf"
+     ],
+     "bytes": 275213248
+    },
+    {
+     "id": "talkinghead_full_f32",
+     "display_name": "TalkingHead Full F32",
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "TalkingHead-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/TalkingHead-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "talkinghead-full-f32.gguf"
+     ],
+     "bytes": 543825312
+    }
+   ],
+   "ui": {
+    "recommended_package": "talkinghead_realtime_f16",
+    "docs": [
+     "docs/models/talkinghead.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
     ]
    }
   },
@@ -12133,6 +14587,297 @@
      "docs/models/tiny_voca.md",
      "docs/tts.md",
      "docs/gguf.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
+  "tinyasr": {
+   "family": "tinyasr",
+   "display_name": "TinyASR",
+   "description": "Offline speech recognition with punctuation for 23 languages in 12 packs of 1 to 4 languages each: a 63M-parameter Zipformer2 encoder with a transducer and Silero VAD segmentation.",
+   "category": "asr",
+   "status": "experimental",
+   "tasks": [
+    "asr"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "ar",
+    "az",
+    "cs",
+    "de",
+    "en",
+    "es",
+    "fa",
+    "fr",
+    "hi",
+    "id",
+    "it",
+    "km",
+    "mr",
+    "ms",
+    "pl",
+    "pt",
+    "ru",
+    "sk",
+    "tr",
+    "uk",
+    "ur",
+    "uz",
+    "zh"
+   ],
+   "packages": [
+    {
+     "id": "tinyasr_ar_q4_0",
+     "display_name": "TinyASR AR Q4_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-ar-q4_0.gguf"
+     ],
+     "bytes": 52739904
+    },
+    {
+     "id": "tinyasr_en_es_it_pt_q4_0",
+     "display_name": "TinyASR EN-ES-IT-PT Q4_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-en-es-it-pt-q4_0.gguf"
+     ],
+     "bytes": 41330560
+    },
+    {
+     "id": "tinyasr_en_fa_q4_0",
+     "display_name": "TinyASR EN-FA Q4_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-en-fa-q4_0.gguf"
+     ],
+     "bytes": 38902272
+    },
+    {
+     "id": "tinyasr_en_km_q4_0",
+     "display_name": "TinyASR EN-KM Q4_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-en-km-q4_0.gguf"
+     ],
+     "bytes": 38901408
+    },
+    {
+     "id": "tinyasr_en_ru_uk_f16",
+     "display_name": "TinyASR EN-RU-UK F16",
+     "default": false,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-en-ru-uk-f16.gguf"
+     ],
+     "bytes": 129784544
+    },
+    {
+     "id": "tinyasr_en_ru_uk_f32",
+     "display_name": "TinyASR EN-RU-UK F32",
+     "default": false,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-en-ru-uk-f32.gguf"
+     ],
+     "bytes": 254419168
+    },
+    {
+     "id": "tinyasr_en_ru_uk_q4_0",
+     "display_name": "TinyASR EN-RU-UK Q4_0",
+     "default": true,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-en-ru-uk-q4_0.gguf"
+     ],
+     "bytes": 42735040
+    },
+    {
+     "id": "tinyasr_en_ru_uk_q8_0",
+     "display_name": "TinyASR EN-RU-UK Q8_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-en-ru-uk-q8_0.gguf"
+     ],
+     "bytes": 71760992
+    },
+    {
+     "id": "tinyasr_fr_de_q4_0",
+     "display_name": "TinyASR FR-DE Q4_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-fr-de-q4_0.gguf"
+     ],
+     "bytes": 41426176
+    },
+    {
+     "id": "tinyasr_hi_mr_ur_q4_0",
+     "display_name": "TinyASR HI-MR-UR Q4_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-hi-mr-ur-q4_0.gguf"
+     ],
+     "bytes": 47654208
+    },
+    {
+     "id": "tinyasr_id_ms_q4_0",
+     "display_name": "TinyASR ID-MS Q4_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-id-ms-q4_0.gguf"
+     ],
+     "bytes": 41434144
+    },
+    {
+     "id": "tinyasr_pl_cs_sk_q4_0",
+     "display_name": "TinyASR PL-CS-SK Q4_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-pl-cs-sk-q4_0.gguf"
+     ],
+     "bytes": 44258432
+    },
+    {
+     "id": "tinyasr_tr_az_q4_0",
+     "display_name": "TinyASR TR-AZ Q4_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-tr-az-q4_0.gguf"
+     ],
+     "bytes": 41433760
+    },
+    {
+     "id": "tinyasr_uz_q4_0",
+     "display_name": "TinyASR UZ Q4_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-uz-q4_0.gguf"
+     ],
+     "bytes": 43682912
+    },
+    {
+     "id": "tinyasr_zh_q4_0",
+     "display_name": "TinyASR ZH Q4_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "TinyASR-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "amx-community/TinyASR-GGUF",
+     "revision": "56a6230b4e486b5cd00caff028644a8051bc3992",
+     "gated": false,
+     "files": [
+      "tinyasr-zh-q4_0.gguf"
+     ],
+     "bytes": 54968032
+    }
+   ],
+   "ui": {
+    "recommended_package": "tinyasr_en_ru_uk_q4_0",
+    "docs": [
+     "docs/models/tinyasr.md"
     ]
    },
    "runtime": {
@@ -12739,7 +15484,8 @@
     "clone"
    ],
    "modes": [
-    "offline"
+    "offline",
+    "streaming"
    ],
    "languages": [
     "vi",
@@ -12806,6 +15552,88 @@
    "runtime": {
     "tags": [
      "gguf"
+    ]
+   }
+  },
+  "voice_isolator": {
+   "family": "voice_isolator",
+   "display_name": "Voice Isolator v1",
+   "description": "Inworld's 48 kHz voice isolation: an offline checkpoint and a causal realtime checkpoint with selectable look-ahead.",
+   "category": "audio_tools",
+   "status": "supported",
+   "tasks": [
+    "s2s"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "language_agnostic"
+   ],
+   "packages": [
+    {
+     "id": "voice_isolator_realtime_f32",
+     "display_name": "Voice Isolator v1 Realtime F32 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "voice-isolator-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Etherll/voice-isolator-GGUF",
+     "revision": "488f02f87199e3f24ad195b5b2d4b44705aca545",
+     "gated": false,
+     "files": [
+      "voice-isolator-realtime-f32.gguf"
+     ],
+     "bytes": 232808896
+    },
+    {
+     "id": "voice_isolator_offline_f32",
+     "display_name": "Voice Isolator v1 Offline F32 GGUF",
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "voice-isolator-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "Etherll/voice-isolator-GGUF",
+     "revision": "488f02f87199e3f24ad195b5b2d4b44705aca545",
+     "gated": false,
+     "files": [
+      "voice-isolator-offline-f32.gguf"
+     ],
+     "bytes": 256289664
+    },
+    {
+     "id": "voice_isolator_safetensors",
+     "display_name": "Voice Isolator v1 Safetensors (offline + realtime)",
+     "default": false,
+     "format": "safetensors",
+     "precision": "f32",
+     "target_directory": "voice-isolator",
+     "kind": "huggingface_snapshot",
+     "repo": "inworld/voice-isolator",
+     "revision": "9b0285b3fe8403aa8e2f1dbb2165a80a4294c970",
+     "gated": false,
+     "files": [
+      "denoiser.safetensors",
+      "denoiser_realtime.safetensors",
+      "LICENSE",
+      "NOTICE"
+     ],
+     "bytes": 489053190
+    }
+   ],
+   "ui": {
+    "recommended_package": "voice_isolator_realtime_f32",
+    "docs": [
+     "docs/models/voice_isolator.md",
+     "docs/audio_tools.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "stream"
     ]
    }
   },
@@ -13012,6 +15840,71 @@
     ]
    }
   },
+  "voxmel_tts": {
+   "family": "voxmel_tts",
+   "display_name": "VoxMel",
+   "description": "Wavelet-factorized continuous autoregressive English and Mandarin speech synthesis and reference-audio voice cloning.",
+   "category": "tts",
+   "status": "supported",
+   "tasks": [
+    "tts",
+    "clone"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "en",
+    "zh"
+   ],
+   "packages": [
+    {
+     "id": "voxmel_tts_06b_f16",
+     "display_name": "VoxMel 0.6B F16",
+     "default": true,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "VoxMel-TTS-GGUF",
+     "strip_prefix": "VoxMel-TTS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "VoxMel-TTS-GGUF/voxmel-tts-0.6b-f16.gguf"
+     ],
+     "bytes": 1446350400
+    },
+    {
+     "id": "voxmel_tts_06b_q8_0",
+     "display_name": "VoxMel 0.6B Q8_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "VoxMel-TTS-GGUF",
+     "strip_prefix": "VoxMel-TTS-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "VoxMel-TTS-GGUF/voxmel-tts-0.6b-q8_0.gguf"
+     ],
+     "bytes": 1039806112
+    }
+   ],
+   "ui": {
+    "recommended_package": "voxmel_tts_06b_f16",
+    "docs": [
+     "docs/models/voxmel_tts.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
   "voxtral_realtime": {
    "family": "voxtral_realtime",
    "display_name": "Voxtral Mini 4B Realtime",
@@ -13179,6 +16072,214 @@
     ]
    }
   },
+  "voxtream3": {
+   "family": "voxtream3",
+   "display_name": "VoXtream3",
+   "description": "Text in twelve languages and multilingual IPA speech synthesis with voice cloning and streaming.",
+   "category": "tts",
+   "status": "experimental",
+   "tasks": [
+    "tts",
+    "clone"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "af",
+    "am",
+    "ar",
+    "as",
+    "az",
+    "ba",
+    "be",
+    "bg",
+    "bn",
+    "bs",
+    "ca",
+    "cmn",
+    "cs",
+    "cy",
+    "da",
+    "de",
+    "el",
+    "en",
+    "es",
+    "et",
+    "eu",
+    "fa",
+    "fi",
+    "fr",
+    "ga",
+    "gn",
+    "gu",
+    "he",
+    "hi",
+    "hr",
+    "hu",
+    "hy",
+    "id",
+    "is",
+    "it",
+    "ja",
+    "ka",
+    "kk",
+    "kn",
+    "ko",
+    "ku",
+    "ky",
+    "lt",
+    "lv",
+    "mi",
+    "mk",
+    "ml",
+    "mn",
+    "mr",
+    "ms",
+    "mt",
+    "nb",
+    "ne",
+    "nl",
+    "om",
+    "or",
+    "pa",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "sd",
+    "sk",
+    "sl",
+    "sq",
+    "sr",
+    "sv",
+    "sw",
+    "ta",
+    "te",
+    "th",
+    "ti",
+    "tr",
+    "tt",
+    "ug",
+    "uk",
+    "ur",
+    "uz",
+    "vi",
+    "yue"
+   ],
+   "packages": [
+    {
+     "id": "voxtream3_gguf_q8_0",
+     "display_name": "VoXtream3 GGUF Q8_0",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "VoXtream3-GGUF",
+     "strip_prefix": "VoXtream3-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "VoXtream3-GGUF/voxtream3-q8_0.gguf"
+     ],
+     "bytes": 876675936
+    },
+    {
+     "id": "voxtream3_gguf_f16",
+     "display_name": "VoXtream3 GGUF F16",
+     "default": false,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "VoXtream3-GGUF",
+     "strip_prefix": "VoXtream3-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "VoXtream3-GGUF/voxtream3-f16.gguf"
+     ],
+     "bytes": 1219696928
+    },
+    {
+     "id": "voxtream3_gguf_native",
+     "display_name": "VoXtream3 GGUF Native",
+     "default": false,
+     "format": "gguf",
+     "precision": "native",
+     "target_directory": "VoXtream3-GGUF",
+     "strip_prefix": "VoXtream3-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "VoXtream3-GGUF/voxtream3-native.gguf"
+     ],
+     "bytes": 1421608608
+    }
+   ],
+   "ui": {
+    "recommended_package": "voxtream3_gguf_q8_0",
+    "docs": [
+     "docs/community_models/voxtream3.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "stream"
+    ]
+   }
+  },
+  "wespeaker": {
+   "family": "wespeaker",
+   "display_name": "WeSpeaker ResNet34-LM",
+   "description": "256-dimensional speaker embeddings for single-speaker audio.",
+   "category": "audio_tools",
+   "status": "experimental",
+   "tasks": [
+    "speaker"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "language_agnostic"
+   ],
+   "packages": [
+    {
+     "id": "wespeaker_f32",
+     "display_name": "WeSpeaker ResNet34-LM F32 GGUF",
+     "default": true,
+     "format": "gguf",
+     "precision": "f32",
+     "target_directory": "WeSpeaker-ResNet34-LM-GGUF",
+     "strip_prefix": "WeSpeaker-ResNet34-LM-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "WeSpeaker-ResNet34-LM-GGUF/wespeaker-resnet34-lm-f32.gguf"
+     ],
+     "bytes": 26530432
+    }
+   ],
+   "ui": {
+    "recommended_package": "wespeaker_f32",
+    "docs": [
+     "docs/models/speaker_encoders.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
   "whistle_asr": {
    "family": "whistle_asr",
    "display_name": "Whistle ASR",
@@ -13326,6 +16427,70 @@
     ]
    }
   },
+  "yingmusic_singer_plus": {
+   "family": "yingmusic_singer_plus",
+   "display_name": "YingMusic-Singer-Plus",
+   "description": "Singing synthesis from melody audio, new lyrics and a reference voice.",
+   "category": "audio_generation",
+   "status": "supported",
+   "tasks": [
+    "music"
+   ],
+   "modes": [
+    "offline"
+   ],
+   "languages": [
+    "en",
+    "zh"
+   ],
+   "packages": [
+    {
+     "id": "yingmusic_singer_plus_gguf_f16",
+     "display_name": "YingMusic-Singer-Plus GGUF F16",
+     "default": true,
+     "format": "gguf",
+     "precision": "f16",
+     "target_directory": "YingMusic-Singer-Plus-GGUF",
+     "strip_prefix": "YingMusic-Singer-Plus-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "YingMusic-Singer-Plus-GGUF/yingmusic-singer-plus-f16.gguf"
+     ],
+     "bytes": 1869101408
+    },
+    {
+     "id": "yingmusic_singer_plus_gguf_q8_0",
+     "display_name": "YingMusic-Singer-Plus GGUF Q8_0",
+     "default": false,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "YingMusic-Singer-Plus-GGUF",
+     "strip_prefix": "YingMusic-Singer-Plus-GGUF",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/audio.cpp-gguf",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "YingMusic-Singer-Plus-GGUF/yingmusic-singer-plus-q8_0.gguf"
+     ],
+     "bytes": 1566263648
+    }
+   ],
+   "ui": {
+    "recommended_package": "yingmusic_singer_plus_gguf_f16",
+    "docs": [
+     "docs/models/yingmusic_singer_plus.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf"
+    ]
+   }
+  },
   "yue2": {
    "family": "yue2",
    "display_name": "YuE2",
@@ -13399,6 +16564,70 @@
       "yue2-3b-q4_0.gguf"
      ],
      "bytes": 2668205525
+    },
+    {
+     "id": "yue2_rs_ftw_4_6b_q8_0",
+     "display_name": "YuE2 RS-FTW 4.6B Q8_0",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Yue2-3B-GGUF/rs-ftw-4.6b",
+     "strip_prefix": "rs-ftw-4.6b",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/Yue2-3B-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "rs-ftw-4.6b/yue2-rs-ftw-4.6b-q8_0.gguf"
+     ],
+     "bytes": 5601740512
+    },
+    {
+     "id": "yue2_rs_ftw_4_6b_bf16",
+     "display_name": "YuE2 RS-FTW 4.6B BF16",
+     "format": "gguf",
+     "precision": "bf16",
+     "target_directory": "Yue2-3B-GGUF/rs-ftw-4.6b",
+     "strip_prefix": "rs-ftw-4.6b",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/Yue2-3B-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "rs-ftw-4.6b/yue2-rs-ftw-4.6b-bf16.gguf"
+     ],
+     "bytes": 9542747872
+    },
+    {
+     "id": "yue2_rs_ftw_4_6b_v2_q8_0",
+     "display_name": "YuE2 RS-FTW 4.6B v2 Q8_0",
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "Yue2-3B-GGUF/rs-ftw-4.6b-v2",
+     "strip_prefix": "rs-ftw-4.6b-v2",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/Yue2-3B-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "rs-ftw-4.6b-v2/yue2-rs-ftw-4.6b-v2-q8_0.gguf"
+     ],
+     "bytes": 5601741024
+    },
+    {
+     "id": "yue2_rs_ftw_4_6b_v2_bf16",
+     "display_name": "YuE2 RS-FTW 4.6B v2 BF16",
+     "format": "gguf",
+     "precision": "bf16",
+     "target_directory": "Yue2-3B-GGUF/rs-ftw-4.6b-v2",
+     "strip_prefix": "rs-ftw-4.6b-v2",
+     "kind": "huggingface_snapshot",
+     "repo": "audio-cpp/Yue2-3B-GGUF",
+     "revision": "main",
+     "gated": false,
+     "files": [
+      "rs-ftw-4.6b-v2/yue2-rs-ftw-4.6b-v2-bf16.gguf"
+     ],
+     "bytes": 9542748384
     },
     {
      "id": "yue2_vae_f16",
@@ -13655,6 +16884,78 @@
      "stream",
      "cpu",
      "metal"
+    ]
+   }
+  },
+  "zonos3_small": {
+   "family": "zonos3_small",
+   "display_name": "ZONOS3-Small",
+   "description": "Zyphra ZONOS3-Small: a 61B-parameter speech and text model (48 GDN/attention layers with Block AttnRes, 256-expert latent MoE, a wave encoder for input audio, 10-codebook 15 Hz codec at 44.1 kHz) for text-to-speech, cloning from reference audio, transcription and speech translation.",
+   "category": "tts",
+   "status": "community",
+   "tasks": [
+    "tts",
+    "clone",
+    "asr"
+   ],
+   "modes": [
+    "offline",
+    "streaming"
+   ],
+   "languages": [
+    "multilingual"
+   ],
+   "packages": [
+    {
+     "id": "zonos3_small_q8_0",
+     "display_name": "ZONOS3-Small Q8_0",
+     "default": true,
+     "format": "gguf",
+     "precision": "q8_0",
+     "target_directory": "ZONOS3-Small-GGUF",
+     "strip_prefix": "gguf",
+     "kind": "huggingface_snapshot",
+     "repo": "Zyphra/ZONOS3-Small",
+     "revision": "39209811e793187767dc8cd633aee2314c5b44ae",
+     "gated": false,
+     "files": [
+      "gguf/backbone-q8_0.gguf",
+      "gguf/refcomp.gguf",
+      "gguf/wave-encoder.gguf",
+      "gguf/zac.gguf"
+     ]
+    },
+    {
+     "id": "zonos3_small_q4_0",
+     "display_name": "ZONOS3-Small Q4_0 experts",
+     "format": "gguf",
+     "precision": "q4_0",
+     "target_directory": "ZONOS3-Small-GGUF",
+     "strip_prefix": "gguf",
+     "kind": "huggingface_snapshot",
+     "repo": "Zyphra/ZONOS3-Small",
+     "revision": "39209811e793187767dc8cd633aee2314c5b44ae",
+     "gated": false,
+     "files": [
+      "gguf/backbone-q4_0.gguf",
+      "gguf/refcomp.gguf",
+      "gguf/wave-encoder.gguf",
+      "gguf/zac.gguf"
+     ]
+    }
+   ],
+   "ui": {
+    "recommended_package": "zonos3_small_q8_0",
+    "docs": [
+     "docs/models/zonos3_small.md"
+    ]
+   },
+   "runtime": {
+    "tags": [
+     "gguf",
+     "stream",
+     "cpu",
+     "cuda"
     ]
    }
   }

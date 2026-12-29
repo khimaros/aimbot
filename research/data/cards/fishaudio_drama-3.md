@@ -85,8 +85,8 @@ language:
   - fo
   
 license: other
-license_name: fish-audio-research-license
-license_link: LICENSE.md
+license_name: fish-audio-community-license
+license_link: LICENSE
 pipeline_tag: text-to-speech
 tags:
   - fish-audio

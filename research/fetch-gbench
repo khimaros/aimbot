@@ -53,6 +53,10 @@ TOP_FIELDS = ["rank", "model_id", "model", "provider", "gscore", "ci_low", "ci_h
               "avg_percentile", "median_percentile", "success_rate",
               "gameplay_success_rate", "games_played", "total_matches",
               "failure_breakdown", "languages", "context_length", "tags"]
+V2_FIELDS = ["model_id", "model", "provider", "key", "harness", "slots", "failed",
+             "score", "plain", "error", "sections", "groups", "languages",
+             "usage", "penalized", "excess"]
+OUT_V2 = "data/gbench2.json"
 
 
 def by_language(per_game):
@@ -82,16 +86,37 @@ def by_language(per_game):
     return agg
 
 
+def is_v2_payload(data, rankings):
+    ver = str(((data or {}).get("suite") or {}).get("version") or "")
+    if ver.startswith("2"):
+        return True
+    return bool(rankings) and all("gscore" not in r and "score" in r for r in rankings)
+
+
+def shape_v2(rankings):
+    out = []
+    for idx, r in enumerate(rankings, 1):
+        m = {k: r.get(k) for k in V2_FIELDS if k in r}
+        if not m.get("model_id"):
+            m["model_id"] = (r.get("key") or {}).get("model") or r.get("model")
+        m["rank"] = idx
+        out.append(m)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--v2", action="store_true",
+                    help="fetch the GBENCH 2.0 suite into data/gbench2.json")
     ap.add_argument("--url", default=API)
-    ap.add_argument("--out", default="data/gbench.json")
+    ap.add_argument("--out", default=None)
     # the api sends no etag, so freshness is time-based
     ap.add_argument("--max-age", type=int, default=6 * 3600)
     ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--allow-shrink", action="store_true",
                     help="write even though the capture would hold fewer models")
     args = ap.parse_args()
+    out_path = args.out or (OUT_V2 if args.v2 else "data/gbench.json")
 
     here = os.path.dirname(os.path.abspath(__file__))
     cmd = [os.path.join(here, "httpcache"), args.url, "--key", "gbench-rankings",
@@ -103,12 +128,36 @@ def main():
         payload = json.loads(raw)
     except ValueError:
         sys.exit("api did not return json (%d bytes)" % len(raw))
-    rankings = payload.get("data", {}).get("rankings")
+    data = payload.get("data") or {}
+    rankings = data.get("rankings")
     if not rankings:
         sys.exit("no rankings in payload")
     if truncated(rankings):
         sys.exit("!!! %d rows fill the %d asked for, so the board may be cut off; "
                  "raise LIMIT" % (len(rankings), LIMIT))
+
+    v2_live = is_v2_payload(data, rankings)
+    if not args.v2 and v2_live:
+        print("gbench: API now serves suite v2.0; leaving frozen v1 %s unchanged (use --v2 for %s)"
+              % (out_path, OUT_V2))
+        return
+
+    if args.v2:
+        if not v2_live:
+            sys.exit("!!! expected GBENCH v2.0 payload")
+        out = shape_v2(rankings)
+        out, kept = capture.carry(capture.previous(out_path).get("rankings"), out,
+                                  key=lambda m: m.get("model_id"))
+        doc = {"suite": data.get("suite"), "rankings": out}
+        written, now, before = capture.write(out_path, doc,
+                                             lambda p: len(p["rankings"]),
+                                             allow_shrink=args.allow_shrink)
+        if not written:
+            sys.exit(capture.refused(out_path, now, before, "models"))
+        print("wrote %s: %d v2.0 models" % (out_path, now))
+        if kept:
+            print(capture.carried(kept))
+        return
 
     out = []
     for r in rankings:
@@ -124,14 +173,14 @@ def main():
         out.append(m)
 
     langs = sorted({l for m in out for l in m.get("by_language", {})})
-    out, kept = capture.carry(capture.previous(args.out).get("rankings"), out,
+    out, kept = capture.carry(capture.previous(out_path).get("rankings"), out,
                               key=lambda m: m.get("model_id"))
-    written, now, before = capture.write(args.out, {"rankings": out},
+    written, now, before = capture.write(out_path, {"rankings": out},
                                          lambda p: len(p["rankings"]),
                                          allow_shrink=args.allow_shrink)
     if not written:
-        sys.exit(capture.refused(args.out, now, before, "models"))
-    print("wrote %s: %d models, languages: %s" % (args.out, now, ", ".join(langs)))
+        sys.exit(capture.refused(out_path, now, before, "models"))
+    print("wrote %s: %d models, languages: %s" % (out_path, now, ", ".join(langs)))
     if kept:
         print(capture.carried(kept))
 

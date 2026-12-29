@@ -393,6 +393,14 @@ def smallest_file(sizes, repo):
     return min(keys, key=lambda k: sizes[repo][k]) if keys else None
 
 
+def resolve_diffusion_file(weights, key, by_tag, reader):
+    """Repo-relative gguf path for `key`, handling subdirectory-nested weights."""
+    hits = [p for p, _size in (by_tag or {}).get(key) or [] if p.endswith(".gguf")]
+    if hits:
+        return hits[0]
+    return key if rungs.is_filename(key) else reader.resolve_filename(weights, key)
+
+
 def load_registry(path):
     try:
         import yaml
@@ -476,16 +484,18 @@ def main():
         sys.exit("!!! no signatures found -- get_sd_version() moved or changed shape")
 
     reader = load_voices_reader()
+    grouping = reader.sizes_module()
+    pinned = grouping.pinned_files(args.registry)
+    by_tag = {}
     models = {}
     sizes = json.load(open(os.path.join(HERE, "data", "gguf-sizes.json")))
     for repo, weights in diffusion_repos(registry):
         key = smallest_file(sizes, weights)
         if not key:
             continue
-        # a tag is not a filename, and a ranged GET needs one. the same resolver
-        # the voices collector uses, which anchors on the END of the stem
-        # because `q8_0` matches three files in some repos
-        name = key if rungs.is_filename(key) else reader.resolve_filename(weights, key)
+        if weights not in by_tag:
+            by_tag[weights] = grouping.files_by_tag(weights, pinned=pinned.get(weights, ())) or {}
+        name = resolve_diffusion_file(weights, key, by_tag[weights], reader)
         names = tensor_names(reader, weights, name) if name else None
         if not names:
             continue

@@ -34,7 +34,7 @@ GGUF conversion of [microsoft/VibeVoice-Realtime-0.5B](https://huggingface.co/mi
 |---|---|---:|---|
 | `vibevoice-realtime-0.5b-tts-f16.gguf` | F16 | 2.0 GB | Full precision, reference quality |
 | `vibevoice-realtime-0.5b-q8_0.gguf`    | Q8_0 | 1.2 GB | Near-lossless |
-| `vibevoice-realtime-0.5b-q4_k.gguf`    | Q4_K | 699 MB | **Recommended** — perfect ASR round-trip |
+| `vibevoice-realtime-0.5b-q4_k.gguf`    | Q4_K | 894 MB | **Recommended** — reads back like F16 (language models in Q8_0, see below) |
 
 > The Q8_0/Q4_K files keep the diffusion prediction head, connectors and
 > EOS classifier at full precision (only the two Qwen2 backbones are
@@ -42,6 +42,13 @@ GGUF conversion of [microsoft/VibeVoice-Realtime-0.5B](https://huggingface.co/mi
 > steps, so quantizing it could push the first frames onto a wrong
 > trajectory that decodes as a brief non-speech "music"/hum onset before
 > the voice; keeping it at full precision avoids that at a small size cost.
+
+> **Q4_K, updated 2026-12-27.** The two Qwen2 backbones are 896 wide, which no
+> K-quant fits, so the previous file (699 MB) had them in `Q4_0`. It often added
+> a short sound after the last word. They are in Q8_0 now, as are the small
+> later stages of the decoder. Errors in 660 English words read back with
+> Parakeet (voice Emma, six seeds): F16 7, previous Q4_K 20, this Q4_K 5. The
+> previous file remains in the history, at revision `c120626f`.
 
 ## Voice prompts
 

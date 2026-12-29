@@ -13,7 +13,8 @@ captures are committed so numbers can be audited and rebuilt offline, and refres
 | `data/artificial-analysis-image.json` | Artificial Analysis text-to-image arena |
 | `data/artificial-analysis-video.json` | Artificial Analysis text-to-video arena |
 | `data/artificial-analysis-decision.json` | Artificial Analysis decision index v2 and six sub-evals |
-| `data/gbench.json` | Gert Labs GBENCH rankings, per-mode scores, and 11-language breakdown |
+| `data/gbench.json` | Gert Labs GBENCH v1 rankings (frozen), per-mode scores, and 11-language breakdown |
+| `data/gbench2.json` | Gert Labs GBENCH 2.0 rankings (coding, electrical engineering, chemistry, and 11 languages) |
 | `data/gbench-compare-observed.json` | observed GBENCH compare-view numbers (see `_provenance`) |
 | `data/lmarena.json` | LMArena boards (text, image, video, webdev, agent) with vote counts |
 | `data/livebench.json` | LiveBench v1 pinned cutoff (23 tasks across 7 categories) |
@@ -109,6 +110,7 @@ cd research
 ./fetch-llama-support
 ./fetch-unsloth-support
 ./fetch-gbench
+./fetch-gbench --v2
 ./fetch-lmarena
 ./fetch-livebench
 ./fetch-seal

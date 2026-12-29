@@ -199,6 +199,13 @@ def key_spaces(data=None, listed=False):
         out["gbench"].setdefault(norm(mid.split("/")[-1]), mid)
         out["gbench"].setdefault(norm(m.get("model")), mid)
 
+    gb2 = load("gbench2", data, listed)
+    out["gbench2"] = {}
+    for m in gb2.get("rankings") or []:
+        mid = m.get("model_id") or ""
+        out["gbench2"].setdefault(norm(mid.split("/")[-1]), mid)
+        out["gbench2"].setdefault(norm(m.get("model")), mid)
+
     lm = load("lmarena", data, listed)
     out["lmarena"] = {}
     for board in (lm.get("boards") or {}).values():
@@ -390,7 +397,7 @@ def key_spaces(data=None, listed=False):
 # only the leaderboard names are looked up by `spaces_for` below, so the two
 # additions are inert here and load-bearing there.
 BOARD_NEEDS = {
-    "aa": "text", "aa4": "text", "aa5": "text", "aa-cyber": "text", "gbench": "text", "lmarena": "text", "swerebench": "text",
+    "aa": "text", "aa4": "text", "aa5": "text", "aa-cyber": "text", "gbench": "text", "gbench2": "text", "lmarena": "text", "swerebench": "text",
     "epoch": "text", "livebench": "text", "livebench2": "text", "seal": "text", "openevals": "text", "surge": "text",
     "lang": "text", "card": "text",
     "aa-stt": "transcribes", "aa-stt-streaming": "transcribes",
@@ -455,10 +462,11 @@ TIER = ("max", "pro", "ultra", "turbo", "mini", "nano", "lite", "plus", "air",
 
 
 def tiered(want, key):
-    """True if `key` is `want` plus a qualifier that names a different model."""
+    """True if `key` is `want` plus a qualifier or version number naming a different model."""
     if not key.startswith(want):
         return False
-    return key[len(want):] in TIER
+    tail = key[len(want):]
+    return tail in TIER or (bool(tail) and tail[0].isdigit())
 
 
 # boards where a near miss is a different MODEL rather than a different

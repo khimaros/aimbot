@@ -42,6 +42,8 @@ tags:
 
 <img src="./assets/realistic-hero.svg" alt="Audio8-TTS-Realistic-Air — More realistic speech. More languages. Still 0.6B." width="960">
 
+<p align="center"><a href="https://edge0.ai/">Edge0 website</a></p>
+
 [![GitHub](./assets/badges/github-badge.svg)](https://github.com/Edge0-AI/Audio8_TTS) [![License](./assets/badges/license-badge.svg)](./LICENSE) [![Demo](./assets/badges/demo-badge.svg)](https://edge0-ai.github.io/Audio8_TTS/realistic-0.6b/) [![arXiv](./assets/badges/arxiv-badge.svg)](https://arxiv.org/abs/2610.14776)
 
 [![Playground](./assets/badges/playground-badge.svg)](https://huggingface.co/spaces/Edge0/Audio8-TTS-Realistic-Air)

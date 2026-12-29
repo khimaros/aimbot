@@ -29,6 +29,9 @@ Joint ASR + speaker diarization + timestamps in a single 0.9B model. Produces ti
 | `moss-transcribe-diarize-0.9b-q4_k.gguf` | 1.2 GB | 4-bit quantized (recommended) |
 | `diff-harness-ref/moss-diarize-ref.gguf` | 9.5 MB | Diff harness reference (jfk.wav ground truth) |
 
+The `q4_k` from before 2026-12-29 said "time marker every 2 seconds"; the model was trained with 5. Its times were off by up to 7.6 seconds in our
+tests, those of the corrected file by up to 1.8. The weights are the same.
+
 ## Usage
 
 ```bash

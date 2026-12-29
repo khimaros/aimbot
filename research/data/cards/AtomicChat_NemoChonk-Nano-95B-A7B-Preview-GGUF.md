@@ -11,7 +11,22 @@ tags:
 - moe
 ---
 
-# Mistral 5 Nano · AtomicChat GGUF
+# How to Run Mistral 5 Nano Locally
+<p style="margin-top: 0; margin-bottom: 0;">
+  <em>Seven GGUF builds of <a href="https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview">Mistral 5 Nano Preview (NemoChonk 95B A7B)</a> for text and images, from 23.91 to 59.05 GB.</em>
+</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; margin-bottom: 10px;">
+  <a href="https://atomic.chat/?utm_source=huggingface&utm_medium=referral&utm_campaign=hf_nemochonk_nano&utm_content=btn_atomic"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_atomic.png" width="162" alt="Atomic Chat"></a>
+  <a href="https://discord.gg/8wGSsvmg4V"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_discord.png" width="119" alt="Discord"></a>
+  <a href="https://github.com/AtomicBot-ai/Atomic-Chat"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_github.png" width="115" alt="GitHub"></a>
+  <a href="https://x.com/atomic_chat_hq"><img src="https://huggingface.co/AtomicChat/Qwen3.8-27B-GGUF/resolve/main/btn_x.png" width="108" alt="X"></a>
+</div>
+<ul style="margin: 0 0 12px 0;">
+  <li>For image input, we tested <a href="https://huggingface.co/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_XXS/NemoChonk-Nano-95B-A7B-Preview-IQ2_XXS.gguf">IQ2_XXS (28.95 GB)</a> and <a href="https://huggingface.co/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-IQ2_M/NemoChonk-Nano-95B-A7B-Preview-IQ2_M.gguf">IQ2_M (34.71 GB)</a> with the BF16 vision projector.</li>
+  <li>Run a single-file GGUF in <a href="https://atomic.chat/?utm_source=huggingface&utm_medium=referral&utm_campaign=hf_nemochonk_nano&utm_content=bullet_app">Atomic Chat</a> or use <a href="#run-locally">llama.cpp</a> for any of the seven builds.</li>
+  <li>Read <a href="https://atomic.chat/blog/guides/how-to-run-mistral-5-nano-locally?utm_source=huggingface&utm_medium=referral&utm_campaign=hf_nemochonk_nano&utm_content=bullet_guide">our local setup guide</a> to choose a GGUF for your GPU or Mac and configure reasoning.</li>
+</ul>
+<hr style="margin: 0 0 16px 0;">
 
 **Image and text input.** For images, download the [BF16 vision projector (3.38 GB)](https://huggingface.co/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf) separately and load it with `--mmproj`. For text alone, you only need the model weights. The torrents contain the model weights and license. [Run with images](#run-locally).
 
@@ -24,6 +39,8 @@ tags:
 | Q3_K_M | 47.57 GB | [GGUF](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-Q3_K_M/NemoChonk-Nano-95B-A7B-Preview-Q3_K_M.gguf) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-Q3_K_M.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Q3_K_M.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Q3_K_M.sha256) |
 | MXFP4_MOE | 53.38 GB | [Both shards](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/tree/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE.sha256) |
 | Q4_K_M | 59.05 GB | [Both shards](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/tree/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M) | [Torrent](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/resolve/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.torrent) · [Magnet text](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.magnet) | [SHA-256](/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/raw/main/NemoChonk-Nano-95B-A7B-Preview-Q4_K_M.sha256) |
+
+**Optional download.** [TensorFold DFlash2 drafter (1.84 GB)](#optional-tensorfold-dflash2-drafter) for compatible runtimes.
 
 **MXFP4_MOE** keeps the original packed expert weights. The remaining eligible matrices use Q8_0. **Q4_K_M** requantizes the MXFP4 experts to Q4_K and Q6_K, which makes the file larger. Both presets use no importance matrix. File sizes are decimal GB. Runtime memory also includes the context cache and compute buffers.
 
@@ -73,6 +90,22 @@ cmake --build build --target llama-server -j 8
 The command uses the official NemoChonk template included in llama.cpp to separate reasoning from the final answer. Send the image and prompt together to `/v1/chat/completions` as `image_url` and `text` content parts. For text-only use, omit `--mmproj` and its path.
 
 Without the template override, some clients display the reasoning and final answer together. For our earlier [text tests](https://github.com/ggml-org/llama.cpp/commit/56489a569ded577e5420cedb839c47f0b338a17a), we checked tensor loading and five short prompts through llama-server on each listed build, covering arithmetic, translation and factual recall. These checks cover basic operation only.
+
+## Optional TensorFold DFlash2 drafter
+
+[Download DFlash2 (1.84 GB)](https://huggingface.co/AtomicChat/NemoChonk-Nano-95B-A7B-GGUF/tree/main/dflash2) for speculative decoding with NemoChonk Nano 95B A7B Preview. The drafter proposes tokens and the main model checks them. You still need the main model weights. Speed depends on your hardware, context length and runtime.
+
+Use a runtime that explicitly supports this Nano DFlash2 checkpoint. The llama.cpp example above runs without it. To download just the drafter with the Hugging Face CLI, run
+
+```bash
+hf download AtomicChat/NemoChonk-Nano-95B-A7B-GGUF --include "dflash2/*" --local-dir .
+```
+
+The folder contains the original BF16 `model.safetensors`, `config.json` and [license](dflash2/LICENSE.md), copied unchanged from [TensorFold at revision 58774b4a](https://huggingface.co/TensorFold/NemoChonk-Nano-95B-A7B-DFlash2/tree/58774b4a72a121a0ed1dfdb33de1504649b11a3f). The GGUF torrents exclude this optional download.
+
+SHA-256 of `dflash2/model.safetensors` is `7c0a4ac72bc969c3dcef2f78ad68e23997580f71423c361c5f7cb50af8c071e1`.
+
+Mistral 5 Ecosystem Open-Weight License · 2026 - Mistral
 
 ## Conversion
 
