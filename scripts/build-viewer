@@ -805,6 +805,57 @@ def speculative(model, sizes):
     return spec
 
 
+ADAPTER_CARD_RE = re.compile(
+    r"hf download (\S+) (\S+)\s+--local-dir \.\s*\n"
+    r"llama-server -hf (\S+):(\S+) --lora-scaled (\S+):([0-9]+(?:\.[0-9]+)?)"
+)
+
+
+def adapter_file_size(file_name, have):
+    """Size metadata for one adapter file from gguf-sizes."""
+    for key in (file_name.rpartition("/")[2], sizer().tag_of(file_name)):
+        if have.get(key):
+            return {"bytes": have[key], "gib": round(have[key] / GIB, 2)}
+    return {}
+
+
+def adapter_variants(a, have):
+    """Per-quant (base repo, quant, file, scale) variants published by an adapter repo.
+
+    Reads the cached model card's calibrated per-quant commands where present and
+    merges the registry entry's own `built_on` pin so registry overrides win.
+    """
+    variants = []
+    by_key = {}
+    card_path = os.path.join(DATA, "cards", "%s.md" % a["repo"].replace("/", "_"))
+    if os.path.isfile(card_path):
+        with open(card_path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+        for repo, fn, base_repo, quant, fn2, scale_s in ADAPTER_CARD_RE.findall(text):
+            if repo != a["repo"] or fn != fn2:
+                continue
+            key = (base_repo, quant)
+            row = {"repo": base_repo, "quant": quant, "file": fn,
+                   "scale": float(scale_s)}
+            row.update(adapter_file_size(fn, have))
+            if key in by_key:
+                variants[by_key[key]] = row
+            else:
+                by_key[key] = len(variants)
+                variants.append(row)
+    on = a.get("built_on") or {}
+    if on.get("repo") and on.get("quant"):
+        key = (on["repo"], on["quant"])
+        row = {"repo": on["repo"], "quant": on["quant"], "file": a["file"],
+               "scale": a.get("scale", 1.0)}
+        row.update(adapter_file_size(a["file"], have))
+        if key in by_key:
+            variants[by_key[key]] = row
+        else:
+            variants.append(row)
+    return variants
+
+
 def adapter(model, sizes):
     """The lora an entry loads over its base's rungs, and what it weighs.
 
@@ -818,10 +869,13 @@ def adapter(model, sizes):
         return None
     have = sizes.get(a["repo"]) or {}
     out = dict(a)
-    for key in (a["file"].rpartition("/")[2], sizer().tag_of(a["file"])):
-        if have.get(key):
-            out.update(bytes=have[key], gib=round(have[key] / GIB, 2))
-            break
+    out.update(adapter_file_size(a["file"], have))
+    parent = (model.get("base") or {}).get("repo")
+    if parent:
+        out["parent"] = parent
+    variants = adapter_variants(a, have)
+    if variants:
+        out["variants"] = variants
     return out
 
 

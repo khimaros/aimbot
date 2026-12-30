@@ -122,7 +122,7 @@ runtime compatibility is derived from each engine's own tables where available:
 
 ### adapters (LoRAs)
 
-LoRA and rank-1 abliteration entries can be registered with `base: {repo: <base>, relation: adapter}` and an `adapter:` block (`repo`, `file`, `scale`, and optional `built_on`), or attached directly per host entry via `adapters:` in `models.yaml`. `aimbot generate` emits `--lora` or `--lora-scaled ${models_dir}/<repo>/<file>:<scale>` for both `llama.cpp` and `gufo` engines.
+LoRA and rank-1 abliteration entries can be registered with `base: {repo: <base>, relation: adapter}` and an `adapter:` block (`repo`, `file`, `scale`, optional `built_on`, optional `engines_not`), or attached directly per host entry via `adapters:` in `models.yaml`. `aimbot generate` emits `--lora` or `--lora-scaled ${models_dir}/<repo>/<file>:<scale>` for both `llama.cpp` and `gufo` engines. `scripts/build-viewer` links each adapter to its parent model and extracts calibrated per-quant `(file, scale)` variants from cached model cards so the operate tab offers an `adapter` selector (`none` / `hierophant` + live `scale` input), auto-selects an exact calibrated rung when toggled on, and emits the matching `hf download` and `--lora-scaled` flags for `llama-server` and `gufo serve llm`.
 
 ### modalities and validation
 

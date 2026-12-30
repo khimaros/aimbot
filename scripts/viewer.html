@@ -1676,6 +1676,7 @@ function drawModal(keepScroll) {
       // a repo row carries no quant: switching repo falls back to the quant
       // that repo pins rather than to a tag the other repo happened to have
       ops.quant = b.dataset.pickQuant || null;
+      ops.adapterScale = null;
       ops.nCpuMoe = null; ops.cpuMoe = null; ops.ngl = null; ops.cpuOffloadGb = null;
       drawModal(true);
     };
@@ -1685,10 +1686,18 @@ function drawModal(keepScroll) {
       ops.runtime = b.dataset.runtime;
       ops.repo = null;
       ops.quant = null;
+      ops.adapter = null;
+      ops.adapterScale = null;
       ops.offload = null;
       ops.nCpuMoe = null; ops.cpuMoe = null; ops.ngl = null; ops.cpuOffloadGb = null;
       drawModal(true);
     };
+  });
+  body.querySelectorAll('[data-op-adapter]').forEach(b => {
+    b.onclick = () => selectOpAdapter(m, b.dataset.opAdapter);
+  });
+  body.querySelectorAll('[data-op-adapter-scale]').forEach(inp => {
+    inp.onchange = () => setOpAdapterScale(inp.value);
   });
   body.querySelectorAll('[data-profile]').forEach(b => {
     b.onclick = () => { ops.profile = b.dataset.profile; drawModal(true); };
@@ -2923,6 +2932,7 @@ function tabOperate(m) {
   const profiles = profileNames(m);
   const rt = pickedRuntime(m);
   const repo = pickedRepo(m), pick = pickedQuant(m), profile = pickedProfile(m);
+  const activeAdapter = pickedAdapter(m, rt, pick);
   const st = opState(m, rt, pick);
   // a runtime with nothing to say builds none, and a bare heading over nothing
   // is worse than no heading
@@ -2934,12 +2944,14 @@ function tabOperate(m) {
       + ` data-runtime="${esc(r.k)}">${esc(r.k)}</button>`).join(''))
     + repoRow(m, repo, rt.gguf)
     + (rt.gguf ? quantRow(m, repo, pick) : '')
+    + adapterRow(m, rt, pick, activeAdapter)
     + (profiles.length > 0 ? pickRow('samplers', profiles.map(name =>
       `<button class="chip${name === profile ? ' on' : ''}"`
       + ` data-profile="${esc(name)}">${esc(name)}</button>`).join('')) : '')
     + offloadRow(m, rt, pick, st)
     + '</div>'
-    + opFitLine(m, rt, pick, st)
+    + opFitLine(m, rt, pick, st, activeAdapter)
+    + opAdapterBanner(m, rt, pick, activeAdapter)
     + opRequirementBanner(m, rt, pick)
     + opChatTemplateBanner(m, rt, pick)
     + readoutBlock(m, repo)
@@ -2958,6 +2970,7 @@ function tabOperate(m) {
 
   out += runtimeBlock(m, rt.gguf ? pick : null);
   out += draftBlock(m, rt.gguf ? pick : null);
+  out += adapterBlock(m, rt, pick, activeAdapter);
   return out;
 }
 
@@ -2996,9 +3009,183 @@ const VERDICT_PORT = 8477;
 const DECISION_PROFILE = 'decisions';
 const resetOps = () => ({
   runtime: null, repo: null, quant: null, profile: null,
+  adapter: null, adapterScale: null,
   offload: null, nCpuMoe: null, cpuMoe: null, ngl: null, cpuOffloadGb: null,
 });
 let ops = resetOps();
+
+function adaptersFor(m) {
+  return (D.adapters || []).filter(a => a.adapter
+    && (a.adapter.parent === m.repo || (a.base && a.base.repo === m.repo)));
+}
+
+function adapterSupportedBy(m, entry, rt) {
+  if (!rt || !rt.k) return false;
+  const okRt = servesLlama(rt)
+    || (rt.k === 'gufo' && ((m.gufo || {}).serve || {}).kind === 'llm');
+  if (!okRt) return false;
+  return !((entry.adapter && entry.adapter.engines_not) || []).includes(rt.k);
+}
+
+function adapterLabel(m, entry) {
+  const s = (entry.short || '').trim();
+  const base = (m.short || '').trim();
+  if (base && s.startsWith(base + ' ')) return s.slice(base.length + 1);
+  if (/hierophant/i.test(entry.repo || s)) return 'hierophant';
+  return s || entry.repo;
+}
+
+function adapterVariantFor(entry, pick) {
+  const a = entry.adapter || {};
+  const vars = a.variants || [];
+  if (pick) {
+    const exact = vars.find(v => v.repo === pick.repo && v.quant === pick.quant);
+    if (exact) return {variant: exact, exact: true};
+  }
+  const on = a.built_on || {};
+  return {
+    variant: {
+      repo: on.repo || '',
+      quant: on.quant || '',
+      file: a.file,
+      scale: a.scale ?? 1.0,
+      gib: a.gib,
+    },
+    exact: false,
+  };
+}
+
+function pickedAdapter(m, rt, pick) {
+  if (!ops.adapter) return null;
+  const entry = adaptersFor(m).find(a => a.repo === ops.adapter);
+  if (!entry || !adapterSupportedBy(m, entry, rt)) return null;
+  const {variant, exact} = adapterVariantFor(entry, pick);
+  const defaultScale = variant.scale ?? (entry.adapter || {}).scale ?? 1.0;
+  const scale = ops.adapterScale != null ? ops.adapterScale : defaultScale;
+  return {entry, variant, exact, scale, defaultScale};
+}
+
+function matchingRungForAdapter(m, entry) {
+  const a = entry.adapter || {};
+  const vars = a.variants || [];
+  const loadable = rungsUnder(m);
+  const hits = loadable.filter(c => vars.some(v => v.repo === c.repo && v.quant === c.quant));
+  if (hits.length) return bestOf(m, hits) || hits[0];
+  const on = a.built_on || {};
+  return loadable.find(c => c.repo === on.repo && (!on.quant || c.quant === on.quant)) || null;
+}
+
+function selectOpAdapter(m, repoKey) {
+  ops.adapter = repoKey || null;
+  ops.adapterScale = null;
+  if (ops.adapter) {
+    const entry = adaptersFor(m).find(a => a.repo === ops.adapter);
+    const pick = pickedQuant(m);
+    if (entry && !adapterVariantFor(entry, pick).exact) {
+      const target = matchingRungForAdapter(m, entry);
+      if (target) {
+        ops.repo = target.repo;
+        ops.quant = target.quant;
+        ops.nCpuMoe = null; ops.cpuMoe = null; ops.ngl = null; ops.cpuOffloadGb = null;
+      }
+    }
+  }
+  drawModal(true);
+}
+
+function setOpAdapterScale(val) {
+  const n = parseFloat(val);
+  if (!Number.isFinite(n) || n < 0) return;
+  ops.adapterScale = Math.round(n * 1000) / 1000;
+  drawModal(true);
+}
+
+function adapterRow(m, rt, pick, active) {
+  const avail = adaptersFor(m).filter(a => adapterSupportedBy(m, a, rt));
+  if (!avail.length) return '';
+  const chips = [
+    `<button class="chip${!active ? ' on' : ''}" data-op-adapter=""`
+      + ' data-help="serve the base weights with no LoRA adapter">none</button>',
+  ];
+  avail.forEach(entry => {
+    const on = !!(active && active.entry.repo === entry.repo);
+    const label = adapterLabel(m, entry);
+    const info = adapterVariantFor(entry, pick);
+    const onPin = (entry.adapter || {}).built_on || {};
+    const vars = (entry.adapter || {}).variants || [];
+    let hint = '';
+    if (!on && !info.exact && onPin.quant) {
+      hint = vars.length > 1 ? ` (${onPin.repo.split('/')[0]})` : ` (${onPin.quant})`;
+    }
+    const help = vars.length > 1
+      ? `${entry.adapter.repo}: ${vars.length} per-quant LoRA files calibrated for ${onPin.repo}`
+      : `${entry.adapter.repo}: LoRA built on ${onPin.repo}:${onPin.quant}`
+        + ` (scale ${entry.adapter.scale ?? 1})`;
+    chips.push(`<button class="chip${on ? ' on' : ''}" data-op-adapter="${esc(entry.repo)}"`
+      + ` data-help="${esc(help)}">${esc(label)}`
+      + (hint ? ` <span class="faint">${esc(hint)}</span>` : '') + '</button>');
+  });
+  if (active) {
+    chips.push('<label class="op-num" data-help="LoRA scaling factor passed to --lora-scaled">'
+      + `scale <input type="number" step="0.01" min="0" max="3" value="${active.scale}"`
+      + ' data-op-adapter-scale></label>');
+  }
+  return pickRow('adapter', chips.join(''));
+}
+
+function opAdapterBanner(m, rt, pick, active) {
+  if (!active || active.exact) return '';
+  const a = active.entry.adapter || {};
+  const on = a.built_on || {};
+  const target = matchingRungForAdapter(m, active.entry);
+  const pin = on.repo + (on.quant ? ':' + on.quant : '');
+  const vars = a.variants || [];
+  const scope = vars.length > 1
+    ? `${vars.length} quants in <code>${esc(on.repo)}</code>`
+    : `<code>${esc(pin)}</code>`;
+  const btn = target
+    ? ` <button class="chip" data-pick-repo="${esc(target.repo)}"`
+      + ` data-pick-quant="${esc(target.quant)}">switch to ${esc(target.quant)}</button>`
+    : '';
+  return '<div class="op-req"><b>adapter quant mismatch:</b> '
+    + `${esc(adapterLabel(m, active.entry))} LoRA was calibrated for ${scope} -- `
+    + `on another file the edit is approximate and unmeasured.${btn}</div>`;
+}
+
+function adapterBlock(m, rt, pick, active) {
+  const avail = adaptersFor(m);
+  if (!avail.length) return '';
+  const rows = [];
+  avail.forEach(entry => {
+    const a = entry.adapter || {};
+    const vars = a.variants || [];
+    const isOn = !!(active && active.entry.repo === entry.repo);
+    const info = isOn ? active : adapterVariantFor(entry, pick);
+    const scale = isOn ? active.scale : (info.variant.scale ?? a.scale ?? 1);
+    const gibSz = info.variant.gib ?? a.gib;
+    const on = a.built_on || {};
+    const notRt = (a.engines_not || []).length
+      ? ` <span class="sub">(not ${(a.engines_not || []).join(', ')})</span>` : '';
+    rows.push([esc(adapterLabel(m, entry)),
+      out_link('https://huggingface.co/' + a.repo, a.repo)
+      + ` <code>${esc(info.variant.file)}</code>`
+      + ` <span class="sub">scale ${scale}</span>`
+      + (gibSz ? ` <span class="sub">(${gib(gibSz)} gib)</span>` : '')
+      + notRt]);
+    if (vars.length > 1) {
+      rows.push(['calibrated for', `${vars.length} quants in <code>${esc(on.repo)}</code>`]);
+    } else if (on.repo) {
+      rows.push(['calibrated for',
+        `<code>${esc(on.repo + (on.quant ? ':' + on.quant : ''))}</code>`]);
+    }
+    if (Array.isArray(a.note) && a.note.length) {
+      rows.push(['notes', `<span class="dim">${proseHtml(a.note, m)}</span>`]);
+    }
+  });
+  return '<h3>available adapters (LoRA)</h3><table><tbody>'
+    + rows.map(([k, v]) => `<tr><th class="nw">${k}</th><td>${v}</td></tr>`).join('')
+    + '</tbody></table>';
+}
 
 // approximate bf16 checkpoint size for non-gguf runtimes (vllm) so offload
 // calculations (--cpu-offload-gb) work even when no gguf rung is selected.
@@ -3211,7 +3398,7 @@ function resetOpOffload() {
   drawModal(true);
 }
 
-function opFitLine(m, rt, pick, st) {
+function opFitLine(m, rt, pick, st, activeAdapter) {
   if (!st.pRung || !st.p) return '';
   const p = st.p;
   const parts = [];
@@ -3219,6 +3406,9 @@ function opFitLine(m, rt, pick, st) {
     parts.push(`${gib(p.vramGib)} gib vram + ${gib(p.ramGib)} gib sys ram`);
   } else {
     parts.push(`${gib(p.vramGib)} gib vram`);
+  }
+  if (activeAdapter && activeAdapter.variant.gib > 0) {
+    parts.push(`+${gib(activeAdapter.variant.gib)} gib lora`);
   }
   if (p.nvmeGib > 0) parts.push(`${gib(p.nvmeGib)} gib nvme (lookup)`);
   if (p.expsNvmeGib > 0) parts.push(`${gib(p.expsNvmeGib)} gib nvme (moe lru)`);
@@ -3485,6 +3675,18 @@ const roleFlags = (k, m, pick) => {
     if (st.cpuOffloadGb > 0) base.cpu_offload_gb = st.cpuOffloadGb;
   } else if (k === 'stable-diffusion.cpp') {
     if (st.offloadToCpu) base.offload_to_cpu = true;
+  }
+  const activeAdapter = pickedAdapter(m, rt, pick);
+  if (activeAdapter) {
+    base.lora = {
+      repo: activeAdapter.entry.adapter.repo,
+      file: activeAdapter.variant.file,
+      scale: activeAdapter.scale,
+    };
+    if (!activeAdapter.exact) {
+      const on = activeAdapter.entry.adapter.built_on || {};
+      base.lora.mismatch = on.repo + (on.quant ? ':' + on.quant : '');
+    }
   }
   return base;
 };

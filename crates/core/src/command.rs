@@ -212,6 +212,49 @@ fn chat_template_of(m: &Value, pick: Option<&Value>) -> Option<String> {
     None
 }
 
+struct LoraSpec {
+    repo: String,
+    file: String,
+    scale: Option<f64>,
+    mismatch: Option<String>,
+}
+
+impl LoraSpec {
+    fn download_cmd(&self) -> String {
+        format!("hf download {} {} --local-dir .", self.repo, self.file)
+    }
+
+    fn flag(&self) -> String {
+        match self.scale {
+            Some(s) => format!("--lora-scaled {}:{}", self.file, crate::py::g(s)),
+            None => format!("--lora {}", self.file),
+        }
+    }
+}
+
+fn lora_flag_spec(m: &Value, role_flags: &Value) -> Option<LoraSpec> {
+    let raw = match role_flags.get("lora") {
+        Some(v) => v,
+        None => get(m, "adapter"),
+    };
+    if !truthy(raw) {
+        return None;
+    }
+    let repo = get(raw, "repo").as_str().filter(|s| !s.is_empty())?;
+    let file = get(raw, "file").as_str().filter(|s| !s.is_empty())?;
+    let scale = num(get(raw, "scale")).filter(|s| s.is_finite() && *s >= 0.0);
+    let mismatch = get(raw, "mismatch")
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    Some(LoraSpec {
+        repo: repo.to_string(),
+        file: file.to_string(),
+        scale,
+        mismatch,
+    })
+}
+
 fn llama_command(
     m: &Value,
     pick: Option<&Value>,
@@ -253,6 +296,16 @@ fn llama_command(
         cmd.push(format!("-ngl {}", ngl));
     }
     let mut notes: Vec<String> = Vec::new();
+    if let Some(lora) = lora_flag_spec(m, role_flags) {
+        if let Some(ref mis) = lora.mismatch {
+            notes.push(format!(
+                "# warning: LoRA was built for {}; approximate on other quants",
+                mis
+            ));
+        }
+        notes.push(lora.download_cmd());
+        cmd.push(lora.flag());
+    }
     if let Some(req) = runtime_requirement_note(m, pick, rt_k) {
         notes.push(req);
     }
@@ -527,7 +580,7 @@ fn gufo_cache_path(w: &Value) -> String {
     parts.join("/")
 }
 
-fn gufo_command(m: &Value, pick: Option<&Value>) -> Value {
+fn gufo_command(m: &Value, pick: Option<&Value>, role_flags: &Value) -> Value {
     let g = get(m, "gufo");
     let rung = list(get(g, "rungs"))
         .iter()
@@ -581,7 +634,7 @@ fn gufo_command(m: &Value, pick: Option<&Value>) -> Value {
         }
         _ => None,
     };
-    let notes: Vec<String> = if truthy(get(w, "repo")) {
+    let mut notes: Vec<String> = if truthy(get(w, "repo")) {
         let mut dl = vec!["hf download".to_string(), js_show(get(w, "repo"))];
         if let Some(f) = get(w, "file").as_str().filter(|s| !s.is_empty()) {
             dl.push(f.to_string());
@@ -620,6 +673,18 @@ fn gufo_command(m: &Value, pick: Option<&Value>) -> Value {
     }
     if let (Some(df), Some(d)) = (draft_flag, draft) {
         cmd.push(format!("--{} {}", df, gufo_cache_path(d)));
+    }
+    if kind == "llm"
+        && let Some(lora) = lora_flag_spec(m, role_flags)
+    {
+        if let Some(ref mis) = lora.mismatch {
+            notes.push(format!(
+                "# warning: LoRA was built for {}; approximate on other quants",
+                mis
+            ));
+        }
+        notes.push(lora.download_cmd());
+        cmd.push(lora.flag());
     }
     let label = if truthy(serve) {
         format!("gufo serve {}, on its own guide", kind)
@@ -675,7 +740,7 @@ pub fn build(
             json!({"label": "TTS.cpp", "text": text})
         }
         "audio.cpp" => audiocpp_command(m),
-        "gufo" => gufo_command(m, pick),
+        "gufo" => gufo_command(m, pick, role_flags),
         "vllm" => {
             let mut cmd = vec![format!("vllm serve {}", js_show(get(m, "repo")))];
             let ctx_override = role_flags
@@ -853,6 +918,70 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .contains("--hf-repo-draft drafter/Model-GGUF:mtp:Q4_0")
+        );
+    }
+
+    #[test]
+    fn llama_and_gufo_emit_lora_download_and_scaled_flag() {
+        let m = json!({
+            "repo": "Qwen/Qwen4-35B-A3B",
+            "repos": [],
+            "facts": {"context_native": 131072},
+            "sampling": {"thinking": {"temp": 1.0}},
+            "gufo": {
+                "serve": {"kind": "llm", "flags": ["model"]},
+                "rungs": [{"repo": "unsloth/Qwen4-35B-A3B-GGUF", "quant": "Q8_0", "file": "m-Q8_0.gguf"}],
+                "weights": [{"repo": "unsloth/Qwen4-35B-A3B-GGUF", "file": "m-Q8_0.gguf", "revision": "abc123"}]
+            }
+        });
+        let pick = json!({"repo": "unsloth/Qwen4-35B-A3B-GGUF", "quant": "Q8_0"});
+        let lora = json!({
+            "lora": {
+                "repo": "khimaros/unsloth-Qwen4-35B-A3B-hierophant-LoRA-GGUF",
+                "file": "Qwen4-35B-A3B-hierophant-Q8_0.gguf",
+                "scale": 1.07
+            }
+        });
+        let llama_out = build(
+            &m,
+            &json!({"k": "llama.cpp"}),
+            Some(&pick),
+            "thinking",
+            &lora,
+        );
+        let ltxt = llama_out["text"].as_str().unwrap();
+        assert!(ltxt.contains("hf download khimaros/unsloth-Qwen4-35B-A3B-hierophant-LoRA-GGUF Qwen4-35B-A3B-hierophant-Q8_0.gguf --local-dir ."));
+        assert!(ltxt.contains("--lora-scaled Qwen4-35B-A3B-hierophant-Q8_0.gguf:1.07"));
+        assert!(!ltxt.contains("# warning: LoRA"));
+
+        let gufo_out = build(&m, &json!({"k": "gufo"}), Some(&pick), "thinking", &lora);
+        let gtxt = gufo_out["text"].as_str().unwrap();
+        assert!(gtxt.contains("hf download khimaros/unsloth-Qwen4-35B-A3B-hierophant-LoRA-GGUF Qwen4-35B-A3B-hierophant-Q8_0.gguf --local-dir ."));
+        assert!(gtxt.contains("--lora-scaled Qwen4-35B-A3B-hierophant-Q8_0.gguf:1.07"));
+
+        let vllm_out = build(&m, &json!({"k": "vllm"}), None, "", &lora);
+        assert!(!vllm_out["text"].as_str().unwrap().contains("--lora"));
+
+        let mis = json!({
+            "lora": {
+                "repo": "khimaros/unsloth-Qwen4-35B-A3B-hierophant-LoRA-GGUF",
+                "file": "Qwen4-35B-A3B-hierophant-Q8_0.gguf",
+                "scale": 1.07,
+                "mismatch": "unsloth/Qwen4-35B-A3B-GGUF:Q8_0"
+            }
+        });
+        let mis_out = build(
+            &m,
+            &json!({"k": "llama.cpp"}),
+            Some(&pick),
+            "thinking",
+            &mis,
+        );
+        assert!(
+            mis_out["text"]
+                .as_str()
+                .unwrap()
+                .contains("# warning: LoRA was built for unsloth/Qwen4-35B-A3B-GGUF:Q8_0")
         );
     }
 }

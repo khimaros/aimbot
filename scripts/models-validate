@@ -354,7 +354,7 @@ def check_base(b, where, keys, f):
 # the rungs are the base's, which is why the entry's repos must be too, and
 # `built_on` pins the rung the factors were computed from: the edit is exact
 # only on the weights it read, and a pin says which those were
-ADAPTER_FIELDS = {"repo", "file", "scale", "built_on", "note"}
+ADAPTER_FIELDS = {"repo", "file", "scale", "built_on", "note", "engines_not"}
 ADAPTER_BUILT_ON_FIELDS = {"repo", "quant"}
 # llama.cpp's common/arg.cpp splits `--lora-scaled` on `,` into adapters and
 # each of those on `:` into exactly a path and a scale
@@ -384,6 +384,11 @@ def check_adapter(m, where, models, f):
                               or scale <= 0):
         f.add(where, "adapter.scale %r must be a positive number, what --lora-scaled takes"
               % (scale,))
+    enot = a.get("engines_not")
+    if enot is not None:
+        if not isinstance(enot, list) or not all(isinstance(e, str) and e in ENGINES for e in enot):
+            f.add(where, "adapter.engines_not %r must be a list of known engines (%s)"
+                  % (enot, ", ".join(ENGINES)))
     b = m.get("base") or {}
     if b.get("relation") != "adapter":
         f.add(where, "an adapter entry says `base: {repo: ..., relation: adapter}`, "

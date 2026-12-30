@@ -5976,6 +5976,99 @@ test('operate tab scales --spec-draft-n-max to selected hardware preset', () => 
   eq(nNoFlops, 15, 'without flops, operate tab falls back to block ceiling 15');
   RESET();
 });
+
+test('operate tab selects hierophant LoRA when available and emits matching flags', () => {
+  RESET();
+  // 1. Multi-quant hierophant adapter (Qwen4-35B-A3B: 23 per-quant calibrated files)
+  const q4 = model('qwen4 35b a3b');
+  const q4Adapters = adaptersFor(q4);
+  eq(q4Adapters.length, 1, 'qwen4 35b a3b has one linked hierophant adapter');
+  const q4Entry = q4Adapters[0];
+  ok((q4Entry.adapter.variants || []).length >= 20,
+     'qwen4 hierophant carries per-quant calibrated variants, got '
+     + (q4Entry.adapter.variants || []).length);
+
+  openModel(q4.repo, 'operate');
+  ops.runtime = 'llama.cpp';
+  ops.repo = 'unsloth/Qwen4-35B-A3B-GGUF';
+  ops.quant = 'Q8_0';
+  const htmlOff = tabOperate(q4);
+  ok(htmlOff.includes('data-op-adapter="khimaros/unsloth-Qwen4-35B-A3B-hierophant-LoRA-GGUF"'),
+     'operate tab offers hierophant adapter chip');
+  ok(!snippets(q4)[0].text.includes('--lora-scaled'),
+     'base command omits --lora-scaled until adapter is selected');
+
+  selectOpAdapter(q4, q4Entry.repo);
+  const cmdQ8 = snippets(q4)[0].text;
+  ok(cmdQ8.includes('hf download khimaros/unsloth-Qwen4-35B-A3B-hierophant-LoRA-GGUF '
+                    + 'Qwen4-35B-A3B-hierophant-Q8_0.gguf --local-dir .'),
+     'selecting hierophant emits hf download line for Q8_0: ' + cmdQ8);
+  ok(cmdQ8.includes('--lora-scaled Qwen4-35B-A3B-hierophant-Q8_0.gguf:1.07'),
+     'selecting hierophant emits calibrated scale 1.07 for Q8_0: ' + cmdQ8);
+
+  // switching to another calibrated quant updates both filename and calibrated scale
+  ops.quant = 'UD-Q6_K_XL';
+  ops.adapterScale = null;
+  const cmdQ6 = snippets(q4)[0].text;
+  ok(cmdQ6.includes('--lora-scaled Qwen4-35B-A3B-hierophant-UD-Q6_K_XL.gguf:1.15'),
+     'switching quant updates LoRA file and scale to UD-Q6_K_XL:1.15: ' + cmdQ6);
+
+  // user-adjusted scale overrides default calibrated scale
+  setOpAdapterScale('0.85');
+  ok(snippets(q4)[0].text.includes('--lora-scaled Qwen4-35B-A3B-hierophant-UD-Q6_K_XL.gguf:0.85'),
+     'custom adapter scale overrides calibrated default');
+
+  // gufo LLM also emits --lora-scaled for Qwen4-35B-A3B
+  ops.runtime = 'gufo';
+  ops.repo = 'unsloth/Qwen4-35B-A3B-GGUF';
+  ops.quant = 'UD-Q8_K_XL';
+  ops.adapter = q4Entry.repo;
+  ops.adapterScale = null;
+  const gufoTxt = snippets(q4)[0].text;
+  ok(gufoTxt.includes('--lora-scaled Qwen4-35B-A3B-hierophant-UD-Q8_K_XL.gguf:0.96'),
+     'gufo serve llm emits matching --lora-scaled for UD-Q8_K_XL: ' + gufoTxt);
+
+  // vllm hides GGUF LoRA controls and never emits --lora-scaled
+  ops.runtime = 'vllm';
+  ok(!tabOperate(q4).includes('data-op-adapter='), 'vllm does not offer GGUF LoRA chips');
+  ok(!snippets(q4)[0].text.includes('--lora'), 'vllm never emits --lora flags');
+
+  // 2. Auto-switching to exact built_on rung when clicking hierophant from another repo/quant
+  const ds = model('deepseek v4.1 flash 1214');
+  openModel(ds.repo, 'operate');
+  ops.runtime = 'llama.cpp';
+  ops.repo = 'unsloth/DeepSeek-V4.1-Flash-1214-GGUF';
+  ops.quant = 'UD-Q2_K_XL';
+  selectOpAdapter(ds, adaptersFor(ds)[0].repo);
+  eq(ops.quant, 'UD-IQ2_XXS',
+     'selecting single-quant hierophant auto-switches to built_on quant UD-IQ2_XXS');
+  ok(snippets(ds)[0].text.includes('--lora-scaled DeepSeek-V4.1-Flash-1214-hierophant-UD-IQ2_XXS.gguf:1.01'),
+     'auto-switched deepseek command emits exact calibrated LoRA');
+
+  // manually switching away from the exact quant surfaces a mismatch warning
+  ops.quant = 'UD-Q2_K_XL';
+  ok(tabOperate(ds).includes('adapter quant mismatch'),
+     'switching away from calibrated quant shows mismatch banner');
+  ok(snippets(ds)[0].text.includes('# warning: LoRA was built for'),
+     'mismatched command carries warning note');
+
+  // 3. Qwen3.8-Flash-Next hierophant is llama.cpp-only (engines_not: [gufo])
+  const q38 = model('qwen3.8 flash next');
+  openModel(q38.repo, 'operate');
+  ops.runtime = 'gufo';
+  ok(!tabOperate(q38).includes('data-op-adapter='),
+     'qwen3.8 flash next hierophant is hidden under gufo (targets ffn_down_exps)');
+  ops.runtime = 'llama.cpp';
+  ok(tabOperate(q38).includes('data-op-adapter='),
+     'qwen3.8 flash next hierophant is offered under llama.cpp');
+
+  // 4. Models without adapters never show the adapter row
+  const m5 = model('mistral 5 nano');
+  openModel(m5.repo, 'operate');
+  ok(!tabOperate(m5).includes('data-op-adapter='),
+     'models with no registered adapters show no adapter picker');
+  RESET();
+});
 """
 
 
