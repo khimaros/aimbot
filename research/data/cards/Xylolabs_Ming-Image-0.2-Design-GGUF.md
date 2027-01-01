@@ -21,7 +21,7 @@ tags:
 <h1>Ming-Image-0.2-Design GGUF</h1>
 </div>
 
-The [Ming-Image-0.2-Design](https://huggingface.co/inclusionAI/Ming-Image-0.2-Design) GGUF files run in stable-diffusion.cpp and ComfyUI. The 11.82 GB `Q4_K_M` text encoder scores 17/18 on quoted text versus 13/18 for Abiray at 11.98 GB.
+The [Ming-Image-0.2-Design](https://huggingface.co/inclusionAI/Ming-Image-0.2-Design) GGUF files run in stable-diffusion.cpp and ComfyUI. The 11.82 GB `Q4_K_M` text encoder scores 17/18 on quoted text.
 
 [Model Zoo run guide](https://modelzoo.xylolabs.com/m/ming-image-0.2-design-gguf/)
 

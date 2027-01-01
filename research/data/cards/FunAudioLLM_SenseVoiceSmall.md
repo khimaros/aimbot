@@ -28,9 +28,15 @@ tags:
 
 **Commercial use is permitted** under the [FunASR Model License v1.1 and SenseVoiceSmall clarification](https://github.com/QwenAudio/SenseVoice/blob/995f3f014d60436dd3f0272b1cad4daa6a46d35c/MODEL_LICENSE.md). You may run the model on devices or servers, redistribute original or converted weights and keep fine-tuned weights private. Credit the source and authors and retain the SenseVoiceSmall name.
 
-[Edit saved captions on a 9-second video](https://funaudiollm-sensevoice-web.static.hf.space/?demo=video) · [Edit a stereo transcript with left and right labels](https://funaudiollm-sensevoice-web.static.hf.space/?demo=stereo) · Both previews use saved captions. No model download.
+[Edit saved captions on a 9-second video](https://www.funasr.com/tools/sensevoice/?demo=video) · [Edit a stereo transcript with left and right labels](https://www.funasr.com/tools/sensevoice/?demo=stereo) · Both previews use saved captions. No model download.
 
-**[Caption audio and video in your browser](https://funaudiollm-sensevoice-web.static.hf.space/)** · Try the sample or drop a clip (up to 5 minutes and 32 MB). Correct the text and save TXT, SRT or WebVTT. Files stay on your device. The first transcription downloads about 256 MB. [Formats and self-hosting](https://github.com/QwenAudio/SenseVoice/blob/main/web/README.md).
+**[Caption audio and video in your browser](https://www.funasr.com/tools/sensevoice/)** · [Hugging Face mirror](https://funaudiollm-sensevoice-web.static.hf.space/) · Try the sample or drop a clip (up to 5 minutes and 32 MB). Correct the text and save TXT, SRT or WebVTT. Files stay on your device. The first transcription downloads about 256 MB. [Formats and self-hosting](https://github.com/QwenAudio/SenseVoice/blob/main/web/README.md).
+
+[**Can you hear the place name?**](https://www.funasr.com/en/blog/speech-30-days/day-01.html) Listen to six seconds of Mandarin and check the browser transcript. [Run the same clip in Colab](https://colab.research.google.com/github/QwenAudio/SenseVoice/blob/main/examples/first_transcript.ipynb) or [view the notebook](https://github.com/QwenAudio/SenseVoice/blob/main/examples/first_transcript.ipynb) to explore the raw tags and download the text.
+
+[Watch the 24-second offline demo](https://www.funasr.com/downloads/sensevoice/1a8d6c268544/transcribe-and-save.mp4) · [Download the ZIP (245 MB)](https://www.funasr.com/en/docs/sensevoice-offline.html)
+
+Extract the entire ZIP and open `index.html` in desktop Chrome. You can disconnect before the first transcription. The demo shows how to save the result as SRT and reopen it for editing.
 
 [Try SenseVoice on CPU](https://huggingface.co/spaces/FunAudioLLM/SenseVoice) · [SenseVoice on GitHub](https://github.com/QwenAudio/SenseVoice) · [Local HTTP server](https://github.com/QwenAudio/SenseVoice/blob/main/README.md#deployment-with-fastapi) · [Fine-tuning](https://github.com/QwenAudio/SenseVoice/blob/main/README.md#finetune)
 
@@ -72,6 +78,8 @@ print(rich_transcription_postprocess(result["text"]))
 ```
 
 The demo selects `language="en"` for this clip. The raw result starts with `<|en|>` and the formatted text begins with “The tribal chieftain”. To try Korean, switch to `ko.mp3` and set `language="ko"`. For your own recording, set `audio = "speech.wav"`. Use `language="auto"` if you don’t know the language.
+
+To compare with Day 1, save the lesson recording as `day-01.wav` in your working directory. Replace the two lines before `model.generate` with `audio = "day-01.wav"` and `language = "auto"`. Look for `滨海新区` (Binhai New Area) in the formatted text. Punctuation may differ.
 
 **Run offline.** With the packages installed, run `hf download FunAudioLLM/SenseVoiceSmall --local-dir sv-model` once while online. You can then disconnect and run `python sv-model/demo.py` to transcribe the English sample. For your own short clip, set `model="./sv-model"` in the example above. For recordings over 30 seconds, use the VAD example below with the same model path and point `vad_model` to your downloaded FSMN-VAD folder.
 

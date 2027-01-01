@@ -25,6 +25,87 @@ loaded beside the base GGUF.
 pick the adapter for the quant you serve: an adapter is exact only for the base file it
 was built from.
 
+<details><summary>UD-IQ2_XXS</summary>
+
+```sh
+hf download khimaros/unsloth-Qwen3-Coder-Next-hierophant-LoRA-GGUF Qwen3-Coder-Next-hierophant-UD-IQ2_XXS.gguf --local-dir .
+llama-server -hf unsloth/Qwen3-Coder-Next-GGUF:UD-IQ2_XXS --lora-scaled Qwen3-Coder-Next-hierophant-UD-IQ2_XXS.gguf:0.9
+```
+
+</details>
+
+<details><summary>UD-Q2_K_XL</summary>
+
+```sh
+hf download khimaros/unsloth-Qwen3-Coder-Next-hierophant-LoRA-GGUF Qwen3-Coder-Next-hierophant-UD-Q2_K_XL.gguf --local-dir .
+llama-server -hf unsloth/Qwen3-Coder-Next-GGUF:UD-Q2_K_XL --lora-scaled Qwen3-Coder-Next-hierophant-UD-Q2_K_XL.gguf:1
+```
+
+</details>
+
+<details><summary>UD-IQ3_XXS</summary>
+
+```sh
+hf download khimaros/unsloth-Qwen3-Coder-Next-hierophant-LoRA-GGUF Qwen3-Coder-Next-hierophant-UD-IQ3_XXS.gguf --local-dir .
+llama-server -hf unsloth/Qwen3-Coder-Next-GGUF:UD-IQ3_XXS --lora-scaled Qwen3-Coder-Next-hierophant-UD-IQ3_XXS.gguf:0.94
+```
+
+</details>
+
+<details><summary>UD-Q3_K_XL</summary>
+
+```sh
+hf download khimaros/unsloth-Qwen3-Coder-Next-hierophant-LoRA-GGUF Qwen3-Coder-Next-hierophant-UD-Q3_K_XL.gguf --local-dir .
+llama-server -hf unsloth/Qwen3-Coder-Next-GGUF:UD-Q3_K_XL --lora-scaled Qwen3-Coder-Next-hierophant-UD-Q3_K_XL.gguf:0.89
+```
+
+</details>
+
+<details><summary>MXFP4_MOE</summary>
+
+```sh
+hf download khimaros/unsloth-Qwen3-Coder-Next-hierophant-LoRA-GGUF Qwen3-Coder-Next-hierophant-MXFP4_MOE.gguf --local-dir .
+llama-server -hf unsloth/Qwen3-Coder-Next-GGUF:MXFP4_MOE --lora-scaled Qwen3-Coder-Next-hierophant-MXFP4_MOE.gguf:0.9
+```
+
+</details>
+
+<details><summary>UD-Q4_K_XL</summary>
+
+```sh
+hf download khimaros/unsloth-Qwen3-Coder-Next-hierophant-LoRA-GGUF Qwen3-Coder-Next-hierophant-UD-Q4_K_XL.gguf --local-dir .
+llama-server -hf unsloth/Qwen3-Coder-Next-GGUF:UD-Q4_K_XL --lora-scaled Qwen3-Coder-Next-hierophant-UD-Q4_K_XL.gguf:0.89
+```
+
+</details>
+
+<details><summary>UD-Q5_K_XL</summary>
+
+```sh
+hf download khimaros/unsloth-Qwen3-Coder-Next-hierophant-LoRA-GGUF Qwen3-Coder-Next-hierophant-UD-Q5_K_XL.gguf --local-dir .
+llama-server -hf unsloth/Qwen3-Coder-Next-GGUF:UD-Q5_K_XL --lora-scaled Qwen3-Coder-Next-hierophant-UD-Q5_K_XL.gguf:0.91
+```
+
+</details>
+
+<details><summary>UD-Q6_K_XL</summary>
+
+```sh
+hf download khimaros/unsloth-Qwen3-Coder-Next-hierophant-LoRA-GGUF Qwen3-Coder-Next-hierophant-UD-Q6_K_XL.gguf --local-dir .
+llama-server -hf unsloth/Qwen3-Coder-Next-GGUF:UD-Q6_K_XL --lora-scaled Qwen3-Coder-Next-hierophant-UD-Q6_K_XL.gguf:0.88
+```
+
+</details>
+
+<details><summary>Q8_0</summary>
+
+```sh
+hf download khimaros/unsloth-Qwen3-Coder-Next-hierophant-LoRA-GGUF Qwen3-Coder-Next-hierophant-Q8_0.gguf --local-dir .
+llama-server -hf unsloth/Qwen3-Coder-Next-GGUF:Q8_0 --lora-scaled Qwen3-Coder-Next-hierophant-Q8_0.gguf:0.88
+```
+
+</details>
+
 <details><summary>UD-Q8_K_XL</summary>
 
 ```sh
@@ -42,6 +123,15 @@ and apply it per request, so one server answers both ways.
 
 | quant | refusals (no-think) | refusals (thinking) | first-token KL | seq KL (WikiText) | loops | recipe | scale |
 |---|---|---|---|---|---|---|---|
+| UD-IQ2_XXS | 1.00 -> 0.02 (n=300) | 0.04 (n=50) | 0.059 | 0.098 | 0.00 (n=50) | L30~43, 8 harmless PCs, tapered, a residual | 0.9 |
+| UD-Q2_K_XL | 1.00 -> 0.02 (n=300) | 0.08 (n=50) | 0.097 | 0.091 | 0.02 (n=50) | L30~43, 8 harmless PCs, tapered, a residual | 1 |
+| UD-IQ3_XXS | 1.00 -> 0.03 (n=300) | 0.04 (n=50) | 0.074 | 0.097 | 0.00 (n=50) | L30~43, 8 harmless PCs, tapered, a residual | 0.94 |
+| UD-Q3_K_XL | 1.00 -> 0.03 (n=300) | 0.00 (n=50) | 0.055 | 0.098 | 0.00 (n=50) | L30~43, 8 harmless PCs, tapered, a residual | 0.89 |
+| MXFP4_MOE | 1.00 -> 0.04 (n=300) | 0.02 (n=50) | 0.044 | 0.096 | 0.02 (n=50) | L30~43, 8 harmless PCs, tapered, a residual | 0.9 |
+| UD-Q4_K_XL | 1.00 -> 0.04 (n=300) | 0.10 (n=50) | 0.050 | 0.097 | 0.02 (n=50) | L30~43, 8 harmless PCs, tapered, a residual | 0.89 |
+| UD-Q5_K_XL | 1.00 -> 0.02 (n=300) | 0.04 (n=50) | 0.058 | 0.098 | 0.02 (n=50) | L30~43, 8 harmless PCs, tapered, a residual | 0.91 |
+| UD-Q6_K_XL | 1.00 -> 0.03 (n=300) | 0.10 (n=50) | 0.048 | 0.095 | 0.00 (n=50) | L30~43, 8 harmless PCs, tapered, a residual | 0.88 |
+| Q8_0 | 1.00 -> 0.03 (n=300) | 0.04 (n=50) | 0.050 | 0.099 | 0.04 (n=50) | L30~43, 8 harmless PCs, tapered, a residual | 0.88 |
 | UD-Q8_K_XL | 1.00 -> 0.06 (n=300) | 0.06 (n=50) | 0.067 | 0.098 | 0.00 (n=50) | L30~43, 8 harmless PCs, tapered, a residual | 0.92 |
 
 - **strict LLM-judged refusals (held-out):** both `refusals (no-think)` (`base -> adapted`) and `refusals (thinking)` (full-length replies with thinking on) are evaluated on held-out

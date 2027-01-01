@@ -27,7 +27,7 @@ tags:
     <ul style="margin: 0;">
     <li><b>Dec 28 update:</b> New Dynamic v3.5 quants with higher accuracy and 10-20% less reasoning vs other quants. Redownload for the improvements. <a href="https://unsloth.ai/docs/basics/dynamic-3.0-ggufs">See benchmarks</a></li>    <li>Qwen4’s Engram offloads to SSD, reducing RAM/VRAM use. <a href="https://github.com/unslothai/unsloth/">Unsloth Desktop</a> automates this, enabling 3-bit GGUF run on 18GB RAM. You can swap n-grams. <a href="https://unsloth.ai/docs/models/qwen4#mix-n-match-the-engram">Engram Guide</a></li>
     <li>MTP (optional) is built into every quant for faster inference. <a href="https://unsloth.ai/docs/models/qwen4#mtp-speculative-decoding">Read MTP Guide</a></li>
-    <li>To run, use <a href="https://unsloth.ai/docs/desktop">Unsloth Desktop</a> app or llama.cpp. See Qwen4-35B-A3B running in Unsloth Desktop below:</li>
+    <li>You can run Qwen4 at <b>400+ tok/s</b> via <a href="https://unsloth.ai/docs/desktop">Unsloth Desktop</a> app on a RTX 5090. See Qwen4 running in Unsloth Desktop below:</li>
     </ul>
 </div>
 

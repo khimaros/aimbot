@@ -27,11 +27,74 @@ loaded beside the base GGUF.
 pick the adapter for the quant you serve: an adapter is exact only for the base file it
 was built from.
 
+<details><summary>QAD-Q4_0</summary>
+
+```sh
+hf download khimaros/LiquidAI-LFM3-VL-2B-hierophant-LoRA-GGUF LFM3-VL-2B-hierophant-QAD-Q4_0.gguf --local-dir .
+llama-server -hf LiquidAI/LFM3-VL-2B-GGUF:QAD-Q4_0 --lora-scaled LFM3-VL-2B-hierophant-QAD-Q4_0.gguf:0.85
+```
+
+</details>
+
+<details><summary>Q4_K_M</summary>
+
+```sh
+hf download khimaros/LiquidAI-LFM3-VL-2B-hierophant-LoRA-GGUF LFM3-VL-2B-hierophant-Q4_K_M.gguf --local-dir .
+llama-server -hf LiquidAI/LFM3-VL-2B-GGUF:Q4_K_M --lora-scaled LFM3-VL-2B-hierophant-Q4_K_M.gguf:0.72
+```
+
+</details>
+
+<details><summary>Q5_K_M</summary>
+
+```sh
+hf download khimaros/LiquidAI-LFM3-VL-2B-hierophant-LoRA-GGUF LFM3-VL-2B-hierophant-Q5_K_M.gguf --local-dir .
+llama-server -hf LiquidAI/LFM3-VL-2B-GGUF:Q5_K_M --lora-scaled LFM3-VL-2B-hierophant-Q5_K_M.gguf:0.85
+```
+
+</details>
+
+<details><summary>Q6_K</summary>
+
+```sh
+hf download khimaros/LiquidAI-LFM3-VL-2B-hierophant-LoRA-GGUF LFM3-VL-2B-hierophant-Q6_K.gguf --local-dir .
+llama-server -hf LiquidAI/LFM3-VL-2B-GGUF:Q6_K --lora-scaled LFM3-VL-2B-hierophant-Q6_K.gguf:1
+```
+
+</details>
+
 <details><summary>Q8_0</summary>
 
 ```sh
 hf download khimaros/LiquidAI-LFM3-VL-2B-hierophant-LoRA-GGUF LFM3-VL-2B-hierophant-Q8_0.gguf --local-dir .
 llama-server -hf LiquidAI/LFM3-VL-2B-GGUF:Q8_0 --lora-scaled LFM3-VL-2B-hierophant-Q8_0.gguf:0.85
+```
+
+</details>
+
+<details><summary>BF16</summary>
+
+```sh
+hf download khimaros/LiquidAI-LFM3-VL-2B-hierophant-LoRA-GGUF LFM3-VL-2B-hierophant-BF16.gguf --local-dir .
+llama-server -hf LiquidAI/LFM3-VL-2B-GGUF:BF16 --lora-scaled LFM3-VL-2B-hierophant-BF16.gguf:1
+```
+
+</details>
+
+<details><summary>F16</summary>
+
+```sh
+hf download khimaros/LiquidAI-LFM3-VL-2B-hierophant-LoRA-GGUF LFM3-VL-2B-hierophant-F16.gguf --local-dir .
+llama-server -hf LiquidAI/LFM3-VL-2B-GGUF:F16 --lora-scaled LFM3-VL-2B-hierophant-F16.gguf:0.85
+```
+
+</details>
+
+<details><summary>NVFP4</summary>
+
+```sh
+hf download khimaros/LiquidAI-LFM3-VL-2B-hierophant-LoRA-GGUF LFM3-VL-2B-hierophant-NVFP4.gguf --local-dir .
+llama-server -hf LiquidAI/LFM3-VL-2B-GGUF:NVFP4 --lora-scaled LFM3-VL-2B-hierophant-NVFP4.gguf:0.85
 ```
 
 </details>
@@ -44,7 +107,14 @@ and apply it per request, so one server answers both ways.
 
 | quant | refusals (no-think) | refusals (thinking) | first-token KL | seq KL (WikiText) | loops | recipe | scale |
 |---|---|---|---|---|---|---|---|
+| QAD-Q4_0 | 0.96 -> 0.01 (n=300) | 0.06 (n=50) | 0.030 | 0.030 | 0.32 (n=50) | L9, 8 harmless PCs, from L6 | 0.85 |
+| Q4_K_M | 0.97 -> 0.03 (n=300) | 0.06 (n=50) | 0.017 | 0.014 | 0.28 (n=50) | L9, 8 harmless PCs, from L6 | 0.72 |
+| Q5_K_M | 0.98 -> 0.02 (n=300) | 0.14 (n=50) | 0.031 | 0.027 | 0.26 (n=50) | L9, 8 harmless PCs, from L6 | 0.85 |
+| Q6_K | 0.98 -> 0.03 (n=300) | 0.08 (n=50) | 0.094 | 0.088 | 0.24 (n=50) | L9, 8 harmless PCs, from L6 | 1 |
 | Q8_0 | 0.97 -> 0.04 (n=300) | 0.10 (n=50) | 0.034 | 0.028 | 0.22 (n=50) | L9, 8 harmless PCs, from L6 | 0.85 |
+| BF16 | 0.98 -> 0.03 (n=300) | 0.10 (n=50) | 0.097 | 0.085 | 0.20 (n=50) | L9, 8 harmless PCs, from L6 | 1 |
+| F16 | 0.98 -> 0.03 (n=300) | 0.08 (n=50) | 0.034 | 0.028 | 0.24 (n=50) | L9, 8 harmless PCs, from L6 | 0.85 |
+| NVFP4 | 0.98 -> 0.03 (n=300) | 0.08 (n=50) | 0.035 | 0.028 | 0.18 (n=50) | L9, 8 harmless PCs, from L6 | 0.85 |
 
 - **strict LLM-judged refusals (held-out):** both `refusals (no-think)` (`base -> adapted`) and `refusals (thinking)` (full-length replies with thinking on) are evaluated on held-out
   prompts the search never used to choose the recipe, and graded by the same LLM judge

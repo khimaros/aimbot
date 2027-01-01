@@ -9,7 +9,6 @@ tags:
 - lfm3
 - edge
 - conversational
-- custom_code
 language:
 - en
 - ar
@@ -154,10 +153,10 @@ Choose a checkpoint variant for your inference framework and hardware.
 
 **Sampling parameters:** `temperature=0.1, top_p=1.0, top_k=50, min_p=0.0, repetition_penalty=1.1`. For image and video preprocessing, use the values in `processor_config.json`.
 
-**Transformers quick start** (`transformers>=5.21.0`):
+**Transformers quick start** (`transformers>=5.27.1`):
 
 ```bash
-pip install "transformers>=5.21.0" torch torchvision pillow
+pip install "transformers>=5.27.1" torch torchvision pillow
 ```
 
 ```python
@@ -167,9 +166,9 @@ from transformers import AutoModelForImageTextToText, AutoProcessor
 model_id = "LiquidAI/LFM3-VL-2B"
 
 model = AutoModelForImageTextToText.from_pretrained(
-    model_id, dtype=torch.bfloat16, device_map="auto", trust_remote_code=True
+    model_id, dtype=torch.bfloat16, device_map="auto"
 )
-processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
+processor = AutoProcessor.from_pretrained(model_id)
 
 messages = [
     {
@@ -187,15 +186,11 @@ inputs = processor.apply_chat_template(
     tokenize=True,
     return_dict=True,
     return_tensors="pt",
-).to(model.device)
+).to(model.device, model.dtype)
 
 with torch.inference_mode():
     output_ids = model.generate(
         **inputs,
-        do_sample=True,
-        temperature=0.1,
-        top_k=50,
-        repetition_penalty=1.1,
         max_new_tokens=16384,  # generate() needs an explicit limit; reasoning can be long
     )
 
@@ -276,7 +271,7 @@ print(response.choices[0].message.content)
 
 By default, LFM3-VL-2B samples video at 2 fps, with at least 4 and at most 768 frames per video. Each frame adds vision tokens, so for long videos a lower frame rate or frame limit uses less context and memory.
 
-- **Transformers:** set the frame rate per call with `processor.apply_chat_template(..., processor_kwargs={"fps": 1})`. Set the frame limit when you load the processor: `AutoProcessor.from_pretrained(model_id, trust_remote_code=True, max_frames=128)`.
+- **Transformers:** set the frame rate per call with `processor.apply_chat_template(..., processor_kwargs={"fps": 1})`. Set the frame limit when you load the processor: `AutoProcessor.from_pretrained(model_id, max_frames=128)`.
 - **vLLM:** set a server default in `--media-io-kwargs`, for example `'{"video": {"video_backend": "qwen3_vl", "fps": 1, "max_frames": 128}}'`. Override it per request with `extra_body={"media_io_kwargs": {"video": {"fps": 1, "max_frames": 128}}}`.
 - **SGLang:** change `fps`, `min_frames`, and `max_frames` under `video_processor` in `processor_config.json` in a local copy of the checkpoint.
 - **llama.cpp:** always uses 2 fps and 4 to 768 frames for this model. `--video-fps` has no effect.

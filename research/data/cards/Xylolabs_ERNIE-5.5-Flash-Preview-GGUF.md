@@ -40,11 +40,10 @@ Each quant is split into 5 parts; download one quant and point llama.cpp at the 
 
 ```sh
 hf download Xylolabs/ERNIE-5.5-Flash-Preview-GGUF --include '*IQ2_XXS*' --local-dir .
-hf download Xylolabs/ERNIE-5.5-Flash-Preview-GGUF --include chat_template.jinja --local-dir .
 git clone https://github.com/ggml-org/llama.cpp && cd llama.cpp
 git fetch origin pull/31925/head:ernie5_5 && git checkout 7d9d5c35117dc67a70fb0ec6e0fb9e104633c158
 cmake -B build -DGGML_CUDA=ON && cmake --build build -j --target llama-server
-./build/bin/llama-server -m ../ERNIE-5.5-Flash-Preview-IQ2_XXS-00001-of-00005.gguf --jinja --chat-template-file ../chat_template.jinja -ngl 99 -c 32768
+./build/bin/llama-server -m ../ERNIE-5.5-Flash-Preview-IQ2_XXS-00001-of-00005.gguf --jinja -ngl 99 -c 32768
 ```
 
 ## Accuracy

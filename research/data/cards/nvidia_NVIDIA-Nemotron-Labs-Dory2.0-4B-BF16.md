@@ -60,9 +60,7 @@ track_downloads: true
 
 **NVIDIA-Nemotron-Labs-Dory2.0-4B-BF16** is a 4B-parameter looped language model developed by NVIDIA. Built on a hybrid Gated DeltaProduct (GDP) and attention architecture and trained with Elastic Latent Recurrence, Dory2.0 scales inference compute by repeatedly applying a shared block of layers, increasing computation per token without adding parameters. The loop count can be adjusted during inference, allowing a single checkpoint to serve different compute budgets. In our evaluations, additional loops improve reasoning accuracy while reducing the number of generated tokens, enabling Dory2.0 to compete with substantially larger models. This model is ready for commercial or non-commercial use.
 
-**Blog:** [Dory2.0 4B: A Looped Language Model That Teaches Itself](https://research.nvidia.com/labs/nemotron/dory2.0/)
-
-**Paper:** [One Model to Loop Them All: Elastic Latent Recurrence for Language Models](https://arxiv.org/abs/2610.12582)
+For more details, see our [technical report](https://arxiv.org/abs/2612.47240) and [blog post](https://research.nvidia.com/labs/nemotron/dory2.0/).
 
 <div align="center">
   <img src="./dory_arch_overview.png" alt="Dory2.0 architecture: token embedding, a 14-layer input block, a 24-layer shared block run k times, a 14-layer output block and the LM head" width="800">
@@ -438,7 +436,7 @@ The model was pre-trained on 7T tokens at 8K context length followed by a contex
 
 ## Training Methodology
 
-Dory2.0-4B is trained with Elastic Latent Recurrence (see the [paper](https://arxiv.org/abs/2610.12582)).
+Dory2.0-4B is trained with our Elastic Latent Recurrence (ELR) recipe introduced in [One Model to Loop Them All](https://arxiv.org/abs/2610.12582). Full training details are described in our [technical report](https://arxiv.org/abs/2612.47240).
 
 Stage 1: Pre-Training
 
@@ -817,3 +815,14 @@ We advise against circumvention of any provided safety guardrails contained in t
 For more detailed information on ethical considerations for this model, please see the Model Card++ [Bias](./bias.md), and [Privacy](./privacy.md) Subcards.
 
 Please report model quality, risk, security vulnerabilities or NVIDIA AI Concerns [here](https://www.nvidia.com/en-us/support/submit-security-vulnerability/).
+
+## Citation
+
+```bibtex
+@article{2026dory2,
+  title={{Dory2.0 4B}: A Looped Language Model That Teaches Itself},
+  author={Ladhak, Faisal and Acharya, Shantanu and Renduchintala, Adi and Chmiel, Brian and Akle Serano, Santiago and Sun, Simeng and Puvvada, Krishna C. and Ginsburg, Boris},
+  journal={arXiv preprint arXiv:2612.47240},
+  year={2026}
+}
+```

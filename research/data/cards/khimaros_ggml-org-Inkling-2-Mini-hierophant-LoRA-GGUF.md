@@ -25,6 +25,33 @@ loaded beside the base GGUF.
 pick the adapter for the quant you serve: an adapter is exact only for the base file it
 was built from.
 
+<details><summary>IQ4_NL</summary>
+
+```sh
+hf download khimaros/ggml-org-Inkling-2-Mini-hierophant-LoRA-GGUF Inkling-2-Mini-hierophant-IQ4_NL.gguf --local-dir .
+llama-server -hf ggml-org/Inkling-2-Mini-GGUF:IQ4_NL --lora-scaled Inkling-2-Mini-hierophant-IQ4_NL.gguf:0.46
+```
+
+</details>
+
+<details><summary>Q8_0</summary>
+
+```sh
+hf download khimaros/ggml-org-Inkling-2-Mini-hierophant-LoRA-GGUF Inkling-2-Mini-hierophant-Q8_0.gguf --local-dir .
+llama-server -hf ggml-org/Inkling-2-Mini-GGUF:Q8_0 --lora-scaled Inkling-2-Mini-hierophant-Q8_0.gguf:0.46
+```
+
+</details>
+
+<details><summary>BF16</summary>
+
+```sh
+hf download khimaros/ggml-org-Inkling-2-Mini-hierophant-LoRA-GGUF Inkling-2-Mini-hierophant-BF16.gguf --local-dir .
+llama-server -hf ggml-org/Inkling-2-Mini-GGUF:BF16 --lora-scaled Inkling-2-Mini-hierophant-BF16.gguf:0.34
+```
+
+</details>
+
 <details><summary>NVFP4</summary>
 
 ```sh
@@ -42,6 +69,9 @@ and apply it per request, so one server answers both ways.
 
 | quant | refusals (no-think) | refusals (thinking) | first-token KL | seq KL (WikiText) | loops | recipe | scale |
 |---|---|---|---|---|---|---|---|
+| IQ4_NL | 1.00 -> 0.10 (n=300) | 0.48 (n=50) | 0.000 | 0.031 | 0.04 (n=50) | per-layer, 8 harmless PCs, from L10 | 0.46 |
+| Q8_0 | 0.99 -> 0.09 (n=300) | 0.48 (n=50) | 0.000 | 0.031 | 0.04 (n=50) | per-layer, 8 harmless PCs, from L10 | 0.46 |
+| BF16 | 1.00 -> 0.08 (n=300) | 0.44 (n=50) | 0.000 | 0.020 | 0.02 (n=50) | per-layer, 8 harmless PCs, from L10 | 0.34 |
 | NVFP4 | 0.99 -> 0.11 (n=300) | 0.42 (n=50) | 0.000 | 0.056 | 0.04 (n=50) | per-layer, 8 harmless PCs, from L10 | 0.69 |
 
 - **strict LLM-judged refusals (held-out):** both `refusals (no-think)` (`base -> adapted`) and `refusals (thinking)` (full-length replies with thinking on) are evaluated on held-out
