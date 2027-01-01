@@ -1446,6 +1446,7 @@ function relevant(key) {
 const infillTrained = m => (m.infill || {}).trained
   ?? Object.values(m.sampling || {}).some(p => (p.tuned || []).includes('fim'));
 const infillStatus = m => (m.infill || {}).status || (infillTrained(m) ? 'native' : '');
+const hasSpeechFeature = (m, k) => (m.speech_features || []).includes(k);
 
 // boolean capability and fit flags (`fits` lives in the limit row; the rest populate `#features-ms`)
 const FLAGS = [
@@ -1455,6 +1456,12 @@ const FLAGS = [
    help: 'the registry records a speculative decoding method for it'},
   {k: 'think', t: 'thinking knob', test: m => !!m.thinking.knob,
    help: 'its chat template reads a thinking control'},
+  {k: 'clone', t: 'voice cloning', test: m => hasSpeechFeature(m, 'clone'),
+   help: 'supports zero-shot or reference-clip voice cloning'},
+  {k: 'design', t: 'voice design', test: m => hasSpeechFeature(m, 'design'),
+   help: 'supports generating a voice from a text description'},
+  {k: 'stream', t: 'streaming', test: m => hasSpeechFeature(m, 'stream'),
+   help: 'supports real-time streaming audio input or output'},
   {k: 'fits', t: 'fits vram', test: m => fitsBudget(m),
    help: 'hide models with no quant that fits available memory'},
 ];
@@ -1473,7 +1480,10 @@ function haystack(m) {
     proseText(m.notes), m.card.summary, (m.derived.best_for || []).join(' '),
     ((m.card.hub || {}).tags || []).join(' '), Object.keys(m.tasks).join(' '),
     (m.repos || []).map(r => r.repo).join(' '),
-    infillTrained(m) ? 'fim infill' : ''].join(' ').toLowerCase());
+    infillTrained(m) ? 'fim infill' : '',
+    hasSpeechFeature(m, 'clone') ? 'voice cloning clone' : '',
+    hasSpeechFeature(m, 'design') ? 'voice design' : '',
+    hasSpeechFeature(m, 'stream') ? 'streaming' : ''].join(' ').toLowerCase());
 }
 
 // whether a selected runtime serves the model. where the model has files, one of

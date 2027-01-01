@@ -6069,6 +6069,47 @@ test('operate tab selects hierophant LoRA when available and emits matching flag
      'models with no registered adapters show no adapter picker');
   RESET();
 });
+
+test('features dropdown filters TTS by voice cloning, voice design, and streaming', () => {
+  RESET();
+  filters.mods = new Set(['t2a']);
+  filters.flags = new Set();
+  drawFeatures();
+  const menu = html('#features-ms');
+  ok(menu.includes('data-feature="clone"') && menu.includes('voice cloning'),
+     't2a features menu lists voice cloning: ' + menu);
+  ok(menu.includes('data-feature="design"') && menu.includes('voice design'),
+     't2a features menu lists voice design: ' + menu);
+  ok(menu.includes('data-feature="stream"') && menu.includes('streaming'),
+     't2a features menu lists streaming: ' + menu);
+  ok(!menu.includes('data-feature="fim"'),
+     't2a features menu hides irrelevant text-only fim flag: ' + menu);
+
+  // Qwen3-TTS checkpoints stay cleanly separated by capability
+  const qBase = D.models.find(m => m.repo === 'Qwen/Qwen3-TTS-12Hz-1.7B-Base');
+  const qCust = D.models.find(m => m.repo === 'Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice');
+  const qDes = D.models.find(m => m.repo === 'Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign');
+  const ming = D.models.find(m => m.repo === 'inclusionAI/Ming-3.0-TTS-0.5B');
+  ok((qBase.speech_features || []).includes('clone') && !(qBase.speech_features || []).includes('design'),
+     'qwen3-tts base is cloning only: ' + JSON.stringify(qBase.speech_features));
+  ok(!(qCust.speech_features || []).includes('clone') && !(qCust.speech_features || []).includes('design'),
+     'qwen3-tts customvoice is neither cloning nor voice design: ' + JSON.stringify(qCust.speech_features));
+  ok((qDes.speech_features || []).includes('design') && !(qDes.speech_features || []).includes('clone'),
+     'qwen3-tts voicedesign is voice design only: ' + JSON.stringify(qDes.speech_features));
+  ok((ming.speech_features || []).includes('clone') && (ming.speech_features || []).includes('design'),
+     'ming-3.0 tts 0.5b supports both cloning and voice design: ' + JSON.stringify(ming.speech_features));
+
+  filters.flags = new Set(['clone', 'design']);
+  const both = visible();
+  ok(both.some(m => m.repo === 'inclusionAI/Ming-3.0-TTS-0.5B'),
+     'clone+design filter includes ming-3.0 tts 0.5b');
+  ok(both.every(m => (m.speech_features || []).includes('clone') && (m.speech_features || []).includes('design')),
+     'every row under clone+design filter supports both');
+  ok(tabOverview(ming).includes('speech features') && tabOverview(ming).includes('voice cloning')
+     && tabOverview(ming).includes('voice design'),
+     'overview facts show speech features for TTS models');
+  RESET();
+});
 """
 
 

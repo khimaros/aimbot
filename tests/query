@@ -350,6 +350,26 @@ def fim_flag_and_infill_column_filter_and_report_infill_support():
 
 
 @test
+def tts_speech_feature_flags_match_js_parity():
+    for flag, want_in, want_out in (
+        ("clone", "Qwen/Qwen3-TTS-12Hz-1.7B-Base", "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"),
+        ("design", "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign", "Qwen/Qwen3-TTS-12Hz-1.7B-Base"),
+        ("clone,design", "inclusionAI/Ming-3.0-TTS-0.5B", "hexgrad/Kokoro-82M"),
+    ):
+        args = ["--modality", "t2a", "--flag", flag, "--all", "--columns", "short,score,size,quant"]
+        assert_json_parity(
+            args,
+            {"modalities": ["t2a"], "flags": flag.split(","), "all": True,
+             "columns": ["short", "score", "size", "quant"]},
+            "t2a --flag %s" % flag,
+        )
+        res = json.loads(aimbot(*args, "--json").stdout)
+        repos = {r["repo"] for r in res["rows"]}
+        eq(want_in in repos, True, "%s includes %s" % (flag, want_in))
+        eq(want_out in repos, False, "%s excludes %s" % (flag, want_out))
+
+
+@test
 def invalid_options_fail_with_helpful_errors():
     for args, needle in (
         (["--columns", "short,nosuchcol"], "nosuchcol"),

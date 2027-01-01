@@ -1598,17 +1598,20 @@ def engines_for(model, loaded=(), unsloth=None, prs=None):
 # this registry pins is not always one crispasr reads -- kokoro's gguf is a
 # TTS.cpp conversion and crispasr converts the checkpoint itself -- and a
 # command naming the wrong file is worse than one saying `auto`.
-def crispasr_block(model, backends):
-    """The registry's crispasr fact, plus the repos the catalog names for it."""
+def crispasr_block(model, backends, caps=None):
+    """The registry's crispasr fact, plus the repos and caps the catalog names."""
     block, backends = dict(model.get("crispasr") or {}), listed(backends)
+    caps_map = caps or {}
     names = {block.get("backend")} | {(r.get("crispasr") or {}).get("backend")
                                       for r in rungs.repos(model)}
     repos = []
+    found_caps = set()
     for name in sorted(n for n in names if n):
         cat = backends.get(name) or {}
         for r in (cat.get("gguf") or []) + (cat.get("models") or []):
             if r not in repos:
                 repos.append(r)
+        found_caps.update(caps_map.get(name) or ())
         # the licence crispasr makes the caller name before it will fetch. a
         # property of the BACKEND rather than of the model's licence -- outetts
         # carries the same cc-by-nc-sa-4.0 the gated chord weights do and is not
@@ -1617,6 +1620,8 @@ def crispasr_block(model, backends):
             block.setdefault("accept_license", cat["accept_license"])
     if repos:
         block["repos"] = repos
+    if found_caps:
+        block["caps"] = sorted(found_caps)
     return block
 
 
@@ -1695,6 +1700,7 @@ def audiocpp_block(repo, model, catalog, tensors=None):
           or next((p for p in here if p.get("default")), None)
           or (here[0] if here else None))
     out = {"family": name, "tasks": rec.get("tasks") or [],
+           "modes": rec.get("modes") or [],
            "category": rec.get("category"), "matched": matched,
            "packages": len(packages)}
     if pk:
@@ -1940,6 +1946,46 @@ def base_block(model, card, keys):
     return {k: v for k, v in out.items() if v is not None}
 
 
+# speech models whose cards document cloning or voice design where the engine
+# catalog omits the task tag
+SPEECH_CLONE_EXTRA = {
+    "coqui/XTTS-v2",
+    "Zyphra/Zonos-v0.1-transformer",
+    "Edge0/Audio8-TTS-Realistic-Air",
+}
+SPEECH_DESIGN_EXTRA = {
+    "parler-tts/parler-tts-mini-v1.1",
+}
+
+
+def speech_features(repo, model, cr_block, ac_block):
+    """Derived speech capabilities (`clone`, `design`, `stream`) from engine
+    catalogs (crispasr caps + audio.cpp tasks/modes), disambiguating shared
+    audio.cpp families whose checkpoints specialize (e.g. qwen3-tts base vs
+    customvoice vs voicedesign)."""
+    if model.get("kind", "text") != "speech":
+        return []
+    cr_caps = set((cr_block or {}).get("caps") or ())
+    ac_tasks = set((ac_block or {}).get("tasks") or ())
+    ac_modes = set((ac_block or {}).get("modes") or ())
+    low = repo.lower()
+    q3_custom = "qwen3-tts" in low and "customvoice" in low
+    q3_design = "qwen3-tts" in low and "voicedesign" in low
+    q3_base = "qwen3-tts" in low and "base" in low
+    out = []
+    if not (q3_custom or q3_design) and (
+        "voice cloning" in cr_caps or "clone" in ac_tasks or repo in SPEECH_CLONE_EXTRA
+    ):
+        out.append("clone")
+    if not (q3_custom or q3_base) and (
+        "design" in ac_tasks or repo in SPEECH_DESIGN_EXTRA
+    ):
+        out.append("design")
+    if "streaming" in cr_caps or "streaming" in ac_modes:
+        out.append("stream")
+    return out
+
+
 def infill_info(model, facts):
     """Fill-in-the-middle (/infill) capability: distinguishes models tuned for
     FIM (`status: native`) from text models whose tokenizer merely carries FIM
@@ -2064,7 +2110,8 @@ def build_model(repo, model, ctx):
         "engines": engines_for(model, [e for e, block in (("audio.cpp", ac),
                                                           ("gufo", gufo))
                                        if block], ctx["unsloth"], prs=ctx.get("prs")),
-        "crispasr": crispasr_block(model, ctx["backends"]),
+        "crispasr": (cr := crispasr_block(model, ctx["backends"], ctx.get("crispasr_caps"))),
+        "speech_features": speech_features(repo, model, cr, ac),
         # the two engines whose claim is a catalog join. either can be None, and
         # None means the runtime is not offered rather than that it was skipped
         "audiocpp": ac,
@@ -2195,6 +2242,7 @@ def build():
            "voices": load_json("gguf-voices"),
            "tensors": load_json("gguf-tensors"),
            "backends": (load_json("crispasr").get("backends") or {}),
+           "crispasr_caps": (load_json("crispasr").get("caps") or {}),
            "audiocpp": (load_json("audiocpp").get("families") or {}),
            "gufo": (load_json("gufo-support").get("models") or {}),
            "unsloth": load_json("unsloth-support"),

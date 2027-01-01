@@ -397,6 +397,21 @@ pub const FLAGS: &[FlagDef] = &[
         help: "trained for fill-in-the-middle code completion (/infill)",
     },
     FlagDef {
+        k: "clone",
+        t: "voice cloning",
+        help: "supports zero-shot or reference-clip voice cloning",
+    },
+    FlagDef {
+        k: "design",
+        t: "voice design",
+        help: "supports generating a voice from a text description",
+    },
+    FlagDef {
+        k: "stream",
+        t: "streaming",
+        help: "supports real-time streaming audio input or output",
+    },
+    FlagDef {
         k: "fits",
         t: "fits vram",
         help: "hide models with no quant that fits available memory",
@@ -495,6 +510,7 @@ pub struct Model {
     pub think_has_default: bool,
     pub infill_trained: bool,
     pub infill_status: String,
+    pub speech_features: Vec<String>,
     pub profiles: Vec<String>,
     pub license_id: Option<String>,
     pub license_tier: String,
@@ -1383,6 +1399,8 @@ fn parse_model(idx: usize, v: &Value) -> Model {
         .and_then(Value::as_object)
         .map(|o| o.keys().cloned().collect::<Vec<_>>().join(" "))
         .unwrap_or_default();
+    let speech_features = str_list(v.get("speech_features"));
+    let has_sf = |k: &str| speech_features.iter().any(|x| x == k);
     let hay_parts = [
         s("repo"),
         s("short"),
@@ -1408,6 +1426,21 @@ fn parse_model(idx: usize, v: &Value) -> Model {
         repo_order.join(" "),
         if infill_trained {
             "fim infill".to_string()
+        } else {
+            String::new()
+        },
+        if has_sf("clone") {
+            "voice cloning clone".to_string()
+        } else {
+            String::new()
+        },
+        if has_sf("design") {
+            "voice design".to_string()
+        } else {
+            String::new()
+        },
+        if has_sf("stream") {
+            "streaming".to_string()
         } else {
             String::new()
         },
@@ -1498,6 +1531,7 @@ fn parse_model(idx: usize, v: &Value) -> Model {
         think_has_default,
         infill_trained,
         infill_status,
+        speech_features,
         profiles,
         license_id: lic.get("id").and_then(Value::as_str).map(String::from),
         license_tier: lic
@@ -4307,6 +4341,7 @@ impl Roster {
             "draft" => !m.spec_type.is_empty(),
             "think" => m.think_knob,
             "fim" => m.infill_trained,
+            "clone" | "design" | "stream" => m.speech_features.iter().any(|s| s == k),
             "fits" => self.fits_budget(m),
             _ => true,
         }
