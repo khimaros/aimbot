@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+
+"""Fetch the Hugging Face Open TTS Leaderboard into data/open-tts.json.
+
+    fetch-open-tts              # write data/open-tts.json
+    fetch-open-tts --refresh    # bypass http cache
+
+Reads the public Gradio Space API (`hf-audio/open_tts_leaderboard`) for English
+across all seven TTS evaluation suites (Seed-TTS, CV3-Eval, MiniMax, Neyshekar,
+ZTTS2-Mini-clean, Higgs-Multilingual, Gradium-hard) in both standard and
+voice-cloning modes.
+
+Rows are keyed by Hugging Face repo ID (`hexgrad/Kokoro-82M`,
+`Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice`, `fishaudio/drama-3`, etc.), just like
+Open ASR. Error rate (ER%) is inverted to intelligibility accuracy (`100 - ER`)
+on the way in; UTMOS (1-5 naturalness) and SIM (voice-clone speaker similarity)
+are already higher-is-better.
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+import urllib.request
+
+import capture
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = "data/open-tts.json"
+BASE = "https://hf-audio-open-tts-leaderboard.hf.space"
+DATASETS = [
+    "Seed-TTS", "CV3-Eval", "MiniMax", "Neyshekar",
+    "ZTTS2-Mini-clean", "Higgs-Multilingual", "Gradium-hard",
+]
+LINK_TEXT_RE = re.compile(r">([^<]+)</a>")
+HREF_RE = re.compile(r'href="([^"]+)"')
+USER_AGENT = "aimbot-open-tts/1"
+
+
+def number(val):
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def http_req(url, body=None):
+    headers = {"User-Agent": USER_AGENT}
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return resp.read().decode("utf-8", "replace")
+
+
+def fetch_table(base, clone):
+    """Query the public Gradio `_refresh_leaderboard` endpoint for one mode."""
+    args = ["latest", "", 35.3, 10, ["\U0001f1ec\U0001f1e7 English"],
+            DATASETS, bool(clone), [], None, "all"]
+    post_url = "%s/gradio_api/call/_refresh_leaderboard" % base.rstrip("/")
+    resp = json.loads(http_req(post_url, {"data": args}))
+    eid = resp.get("event_id")
+    if not eid:
+        return None
+    sse = http_req("%s/%s" % (post_url, eid))
+    for line in sse.splitlines():
+        if line.startswith("data: "):
+            payload = json.loads(line[6:])
+            if isinstance(payload, list) and payload and isinstance(payload[0], dict):
+                return payload[0].get("value") or payload[0]
+    return None
+
+
+def parse_df(df, clone=False):
+    """{repo_id: metrics} from one Gradio dataframe payload."""
+    headers = [str(h or "").lower() for h in (df or {}).get("headers") or []]
+    rows = (df or {}).get("data") or []
+    if not headers or not rows:
+        return {}
+    idx_er = next((i for i, h in enumerate(headers) if "average er" in h), None)
+    idx_rtfx = next((i for i, h in enumerate(headers) if "rtfx" in h), None)
+    idx_utmos = next((i for i, h in enumerate(headers) if "utmos" in h), None)
+    idx_sim = next((i for i, h in enumerate(headers) if "average sim" in h), None)
+    idx_size = next((i for i, h in enumerate(headers) if h.startswith("size (b)")), None)
+    out = {}
+    for row in rows:
+        if len(row) < 3:
+            continue
+        cell = str(row[1] or "")
+        m = LINK_TEXT_RE.search(cell)
+        repo = (m.group(1) if m else re.sub(r"<[^>]+>", "", cell)).strip()
+        if not repo:
+            continue
+        href = HREF_RE.search(cell)
+        url = href.group(1) if href else ""
+        is_open = "Open weights" in cell or "huggingface.co/" in url.lower()
+        er = number(row[idx_er]) if idx_er is not None and idx_er < len(row) else None
+        utmos = number(row[idx_utmos]) if idx_utmos is not None and idx_utmos < len(row) else None
+        rtfx = number(row[idx_rtfx]) if idx_rtfx is not None and idx_rtfx < len(row) else None
+        sim = number(row[idx_sim]) if idx_sim is not None and idx_sim < len(row) else None
+        size_b = number(row[idx_size]) if idx_size is not None and idx_size < len(row) else None
+        rec = {"open_weights": is_open}
+        if er is not None:
+            rec["er"] = er
+            rec["accuracy"] = round(100.0 - er, 4)
+        if utmos is not None:
+            rec["utmos"] = utmos
+        if rtfx is not None:
+            rec["rtfx"] = rtfx
+        if sim is not None:
+            rec["sim"] = sim
+        if size_b is not None:
+            rec["size_b"] = size_b
+        if clone:
+            rec["clone_only"] = True
+        out[repo] = rec
+    return out
+
+
+def merge_modes(std_rows, clone_rows):
+    """Combine standard and voice-cloning rows into one per-repo map."""
+    merged = {}
+    for repo, rec in std_rows.items():
+        merged[repo] = dict(rec)
+    for repo, rec in clone_rows.items():
+        if repo in merged:
+            if rec.get("sim") is not None:
+                merged[repo]["sim"] = rec["sim"]
+            if rec.get("accuracy") is not None:
+                merged[repo]["clone_accuracy"] = rec["accuracy"]
+            if rec.get("utmos") is not None:
+                merged[repo]["clone_utmos"] = rec["utmos"]
+        else:
+            merged[repo] = dict(rec)
+    return dict(sorted(merged.items()))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", default=OUT)
+    ap.add_argument("--base", default=BASE)
+    ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--allow-shrink", action="store_true")
+    args = ap.parse_args()
+
+    std_df = fetch_table(args.base, clone=False)
+    clone_df = fetch_table(args.base, clone=True)
+    rows = merge_modes(parse_df(std_df, clone=False), parse_df(clone_df, clone=True))
+    if not rows:
+        sys.exit("!!! no rows parsed from %s" % args.base)
+    carried, kept = capture.carry(capture.previous(args.out).get("models"), rows)
+    if kept:
+        print(capture.carried(kept))
+    doc = {"version": 1, "source": args.base, "models": dict(sorted(carried.items()))}
+    written, now, before = capture.write(
+        args.out, doc, count=lambda d: len((d or {}).get("models") or {}),
+        allow_shrink=args.allow_shrink, label="models")
+    if not written:
+        sys.exit(capture.refused(args.out, now, before, "models"))
+    print("wrote %s: %d models (%d open weights)"
+          % (args.out, now, sum(1 for v in rows.values() if v.get("open_weights"))))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

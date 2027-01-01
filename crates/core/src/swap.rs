@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 /// what each weight is loaded as, in argv order
-const ROLE_FLAG: [(&str, &str); 9] = [
+const ROLE_FLAG: [(&str, &str); 10] = [
     ("diffusion", "--diffusion-model"),
     ("uncond", "--uncond-diffusion-model"),
     ("vae", "--vae"),
@@ -30,6 +30,7 @@ const ROLE_FLAG: [(&str, &str); 9] = [
     ("codec", "--codec-model"),
     ("diarize-embedder", "--diarize-embedder"),
     ("diarize-segment", "--sherpa-segment-model"),
+    ("diarize-model", "--diarize-model"),
 ];
 const BACKEND_SERVERS: [&str; 2] = ["crispasr-server", "crispasr-tts-server"];
 const FAMILY_SERVERS: [&str; 1] = ["audiocpp-server"];
@@ -211,6 +212,7 @@ fn crispasr_macros(engine: &Value, vars: &Value) -> Vec<(String, Vec<String>)> {
     }
     for (field, flag) in [
         ("diarize_method", "--diarize-method"),
+        ("diarize_model", "--diarize-model"),
         ("segment_model", "--sherpa-segment-model"),
         ("diarize_embedder", "--diarize-embedder"),
     ] {

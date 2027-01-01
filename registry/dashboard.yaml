@@ -78,17 +78,27 @@ weights:
   derived.perf: 0.15
   derived.evidence: 0.0
   card.*: 0.00
-  # the open asr leaderboard carries the transcription half at more depth than
-  # anything else here -- 19 of the roster's models against artificial
-  # analysis' 5, over eight datasets rather than one index -- so it takes the
-  # larger share of the transcription weight
-  open-asr.accuracy: 0.40
-  aa-stt.accuracy: 0.30
-  aa-tts.elo: 0.30
-  tts-arena.elo: 0.20
-  # the wildcard, not us english: weighting one language would rank a model on
-  # the slice it happens to be tuned for
-  voicearena.*: 0.20
+  # transcription: Artificial Analysis STT leads over Open ASR v1.21 (with
+  # retired Open ASR rows mapped onto v1.21 via `open-asr.public`), and Voice
+  # Arena weights US English by default while leaving other languages on sliders
+  aa-stt.accuracy: 0.46
+  open-asr.accuracy: 0.23
+  open-asr.public: 0.22
+  open-asr.entity: 0.0
+  voicearena.us-english: 0.12
+  voicearena.*: 0.0
+  # speech synthesis: human-preference arenas (75%) lead over objective Open TTS
+  # naturalness and intelligibility (25%), so expressive models rank accurately
+  # while models absent from human arenas still carry real objective scores
+  aa-tts.elo: 0.45
+  voicearena-tts.elo: 0.15
+  tts-arena.elo: 0.15
+  open-tts.utmos: 0.13
+  open-tts.accuracy: 0.12
+  open-tts.sim: 0.0
+  # speaker diarization: Voice Arena Diarization-Bench (139 multi-speaker sessions)
+  voicearena-diar.accuracy: 0.70
+  voicearena-diar.speaker_count: 0.30
   # generation is what the image roster is ranked ON, so the three boards that
   # rate it share the weight evenly. two of them are preference elos and the
   # showdown is a pass rate against written criteria, and there is no honest
@@ -175,6 +185,7 @@ successors:
 - [gbench.agentic, gbench2.agentic]
 - [gbench.oneshot, gbench2.oneshot]
 - [epoch.weirdml, epoch.weirdml_v3]
+- [open-asr.public, open-asr.accuracy]
 
 # the named weightings the page offers, each a whole answer to "what is
 # quality" rather than a nudge. `base: true` starts from `weights:` above;

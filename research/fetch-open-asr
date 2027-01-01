@@ -1,32 +1,20 @@
 #!/usr/bin/env python3
 
-"""The open ASR leaderboard's results, which are keyed the way this registry is.
+"""The open ASR leaderboard's results, keyed by Hugging Face repo ID.
 
     fetch-open-asr                  # write data/open-asr.json
     fetch-open-asr --report         # what it rates that the roster does and does not carry
 
-Every other speech board here is matched on a display name, and the open-weights
-filter and the fuzzy-match trap exist because of it: `Whisper Large v3 Turbo,
-Telnyx` is a hosted SKU of a checkpoint this roster carries, and `Zonos-v0.1`
-is the same weights under a name no normaliser turns into `zonos-tts`. This
-board publishes a HUGGINGFACE REPO ID per row, so the join is the registry key
-itself and there is nothing to guess.
-
-It is also the only board that rates the transcription half at any depth: 62
-rows against artificial analysis' 13 open-weights entries, over eight datasets
-per model -- AMI, Earnings22, Gigaspeech, LibriSpeech clean and other,
-SPGISpeech, VoxPopuli and Voice Arena Monsoon -- plus an inverse real-time
-factor for each.
+The underlying CSV repo (`hf-audio/open-asr-leaderboard-results`) moved behind
+space-side auth, so this reads the live Gradio Space `/config` JSON (which
+embeds the current English short-form leaderboard dataframe with Average WER,
+Average Entity Match, RTFx, and per-dataset WER columns). Passing a `.csv` URL
+via `--url` is still supported for offline fixture tests.
 
 WER IS INVERTED ON THE WAY IN. Every facet on the page is higher-is-better and
 the percentile pass has no notion of direction, so a word error rate stored
-verbatim would rank the worst transcriber first and do it silently. `accuracy`
-is `100 - WER`, the same shape the artificial analysis transcription facets use,
-and `tests/collectors` checks it was inverted exactly once.
-
-`open_weights` is read off the licence string rather than asserted: the board
-carries proprietary systems beside the open ones, and a row this cannot place is
-kept with its licence verbatim rather than assumed permissive.
+verbatim would rank the worst transcriber first silently. `accuracy` is
+`100 - WER`, matching artificial analysis' transcription facets.
 """
 
 import argparse
@@ -34,6 +22,7 @@ import csv
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -42,15 +31,17 @@ import rungs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = "data/open-asr.json"
-URL = ("https://huggingface.co/datasets/hf-audio/open-asr-leaderboard-results"
-       "/resolve/main/english_short_latest.csv")
+URL = "https://hf-audio-open-asr-leaderboard.hf.space/config"
 MAX_AGE = 24 * 3600
-# the columns that are not a per-dataset measurement
+# columns that are not per-dataset WER/RTFx measurements in the CSV format
 META = {"model", "avg", "RTFx", "License", "Size (B)", "# Languages",
         "Encoder", "Decoder", "Training data disclosure"}
-# a licence the board itself marks as not open. anything else is kept verbatim
-# and read as open only when it does not say this
+# columns that are not per-dataset WER measurements in the Space dataframe
+SPACE_META = {"rank", "model", "average wer", "average entity match", "rtfx"}
 CLOSED = ("proprietary", "closed")
+LINK_TEXT_RE = re.compile(r">([^<]+)</a>")
+HREF_RE = re.compile(r'href="([^"]+)"')
+SPACE_TABLE_ID = 22
 
 
 def fetch(url, key, max_age, refresh):
@@ -63,14 +54,20 @@ def fetch(url, key, max_age, refresh):
 
 
 def number(text):
+    if text is None or isinstance(text, bool):
+        return None
     try:
         return float(text)
     except (TypeError, ValueError):
         return None
 
 
-def parse(text):
-    """{repo id: row}, with the word error rate turned into an accuracy."""
+def clean_header(h):
+    return re.sub(r"[^a-z0-9 ()/-]+", "", str(h or "").lower()).strip()
+
+
+def parse_csv(text):
+    """{repo id: row} from the legacy CSV format."""
     out = {}
     for row in csv.DictReader(io.StringIO(text)):
         repo = (row.get("model") or "").strip()
@@ -85,8 +82,6 @@ def parse(text):
             n = number(val)
             if n is None:
                 continue
-            # a WER column becomes the accuracy it leaves; an RTFx is a speed
-            # and is already higher-is-better
             if col.endswith(" WER"):
                 datasets[col[:-4].strip()] = {"accuracy": 100.0 - n, "wer": n}
             elif col.endswith(" RTFx"):
@@ -102,6 +97,87 @@ def parse(text):
             "datasets": datasets,
         }
     return out
+
+
+def find_english_short_df(cfg):
+    """Locate the English short-form dataframe inside the Gradio Space /config."""
+    comps = cfg.get("components") or []
+    for c in comps:
+        if c.get("type") != "dataframe":
+            continue
+        val = (c.get("props") or {}).get("value") or {}
+        headers = [clean_header(h) for h in (val.get("headers") or [])]
+        if ("average wer" in headers and "ami-cleaned" in headers
+                and (val.get("data") or [])):
+            return val
+    for c in comps:
+        if c.get("id") == SPACE_TABLE_ID:
+            return (c.get("props") or {}).get("value") or {}
+    return {}
+
+
+def parse_space(text):
+    """{repo id: row} from the live Gradio Space /config JSON."""
+    cfg = json.loads(text)
+    df = find_english_short_df(cfg)
+    headers = df.get("headers") or []
+    rows = df.get("data") or []
+    if not headers or not rows:
+        return {}
+    norm_h = [clean_header(h) for h in headers]
+    out = {}
+    for row in rows:
+        if len(row) < 3:
+            continue
+        cell = str(row[1] or "")
+        m = LINK_TEXT_RE.search(cell)
+        repo = (m.group(1) if m else re.sub(r"<[^>]+>", "", cell)).strip()
+        avg = number(row[2])
+        if not repo or avg is None:
+            continue
+        href = HREF_RE.search(cell)
+        url = href.group(1) if href else ""
+        is_open = ("Open weights" in cell
+                   or "huggingface.co/" in url.lower())
+        entity = None
+        rtfx = None
+        datasets = {}
+        for idx, raw_h in enumerate(headers):
+            if idx >= len(row) or idx < 2:
+                continue
+            nh = norm_h[idx]
+            val = number(row[idx])
+            if val is None:
+                continue
+            if nh == "average wer":
+                continue
+            if nh == "average entity match":
+                entity = val
+            elif nh == "rtfx":
+                rtfx = val
+            elif nh not in SPACE_META:
+                ds_name = "URGENT2024" if raw_h.strip() == "URGENT24" else raw_h.strip()
+                datasets[ds_name] = {"accuracy": round(100.0 - val, 4), "wer": val}
+        entry = {
+            "accuracy": round(100.0 - avg, 4),
+            "wer": avg,
+            "rtfx": rtfx,
+            "open_weights": is_open,
+            "suite": "v1.21",
+            "datasets": datasets,
+        }
+        if entity is not None:
+            entry["entity_match"] = entity
+        out[repo] = entry
+    return out
+
+
+def parse(text):
+    """Parse either live Gradio /config JSON or legacy CSV."""
+    s = (text or "").lstrip()
+    if s.startswith("{"):
+        return parse_space(s)
+    return parse_csv(text)
 
 
 def report(rows, registry_path):
@@ -123,7 +199,7 @@ def report(rows, registry_path):
           % len(miss))
     for repo, v in sorted(miss.items(), key=lambda kv: -kv[1]["accuracy"])[:15]:
         print("   %.2f%% accurate (%.2f WER)  %-44s %s"
-              % (v["accuracy"], v["wer"], repo, v["license"]))
+              % (v["accuracy"], v["wer"], repo, v.get("license") or ""))
 
 
 def main():
@@ -131,7 +207,7 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--url", default=URL)
-    ap.add_argument("--cache-key", default="open-asr")
+    ap.add_argument("--cache-key", default="open-asr-space")
     ap.add_argument("--max-age", type=int, default=MAX_AGE)
     ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--report", action="store_true")
@@ -152,7 +228,7 @@ def main():
     carried, kept = capture.carry(capture.previous(args.out).get("models"), rows)
     if kept:
         print(capture.carried(kept))
-    doc = {"version": 1, "source": args.url, "models": dict(sorted(carried.items()))}
+    doc = {"version": 2, "source": args.url, "models": dict(sorted(carried.items()))}
     written, now, before = capture.write(
         args.out, doc, count=lambda d: len((d or {}).get("models") or {}),
         allow_shrink=args.allow_shrink, label="models")

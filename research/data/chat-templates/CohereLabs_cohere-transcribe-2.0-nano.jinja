@@ -1,0 +1,30 @@
+{%- set languages = ['ar', 'de', 'el', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh'] -%}
+{%- set transcript_modes = ['verbatim', 'clean'] -%}
+{%- set prompt = namespace(blocks=0) -%}
+{%- for message in messages if message['role'] == 'user' and message['content'] is not string -%}
+    {%- for content in message['content'] if content['type'] == 'text' -%}
+        {%- set prompt.blocks = prompt.blocks + 1 -%}
+    {%- endfor -%}
+{%- endfor -%}
+{%- if prompt.blocks != 1 -%}
+    {{- raise_exception("Each conversation needs one user text block with the decoder prompt's `language` and `transcript_mode`, got " ~ prompt.blocks ~ ".") -}}
+{%- endif -%}
+{{- '<|startofcontext|><|startoftranscript|><|pnc|>' -}}
+{%- for message in messages -%}
+    {%- if message['role'] == 'user' and message['content'] is not string -%}
+        {%- for content in message['content'] if content['type'] == 'text' -%}
+            {%- set language = content['language'] if content['language'] is defined else none -%}
+            {%- set transcript_mode = content['transcript_mode'] if content['transcript_mode'] is defined else none -%}
+            {%- if language is not none and language not in languages -%}
+                {{- raise_exception("Unsupported language: '" ~ language ~ "'. Supported languages: " ~ languages | join(', ') ~ ", or None to detect the language.") -}}
+            {%- endif -%}
+            {%- if transcript_mode not in transcript_modes -%}
+                {{- raise_exception("Unsupported transcript_mode: '" ~ transcript_mode ~ "'. Expected one of ('verbatim', 'clean').") -}}
+            {%- endif -%}
+            {{- '<|' ~ transcript_mode ~ '|>' -}}
+            {{- '<|unklang|>' if language is none else '<|' ~ language ~ '|>' -}}
+        {%- endfor -%}
+    {%- elif message['role'] == 'assistant' -%}
+        {{- message['content'] ~ '<|endoftext|>' -}}
+    {%- endif -%}
+{%- endfor -%}

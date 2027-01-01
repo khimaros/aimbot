@@ -328,11 +328,13 @@ QUANT_EVIDENCE = [
      ["aa5.speed"]),
 
     ("speech", False, 0.0,
-     "transcription and synthesis. the retention curve was fitted to text "
-     "models and says nothing about what a quant costs a word error rate -- "
+     "transcription, synthesis, and diarization. the retention curve was fitted to text "
+     "models and says nothing about what a quant costs a word error rate or DER -- "
      "and half of these are elo anyway",
      ["aa-stt.accuracy", "aa-stt-streaming.accuracy", "aa-tts.elo",
-      "tts-arena.elo", "open-asr.accuracy",
+      "tts-arena.elo", "open-asr.accuracy", "open-asr.public", "open-asr.entity",
+      "open-tts.accuracy", "open-tts.utmos", "open-tts.sim",
+      "voicearena-tts.elo", "voicearena-diar.accuracy", "voicearena-diar.speaker_count",
       "voicearena.arabic", "voicearena.bengali", "voicearena.hindi",
       "voicearena.portuguese", "voicearena.romanian",
       "voicearena.us-english", "voicearena.vietnamese"]),
@@ -649,9 +651,18 @@ GROUPS = [
      "positive approval."),
     ("artificial analysis speech", "Artificial Analysis batch STT, streaming STT, and TTS "
      "Elo boards. word error rates are stored inverted as accuracy so higher is always better."),
+    ("open asr leaderboard", "Hugging Face Open ASR Leaderboard v1.21 across public clean, "
+     "noisy (URGENT24), and private English speech splits, with retired rows mapped via the "
+     "6 shared public datasets."),
+    ("open tts leaderboard", "Hugging Face Open TTS Leaderboard measuring English "
+     "intelligibility (100 - ER), naturalness (UTMOS), and voice-clone speaker similarity."),
     ("tts arena", "crowd-sourced blind A/B speech synthesis votes with published vote counts."),
+    ("voice arena tts", "Voice Arena US English blind human-preference TTS Elo."),
+    ("voice arena diarization", "Voice Arena Diarization-Bench across 139 multi-speaker "
+     "sessions: diarization accuracy (100 - DER at 0.25s collar) and exact speaker-count accuracy."),
     ("voice arena languages", "per-language transcription accuracy over real recordings "
-     "graded from clean to noisy."),
+     "graded from clean to noisy. US English carries the default weight; other languages "
+     "remain rankable via sliders."),
     ("artificial analysis image", "text-to-image generation Elo from blind human preference."),
     ("lmarena images", "LMArena text-to-image Elo over six million votes, kept separate from "
      "Artificial Analysis because the two boards disagree."),
@@ -1744,6 +1755,20 @@ def package_stem(p):
     return re.sub(r"[^a-z0-9]", "", stem)
 
 
+def package_file_stem(p):
+    """A gguf package's filename without its precision suffix, normalised --
+    separates siblings sharing a target directory (e.g. cohere-transcribe-2.0
+    and cohere-transcribe-2.0-nano inside Cohere-Transcribe-2-GGUF)."""
+    files = p.get("files") or []
+    if p.get("format") != "gguf" or not files:
+        return ""
+    base = re.sub(r"\.gguf$", "", files[0].split("/")[-1].lower())
+    prec = (p.get("precision") or "").lower()
+    if prec:
+        base = re.sub(r"[-_]%s$" % re.escape(prec), "", base)
+    return re.sub(r"[^a-z0-9]", "", base)
+
+
 def checkpoint_packages(repo, packages, matched):
     """The packages that are THIS entry's checkpoint, or [] where none can say.
 
@@ -1755,7 +1780,7 @@ def checkpoint_packages(repo, packages, matched):
     """
     me = checkpoint_of({"repo": repo})
     out = [p for p in packages if p.get("repo") in matched or checkpoint_of(p) == me
-           or package_stem(p) == me]
+           or package_stem(p) == me or package_file_stem(p) == me]
     # a name one side extends is the same checkpoint where nothing matched
     # exactly: fireredtts3 ships as -base and -instruct, moss-ttsd-v1.0 as moss-ttsd
     if not out:

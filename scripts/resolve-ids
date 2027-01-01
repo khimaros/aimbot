@@ -319,6 +319,19 @@ def key_spaces(data=None, listed=False):
         # repo-keyed board finds a DIFFERENT model
         if stem.lower().endswith("-hf"):
             spoken["open-asr"].setdefault(norm(stem[:-3]), repo)
+
+    spoken["open-tts"] = {}
+    for repo, row in ((load("open-tts", data, listed) or {}).get("models") or {}).items():
+        if not row.get("open_weights"):
+            continue
+        stem = repo.split("/")[-1]
+        spoken["open-tts"].setdefault(norm(stem), repo)
+        if stem.lower().endswith("-hf"):
+            spoken["open-tts"].setdefault(norm(stem[:-3]), repo)
+
+    spoken["voicearena-tts"] = {}
+    for name in ((load("voicearena-tts", data, listed) or {}).get("models") or {}):
+        spoken["voicearena-tts"].setdefault(norm(name), name)
     # the image board publishes a huggingface url rather than a flag, so the
     # same field decides openness AND supplies the most precise name any of
     # these boards gives: a repo path. it points at a COLLECTION for a couple of
@@ -367,16 +380,22 @@ def key_spaces(data=None, listed=False):
     moving = {"aa-t2v": open_keys(load("artificial-analysis-video", data, listed),
                                   "openWeightsUrl", ("openWeightsUrl",)),
               "lmarena-t2v": lm_open("text_to_video-overall-raw")}
-    # nothing scores a diarizer: there is no third-party DER board for the
-    # embedders and segmenters, which is why crispasr's own figure is the only
-    # number this repo has for them and it is quoted in the model's notes
+    diar = {"voicearena-diar": {}}
+    for did, row in ((load("voicearena-diar", data, listed) or {}).get("models") or {}).items():
+        if not row.get("open_weights"):
+            continue
+        for cand in (row.get("model_id"), (row.get("model_id") or "").split("/")[-1],
+                     re.sub(r"-preview$", "", (row.get("model_id") or "").split("/")[-1], flags=re.I),
+                     row.get("name"), did):
+            if cand:
+                diar["voicearena-diar"].setdefault(norm(cand), did)
     # the board the decision half is scored on, and the only source here whose
     # rows are decision models, rerankers and classifiers rather than chat models
     decision = {"jev": jev_space((load("jevbench", data, listed) or {}).get("systems") or {}),
                 "aa-decision": aa_decision_space(
                     load("artificial-analysis-decision", data, listed))}
     return {"text": out, "speech": spoken, "image": pictured, "video": moving,
-            "decision": decision, "diarize": {}}
+            "decision": decision, "diarize": diar}
 
 
 # what each facet group MEASURES, so a model is offered the ones its own
@@ -403,6 +422,8 @@ BOARD_NEEDS = {
     "aa-stt": "transcribes", "aa-stt-streaming": "transcribes",
     "voicearena": "transcribes", "open-asr": "transcribes",
     "aa-tts": "synthesizes", "tts-arena": "synthesizes",
+    "open-tts": "synthesizes", "voicearena-tts": "synthesizes",
+    "voicearena-diar": "diarizes",
     "aa-t2i": "draws", "lmarena-t2i": "draws", "lmarena-edit": "draws",
     "showdown-t2i": "draws", "showdown-edit": "draws",
     "aa-t2v": "animates", "lmarena-t2v": "animates",
@@ -434,6 +455,8 @@ def can(model):
     # and the derive disagree about who is being asked
     if model.get("kind") == "decision":
         out.add("decides")
+    if model.get("kind") == "diarize":
+        out.add("diarizes")
     return out
 
 

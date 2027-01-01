@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+
+"""Fetch VoiceArena Diarization-Bench and US English TTS into data/.
+
+    fetch-voicearena-extra              # write data/voicearena-diar.json and data/voicearena-tts.json
+    fetch-voicearena-extra --refresh    # bypass http cache
+
+Reads the live VoiceArena app bundle to discover:
+  1. the `assets/diarization-*.js` data chunk for Diarization-Bench (139
+     in-person + online multi-speaker sessions, duration-weighted DER at
+     0s/0.25s/0.50s collars, JER, and exact speaker-count accuracy),
+  2. the Supabase `leaderboard_rows` table for US English blind human-preference
+     TTS Elo ratings.
+
+DER is inverted to `accuracy = 100 - DER` (at the standard 0.25s collar) on the
+way in so higher is always better.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+import capture
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SITE = "https://voicearena.com/"
+OUT_DIAR = "data/voicearena-diar.json"
+OUT_TTS = "data/voicearena-tts.json"
+MAX_AGE = 24 * 3600
+
+BUNDLE = re.compile(r'src="(/assets/index-[A-Za-z0-9_-]+\.js)"')
+DIAR_CHUNK = re.compile(r'assets/(diarization-[A-Za-z0-9_-]+\.js)')
+PROJECT = re.compile(r"https://[a-z0-9]+\.supabase\.co")
+ANON_KEY = re.compile(r"eyJ[A-Za-z0-9_.-]{100,}")
+EXPORT_TAIL = re.compile(r"export\{[^}]+\};?\s*$")
+
+DIAR_EVAL_TAIL = """
+const mask = I.map(() => true);
+const out = g.map((sys, idx) => {
+  const r = J(idx, mask, 0, I.length);
+  const meta = z[sys.id] || {type: "api"};
+  return {
+    id: sys.id,
+    name: sys.name,
+    provider: sys.provider,
+    model_id: sys.modelId,
+    open_weights: meta.type === "open",
+    licence: meta.licence || null,
+    mode: meta.mode || null,
+    sessions: r.sessions,
+    der_0: +r.derByCollar[0].toFixed(2),
+    der_025: +r.derByCollar[1].toFixed(2),
+    der_050: +r.derByCollar[2].toFixed(2),
+    accuracy: +(100 - r.derByCollar[1]).toFixed(2),
+    jer_0: +r.jerByCollar[0].toFixed(2),
+    speaker_count: +r.countCorrect.toFixed(1),
+  };
+});
+console.log(JSON.stringify(out));
+"""
+
+
+def get(url, key, max_age, refresh, headers=()):
+    cmd = [os.path.join(HERE, "httpcache"), url, "--key", key,
+           "--max-age", str(max_age)]
+    if refresh:
+        cmd.append("--refresh")
+    for h in headers:
+        cmd += ["--header", h]
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+    return None if proc.returncode else proc.stdout
+
+
+def parse_diar_bundle(js_text):
+    """Evaluate the Diarization-Bench JS data module and return {id: record}."""
+    script = EXPORT_TAIL.sub("", js_text) + DIAR_EVAL_TAIL
+    proc = subprocess.run(["node"], input=script, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True)
+    if proc.returncode != 0:
+        print("!!! node failed on diarization bundle: %s" % proc.stderr[:240],
+              file=sys.stderr)
+        return {}
+    rows = json.loads(proc.stdout or "[]")
+    return {r["id"]: r for r in rows if r.get("id")}
+
+
+def parse_tts_rows(rows):
+    """{model_name: record} from Supabase `leaderboard_rows` (US English, All)."""
+    out = {}
+    for r in rows or []:
+        name = (r.get("model") or "").strip()
+        if not name or r.get("elo") is None:
+            continue
+        out[name] = {
+            "creator": r.get("creator"),
+            "elo": r.get("elo"),
+            "ci": r.get("ci"),
+            "rank": r.get("rank"),
+            "samples": r.get("samples"),
+            "released": r.get("released"),
+        }
+    return dict(sorted(out.items()))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out-diar", default=OUT_DIAR)
+    ap.add_argument("--out-tts", default=OUT_TTS)
+    ap.add_argument("--max-age", type=int, default=MAX_AGE)
+    ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--allow-shrink", action="store_true")
+    args = ap.parse_args()
+
+    html = get(SITE, "voicearena-app", args.max_age, args.refresh)
+    m_idx = BUNDLE.search(html or "")
+    if not m_idx:
+        sys.exit("!!! could not locate voicearena app bundle")
+    index_js = get(SITE.rstrip("/") + m_idx.group(1), "voicearena-bundle",
+                   args.max_age, args.refresh) or ""
+
+    # 1. Diarization-Bench
+    m_diar = DIAR_CHUNK.search(index_js)
+    if not m_diar:
+        sys.exit("!!! could not locate diarization data chunk in voicearena bundle")
+    diar_js = get(SITE.rstrip("/") + "/assets/" + m_diar.group(1),
+                  "voicearena-diar-chunk", args.max_age, args.refresh) or ""
+    diar = parse_diar_bundle(diar_js)
+    if not diar:
+        sys.exit("!!! no diarization rows parsed from %s" % m_diar.group(1))
+    diar_c, kept_d = capture.carry(capture.previous(args.out_diar).get("models"), diar)
+    doc_d = {"version": 1, "source": SITE + "diarization-bench",
+             "models": dict(sorted(diar_c.items()))}
+    ok_d, now_d, before_d = capture.write(
+        args.out_diar, doc_d, count=lambda d: len((d or {}).get("models") or {}),
+        allow_shrink=args.allow_shrink, label="models")
+    if not ok_d:
+        sys.exit(capture.refused(args.out_diar, now_d, before_d, "models"))
+    print("wrote %s: %d systems (%d open weights)"
+          % (args.out_diar, now_d, sum(1 for v in diar.values() if v.get("open_weights"))))
+    if kept_d:
+        print(capture.carried(kept_d))
+
+    # 2. VoiceArena TTS (US English)
+    proj = PROJECT.search(index_js)
+    key = ANON_KEY.search(index_js)
+    if not proj or not key:
+        sys.exit("!!! could not read supabase project/key from voicearena bundle")
+    raw_tts = get(
+        "%s/rest/v1/leaderboard_rows?category=eq.All&language=eq.US%%20English&limit=500"
+        % proj.group(0),
+        "voicearena-tts-en", args.max_age, args.refresh,
+        headers=["apikey: " + key.group(0)])
+    tts = parse_tts_rows(json.loads(raw_tts or "[]"))
+    if not tts:
+        sys.exit("!!! no TTS rows returned from voicearena leaderboard_rows")
+    tts_c, kept_t = capture.carry(capture.previous(args.out_tts).get("models"), tts)
+    doc_t = {"version": 1, "source": SITE, "language": "US English",
+             "models": dict(sorted(tts_c.items()))}
+    ok_t, now_t, before_t = capture.write(
+        args.out_tts, doc_t, count=lambda d: len((d or {}).get("models") or {}),
+        allow_shrink=args.allow_shrink, label="models")
+    if not ok_t:
+        sys.exit(capture.refused(args.out_tts, now_t, before_t, "models"))
+    print("wrote %s: %d US English TTS models" % (args.out_tts, now_t))
+    if kept_t:
+        print(capture.carried(kept_t))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

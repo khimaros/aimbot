@@ -2089,7 +2089,7 @@ def models_md_ranks_every_other_modality_the_way_the_page_does():
     code, out, _ = aimbot_cli("--modality", "a2t", "--flag", "",
                               "--license", "permissive,restricted,unknown",
                               "--engine", "", "--json")
-    first = json.loads(out)["rows"][0]["short"]["text"].split(" ")[0]
+    first = json.loads(out)["rows"][0]["short"]["value"]
     section = r.stdout.split("### audio to text", 1)[1].split("###", 1)[0]
     eq(re.search(r"^\| 1 \| %s \|" % re.escape(first), section, re.M) is not None, True,
        "and each is ranked as the page ranks it: %s first" % first)
@@ -5786,7 +5786,8 @@ def an_image_board_keeps_the_models_the_site_stopped_listing():
 # rows can disappear from between two sweeps. verdict is not here: it is this
 # project's own export at a pinned revision, so a row leaving it is a decision
 SCORE_BOARDS = ("fetch-artificial-analysis", "fetch-tts-arena", "fetch-voicearena",
-                "fetch-open-asr", "fetch-genai-showdown", "fetch-gbench",
+                "fetch-voicearena-extra", "fetch-open-asr", "fetch-open-tts",
+                "fetch-genai-showdown", "fetch-gbench",
                 "fetch-lmarena", "fetch-swerebench", "fetch-tbench", "fetch-epoch",
                 "fetch-livebench", "fetch-seal", "fetch-openevals", "fetch-surge",
                 "fetch-jevbench")
@@ -12089,6 +12090,68 @@ def gguf_voices_and_sdcpp_support_resolve_subdir_paths():
     eq(fs.resolve_diffusion_file("QuantStack/Wan2.2-T2V-A14B-GGUF", "Q2_K", by_tag, fv),
        "HighNoise/Wan2.2-T2V-A14B-HighNoise-Q2_K.gguf",
        "fetch-sdcpp-support resolves subdir quant tag through by_tag")
+
+
+@test
+def non_llm_audio_boards_parse_and_split_open_asr_suites():
+    """Open TTS, VoiceArena Diarization/TTS, and Open ASR v1.21 vs public split."""
+    ot = load_script_with_research("fetch_open_tts_t", "fetch-open-tts")
+    df = {
+        "headers": ["Rank", "Model", "Average ER (%)", "UTMOS", "Average SIM", "Size (B)"],
+        "data": [
+            [1, '<a href="https://huggingface.co/hexgrad/Kokoro-82M">hexgrad/Kokoro-82M</a>',
+             "2.10", "4.35", "0.78", "0.08"],
+        ],
+    }
+    rows = ot.parse_df(df, clone=False)
+    eq("hexgrad/Kokoro-82M" in rows, True, "open-tts parses linked model row: %s" % list(rows))
+    eq(rows["hexgrad/Kokoro-82M"]["accuracy"], 97.9, "open-tts converts ER to accuracy")
+    eq(rows["hexgrad/Kokoro-82M"]["utmos"], 4.35, "open-tts reads utmos")
+    eq(rows["hexgrad/Kokoro-82M"]["open_weights"], True, "open-tts detects HF open weights")
+
+    va = load_script_with_research("fetch_va_extra_t", "fetch-voicearena-extra")
+    js = (
+        'const I=[1];'
+        'const g=[{id:"nvidia-nemotron-3-diar",name:"Nemotron 3 Diarization",'
+        'provider:"NVIDIA",modelId:"nvidia/Nemotron-3-Diarization"}];'
+        'const z={"nvidia-nemotron-3-diar":{type:"open",licence:"NVIDIA Open",mode:"offline"}};'
+        'function J(){return{sessions:139,derByCollar:[14.72,8.85,6.1],jerByCollar:[17.5],countCorrect:83.5};}'
+        'export{g,I,J,z};'
+    )
+    diar = va.parse_diar_bundle(js)
+    eq("nvidia-nemotron-3-diar" in diar, True, "voicearena-extra parses diarization bundle")
+    eq(diar["nvidia-nemotron-3-diar"]["der_025"], 8.85, "extracts 0.25s DER")
+    eq(diar["nvidia-nemotron-3-diar"]["accuracy"], 91.15, "converts 0.25s DER to accuracy")
+    eq(diar["nvidia-nemotron-3-diar"]["speaker_count"], 83.5, "extracts speaker count accuracy")
+    tts = va.parse_tts_rows([
+        {"model": "Drama 3", "creator": "Fish Audio", "elo": 1295, "samples": 80},
+    ])
+    eq(tts["Drama 3"]["elo"], 1295, "voicearena-extra parses US English TTS Elo")
+
+    au = load_script_with_research("analyze_usecase_audio", "analyze-usecase")
+    pub6 = {k: {"accuracy": 95.0} for k in au.OPEN_ASR_PUBLIC6}
+    board = {
+        "nvidia/nemotron": {"suite": "v1.21", "accuracy": 93.87, "wer": 6.13,
+                            "entity_match": 74.63, "datasets": pub6},
+        "OpenMOSS-Team/old": {"accuracy": 95.14, "wer": 4.86, "datasets": pub6},
+    }
+    f_new = au.speech_facets({}, {}, {}, {"open-asr": "nvidia/nemotron"}, open_asr=board)
+    f_old = au.speech_facets({}, {}, {}, {"open-asr": "OpenMOSS-Team/old"}, open_asr=board)
+    eq("open-asr.accuracy" in f_new and "open-asr.public" in f_new and "open-asr.entity" in f_new,
+       True, "v1.21 row emits accuracy, public, and entity facets: %s" % list(f_new))
+    eq("open-asr.accuracy" not in f_old and "open-asr.public" in f_old,
+       True, "pre-v1.21 delisted row emits only open-asr.public: %s" % list(f_old))
+
+    bv = load_script("build_viewer_cohere2", os.path.join(ROOT, "scripts", "build-viewer"))
+    cat = json.load(open(os.path.join(RESEARCH, "data", "audiocpp.json")))["families"]
+    full = bv.audiocpp_block("CohereLabs/cohere-transcribe-2.0", {"audiocpp": "cohere_asr2"}, cat)
+    nano = bv.audiocpp_block("CohereLabs/cohere-transcribe-2.0-nano", {"audiocpp": "cohere_asr2"}, cat)
+    full_pkgs = [a["package"] for r in full["rows"] for a in r["available"]]
+    nano_pkgs = [a["package"] for r in nano["rows"] for a in r["available"]]
+    eq(bool(full_pkgs) and all("nano" not in p for p in full_pkgs), True,
+       "cohere-transcribe-2.0 keeps only 2b audiocpp packages: %r" % full_pkgs)
+    eq(bool(nano_pkgs) and all("nano" in p for p in nano_pkgs), True,
+       "cohere-transcribe-2.0-nano keeps only nano audiocpp packages: %r" % nano_pkgs)
 
 
 def _run_case(idx):

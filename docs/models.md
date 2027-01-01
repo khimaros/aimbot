@@ -19,10 +19,10 @@ fails if it is behind the data. nothing here is typed into the markdown;
 **the top of the table is led by mistral 5 nano, and the size ladder still
 has not started paying.** mistral 5 nano leads at 82.1 on 49.7 gibibytes,
 qwen3.8 flash next and glm-5.3-flash sit behind at 71.5 and 60.3, and a 27.8b
-dense model scores 47.7 on 29.3 gibibytes against glm-5.3-flash's 112.1.
+dense model scores 47.9 on 29.3 gibibytes against glm-5.3-flash's 112.1.
 
 - **glm-5.3-flash leads the ranking at 60.3**, against qwen3.8 flash next's
-  71.5 and qwen3.8 27b's 47.7. the lead comes from weighting artificial
+  71.5 and qwen3.8 27b's 47.9. the lead comes from weighting artificial
   analysis v5 above v4: terminal-bench 4.0 0.328 p91 against flash next's
   0.253 p81, and frontiercode 0.176 p66, which flash next has no score on. on
   v4's terminal-bench 2.1 flash next is still ahead, 0.861 p99 against 0.843
@@ -105,7 +105,7 @@ document follows it.
    21.
 4. **keep qwen3.6 27b only until qwen3.8 27b is proven on this box.** same
    27.8b dense architecture, same slot, and it now sits 33.4 against the
-   3.8's 47.7. **take its quant from `unsloth/Qwen3.6-27B-MTP-GGUF`, not
+   3.8's 47.9. **take its quant from `unsloth/Qwen3.6-27B-MTP-GGUF`, not
    `unsloth/Qwen3.6-27B-GGUF`** -- the two repos ship identically-named
    files, but the MTP head is inside the weights rather than in a sidecar, so
    the plain repo is 0.42gib smaller and cannot speculate at all. qwen3.8 27b
@@ -183,7 +183,7 @@ verdict.
 | 8 | inkling 2 mini | NVFP4 | 16.4 | 1024k | 76% | **53.8** |
 | 9 | nanbeige4.3 33b | Q8_0 | 32.8 | 204k | 59% | **50.2** |
 | 10 | deepseek v4 flash 0731 | UD-Q2_K_XL | 90.2 | 165k | 35% | **49.8** |
-| 11 | qwen3.8 27b | UD-Q8_K_XL | 29.3 | 256k | 82% | **47.7** |
+| 11 | qwen3.8 27b | UD-Q8_K_XL | 29.3 | 256k | 82% | **47.9** |
 | 12 | minicpm5 15b a2.5b | Q8_0 | 14.9 | 512k | 65% | **47.1** |
 | 13 | ling 3.0 flash vl | Q6_K | 102.2 | 128k | 29% | **42.6** |
 | 14 | inkling small | UD-IQ3_S | 100.1 | 288k | 59% | **42.3** |
@@ -200,7 +200,7 @@ verdict.
 | 25 | gemma 4 31b | UD-Q8_K_XL | 32.6 | 256k | 94% | **33.4** |
 | 26 | qwen3.6 27b | UD-Q8_K_XL | 33.3 | 256k | 29% | **33.4** |
 | 27 | qwen3.5 122b a10b | UD-Q6_K_XL | 106.0 | 212k | 59% | **32.9** |
-| 28 | gemma 4 26b a4b | UD-Q8_K_XL | 25.7 | 256k | 94% | **32.1** |
+| 28 | gemma 4 26b a4b | UD-Q8_K_XL | 25.7 | 256k | 94% | **31.9** |
 | 29 | qwen3 coder next | UD-Q8_K_XL | 80.4 | 256k | 47% | **31.7** |
 | 30 | step 3.7 flash | Q4_K_S | 103.8 | 128k | 29% | **31.0** |
 | 31 | gpt-oss-20b | Q8_0 | 11.3 | 128k | 53% | **30.9** |
@@ -456,8 +456,8 @@ column as "how much of this source AA does not already tell you":
 | gbench | 19 | 0.820 | 18% |
 | seal swe-atlas | 9 | 0.820 | 18% |
 | epoch ECI | 19 | 0.764 | 24% |
-| lmarena agent | 15 | 0.694 | 31% |
-| lmarena | 18 | 0.306 | 69% |
+| lmarena agent | 15 | 0.717 | 28% |
+| lmarena | 18 | 0.304 | 70% |
 | reddit reception | 29 | 0.044 | 96% |
 | sentiment | 29 | 0.019 | 98% |
 | reddit mentions | 29 | 0.000 | 100% |
@@ -626,14 +626,14 @@ so picking one here and picking it on screen give the same answer.
 | balanced ranking | **mistral 5 nano 82.1** > muse glimmer 1.5 72.7 > qwen3.8 flash next 71.5 > qwen4 35b a3b 64.9 |
 | balanced quality (no speed) | **muse glimmer 1.5 83.5** > mistral 5 nano 82.5 > qwen3.8 flash next 71.4 > glm-5.3-flash 65.8 |
 | fast worker and subagent | **mistral 5 nano 82.2** > qwen4 35b a3b 76.3 > inkling 2 mini 71.7 > minicpm5 15b a2.5b 70.5 |
-| agentic and tool use | **mistral 5 nano 78.4** > muse glimmer 1.5 77.4 > nanbeige4.3 33b 66.6 > qwen3.8 flash next 65.1 |
-| writing code | **muse glimmer 1.5 74.0** > mistral 5 nano 72.9 > qwen3.8 flash next 67.2 > glm-5.3-flash 60.7 |
+| agentic and tool use | **mistral 5 nano 78.4** > muse glimmer 1.5 77.4 > nanbeige4.3 33b 66.6 > qwen3.8 flash next 65.6 |
+| writing code | **muse glimmer 1.5 74.0** > mistral 5 nano 72.9 > qwen3.8 flash next 67.1 > glm-5.3-flash 60.7 |
 | frontend, web ui, and browser | **qwen3.8 flash next 74.1** > glm-5.3-flash 68.4 > deepseek v4.1 flash 1214 60.0 > qwen3.8 27b 51.2 |
 | ml, optimization, and systems | **mistral 5 nano 72.7** > muse glimmer 1.5 71.7 > qwen3.8 flash next 63.5 > deepseek v4.1 flash 1214 59.6 |
 | cybersecurity | **mistral 5 nano 82.3** > muse glimmer 1.5 65.7 > glm-5.3-flash 33.8 > qwen3.8 27b 28.0 |
 | research and knowledge work | **mistral 5 nano 82.7** > muse glimmer 1.5 72.8 > qwen4 35b a3b 68.1 > qwen3.8 flash next 58.7 |
-| chat and general assistant | **glm-5.3-flash 69.0** > mistral 5 nano 68.4 > qwen4 35b a3b 65.4 > muse glimmer 1.5 62.6 |
-| writing and prose | **glm-5.3-flash 64.7** > gemma 4 31b 61.6 > qwen3.5 397b a17b 58.4 > gemma 4 26b a4b 57.2 |
+| chat and general assistant | **glm-5.3-flash 69.0** > mistral 5 nano 68.4 > qwen4 35b a3b 65.4 > qwen3.8 27b 62.9 |
+| writing and prose | **glm-5.3-flash 64.7** > gemma 4 31b 61.6 > qwen3.5 397b a17b 58.4 > qwen3.8 27b 57.2 |
 | factual and careful | **mistral 5 nano 81.4** > qwen4 35b a3b 70.4 > lfm3 1.7b 65.7 > nanbeige4.3 33b 64.5 |
 | science and math | **muse glimmer 1.5 78.2** > mistral 5 nano 76.8 > qwen3.8 flash next 69.9 > glm-5.3-flash 63.4 |
 | long documents | **muse glimmer 1.5 81.0** > muse glimmer 79.6 > qwen3.8 27b 70.7 > qwen3.8 flash next 68.8 |
@@ -754,18 +754,18 @@ adjusting them would be extrapolation.
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
 | mistral 5 nano | **82.1** | - | - | - | - | - | 0.5 | 40 | 65% |
 | muse glimmer 1.5 | **72.7** | - | - | - | - | - | - | 53 | 71% |
-| qwen3.8 flash next | **71.5** | 50.3 | 85.6 | - | - | - | 0.7 | 81 | 82% |
+| qwen3.8 flash next | **71.5** | 50.3 | 85.6 | - | - | - | 0.7 | 80 | 82% |
 | qwen4 35b a3b | **64.9** | - | - | - | - | - | 0.7 | - | 71% |
-| glm-5.3-flash | **60.3** | 48.4 | 79.1 | 0.458 | 1475 | - | 0.6 | 71 | 76% |
+| glm-5.3-flash | **60.3** | 48.4 | 79.1 | 0.458 | 1475 | - | 0.6 | 70 | 76% |
 | deepseek v4.1 flash 1214 | **55.4** | - | - | - | - | - | 0.5 | - | 71% |
 | ling 3.2 air | **54.6** | - | - | - | - | - | - | - | 59% |
-| inkling 2 mini | **53.8** | - | - | - | 1368 | - | 0.5 | 48 | 76% |
+| inkling 2 mini | **53.8** | - | - | - | 1364 | - | 0.5 | 48 | 76% |
 | nanbeige4.3 33b | **50.2** | - | - | - | - | - | - | 65 | 59% |
 | deepseek v4 flash 0731 | **49.8** | 44.6 | 69.7 | 0.427 | 1436 | 34.2 | 0.8 | 38 | 35% |
-| qwen3.8 27b | **47.7** | 46.6 | 79.7 | 0.336 | 1438 | - | 0.8 | 73 | 82% |
+| qwen3.8 27b | **47.9** | 46.6 | 79.7 | 0.336 | 1439 | - | 0.8 | 73 | 82% |
 | minicpm5 15b a2.5b | **47.1** | - | - | - | - | - | - | - | 65% |
 | ling 3.0 flash vl | **42.6** | 44.0 | 64.1 | - | - | - | - | - | 29% |
-| inkling small | **42.3** | 46.9 | 52.0 | - | 1405 | - | 0.6 | 54 | 59% |
+| inkling small | **42.3** | 46.9 | 52.0 | - | 1405 | - | 0.6 | 53 | 59% |
 | k2 horizon mova 36b a4b | **41.3** | 39.9 | 56.4 | - | - | - | 0.5 | - | 76% |
 | k2 horizon 32b | **36.5** | - | - | - | - | - | - | - | 59% |
 | nemotron 3.5 super vl | **36.4** | 47.7 | - | 0.260 | - | - | 0.5 | - | 76% |
@@ -776,27 +776,27 @@ adjusting them would be extrapolation.
 | nemotron 3.5 lightning | **34.5** | 32.0 | 24.3 | - | - | - | 0.5 | 30 | 71% |
 | lfm3 1.7b | **34.0** | - | - | - | - | - | 0.6 | 30 | 65% |
 | gemma 4 12b | **33.7** | - | 27.2 | - | - | - | 0.7 | 43 | 71% |
-| gemma 4 31b | **33.4** | 45.3 | 43.3 | 0.159 | 1452 | 22.3 | 0.7 | 69 | 94% |
-| qwen3.6 27b | **33.4** | 42.8 | 60.6 | 0.356 | - | 34.3 | 0.8 | 71 | 29% |
-| qwen3.5 122b a10b | **32.9** | 39.5 | 47.4 | - | 1417 | - | 0.8 | 69 | 59% |
-| gemma 4 26b a4b | **32.1** | 39.9 | 38.8 | 0.090 | 1438 | - | 0.6 | 55 | 94% |
+| gemma 4 31b | **33.4** | 45.3 | 43.3 | 0.159 | 1452 | 22.3 | 0.7 | 68 | 94% |
+| qwen3.6 27b | **33.4** | 42.8 | 60.6 | 0.356 | - | 34.3 | 0.8 | 70 | 29% |
+| qwen3.5 122b a10b | **32.9** | 39.5 | 47.4 | - | 1417 | - | 0.8 | 68 | 59% |
+| gemma 4 26b a4b | **31.9** | 39.9 | 38.8 | 0.090 | 1438 | - | 0.6 | 55 | 94% |
 | qwen3 coder next | **31.7** | 36.1 | 38.1 | - | - | 47.6 | 0.5 | - | 47% |
 | step 3.7 flash | **31.0** | 42.9 | 38.5 | 0.184 | - | - | 0.6 | - | 29% |
 | gpt-oss-20b | **30.9** | 38.9 | 13.9 | - | 1318 | 9.4 | 0.6 | - | 53% |
 | lfm3-vl 2b | **30.8** | - | - | - | - | - | 0.6 | 17 | 59% |
-| muse glimmer | **30.6** | 44.8 | 51.6 | 0.323 | 1425 | - | 0.6 | - | 94% |
+| muse glimmer | **30.6** | 44.8 | 51.6 | 0.323 | 1426 | - | 0.6 | - | 94% |
 | ling 3.0 tiny | **30.0** | 24.0 | 27.5 | - | - | - | 0.5 | - | 41% |
 | qwen3.5 397b a17b | **29.9** | 38.1 | 43.7 | 0.223 | 1441 | 50.9 | 0.6 | 49 | 65% |
-| beam 1.0 501b | **29.2** | 17.6 | - | 0.096 | 1433 | - | - | 9 | 88% |
+| beam 1.0 501b | **29.2** | 17.6 | - | 0.096 | 1432 | - | - | 9 | 88% |
 | qwen3.5-9b | **29.2** | 29.5 | 29.2 | - | - | - | 0.6 | 45 | 53% |
 | k2 horizon 3.7b | **29.0** | 21.9 | 27.9 | - | - | - | - | - | 71% |
 | gemma-4-e4b-it | **28.6** | 24.3 | 1.9 | - | - | - | 0.7 | 25 | 76% |
 | minimax-m2.5 | **24.9** | - | - | 0.104 | 1391 | 21.5 | 0.6 | 7 | 24% |
-| granite 4.2 3b | **24.5** | 25.2 | 13.8 | - | 1290 | - | - | - | 76% |
+| granite 4.2 3b | **24.5** | 25.2 | 13.8 | - | 1289 | - | - | - | 76% |
 | nemotron 3 super | **23.9** | 36.1 | 38.5 | - | 1360 | - | 0.5 | 57 | 24% |
 | ministral 3 3b | **23.0** | 15.1 | 0.0 | - | - | - | 0.5 | - | 47% |
 | granite 4.2 8b | **22.3** | 31.3 | 18.3 | - | 1290 | - | - | - | 82% |
-| granite 4.2 30b | **21.5** | 37.8 | 26.5 | - | 1340 | - | - | - | 76% |
+| granite 4.2 30b | **21.5** | 37.8 | 26.5 | - | 1339 | - | - | - | 76% |
 | gpt-oss-120b | **21.5** | 34.0 | 26.2 | 0.175 | 1352 | 26.8 | 0.7 | - | 94% |
 | aescode 32b | **-** | - | - | - | - | - | - | - | 0% |
 | bonsai 2 27b | **-** | - | - | - | - | - | 0.5 | 75 | 6% |
@@ -831,7 +831,7 @@ adjusting them would be extrapolation.
 | lfm2.5 2.6b | **-** | 14.2 | 4.5 | - | - | - | 0.5 | 25 | 12% |
 | lfm2.5 24b a2b | **-** | - | - | - | - | - | 0.5 | 46 | 6% |
 | lfm3-omni 2b | **-** | - | - | - | - | - | 0.5 | 8 | 0% |
-| ling 3.0 flash | **-** | 40.6 | 53.6 | - | - | - | 0.5 | 40 | 18% |
+| ling 3.0 flash | **-** | 40.6 | 53.6 | - | - | - | 0.5 | 39 | 18% |
 | medgemma 2 26b a4b | **-** | - | - | - | - | - | - | - | 0% |
 | medgemma 2 e4b | **-** | - | - | - | - | - | - | - | 0% |
 | mellum2.1 12b | **-** | - | - | - | - | - | 0.5 | - | 0% |
@@ -844,7 +844,7 @@ adjusting them would be extrapolation.
 | nemotron 3.5 bolt e4b | **-** | - | - | - | - | - | - | - | 0% |
 | nemotron-3-nano-30b-a3b | **-** | - | - | - | 1314 | - | 0.5 | 39 | 6% |
 | ornith 1.0 35b | **-** | - | - | - | - | - | 0.5 | 46 | 0% |
-| ornith 1.5 122b | **-** | - | - | - | - | - | 0.5 | 70 | 6% |
+| ornith 1.5 122b | **-** | - | - | - | - | - | 0.5 | 69 | 6% |
 | ornith 1.5 35b a3b | **-** | - | - | - | - | - | 0.5 | 52 | 6% |
 | ornith 1.5 9b | **-** | - | - | - | - | - | 0.6 | 41 | 6% |
 | ornith-1.0-9b | **-** | - | - | - | - | - | 0.5 | 23 | 6% |
@@ -1328,11 +1328,11 @@ terminal tasks.
 - **use for** fast low-memory local inference on compact workstations, low-hallucination lightweight assistant tasks, permissive apache-2.0 licensing
 - **avoid for** hard agentic coding or terminal benchmarks, templates requiring a distinct developer role (its template drops developer messages)
 - **runs at** Q8_0, 14.9 gib, 6/11 of the weighted factors measured it
-- **evidence** aa5.intelligence p26; aa5.automationbench p52; aa5.non_hallucination p71; aa5.omniscience_index p62; aa5.frontiercode p32; aa5.terminalbench_v41 p20; aa5.mlcr p26; aa5.speed p32; xylolabs 51-rung kl-divergence sweep; no gbench, lmarena or seal entry yet
+- **evidence** aa5.intelligence p26; aa5.automationbench p52; aa5.non_hallucination p71; aa5.omniscience_index p62; aa5.frontiercode p32; aa5.terminalbench_v41 p20; aa5.mlcr p26; aa5.speed p52; xylolabs 51-rung kl-divergence sweep; no gbench, lmarena or seal entry yet
 - **confidence in that evidence** medium
 
 artificial analysis v5 puts it in the small-model tier at aa5.intelligence
-p26 with lower-third API timing (aa5.speed p32), respectable abstention
+p26 with lower-third API timing (aa5.speed p52), respectable abstention
 (aa5.non_hallucination p71, aa5.omniscience_index p62) and mid-pack
 aa5.automationbench p52, while hard software engineering (aa5.frontiercode
 p32, aa5.terminalbench_v41 p20) and medical long-context reasoning (aa5.mlcr
@@ -1367,7 +1367,7 @@ scicode at once.
 - **use for** science / reasoning, physics, scientific code, coding
 - **avoid for** latency-sensitive work
 - **runs at** UD-IQ3_S, 100.1 gib, 7/11 of the weighted factors measured it
-- **evidence** aa4.critpt p77; aa4.scicode p68; aa4.gpqa p85; aa5.speed p83; no gbench entry
+- **evidence** aa4.critpt p77; aa4.scicode p68; aa4.gpqa p85; aa5.speed p79; no gbench entry
 - **confidence in that evidence** medium
 
 do not read the flagship inkling's gbench score onto this model -- the
@@ -1481,10 +1481,10 @@ being average.
 - **use for** high-throughput batch generation, draft and first-pass work
 - **avoid for** coding, science / reasoning, long context, agentic / tool use
 - **runs at** Q8_0, 32.6 gib, 7/11 of the weighted factors measured it
-- **evidence** aa5.speed 311 tok/s p91; aa4.intelligence p40; aa4.terminalbench p29; hf-discussions 27 mentions at 33% approval
+- **evidence** aa5.speed 313 tok/s p93; aa4.intelligence p40; aa4.terminalbench p29; hf-discussions 27 mentions at 33% approval
 - **confidence in that evidence** medium
 
-aa5.speed 311 tok/s p91 with intelligence at aa4.intelligence p40. worth it
+aa5.speed 313 tok/s p93 with intelligence at aa4.intelligence p40. worth it
 when volume matters more than the answer; not otherwise. read the low rungs
 before picking one: a forum report finds that "all four IQ2 rungs are the
 same" file published under four different names.
@@ -1526,11 +1526,11 @@ one-shot coder in python and javascript.
 - **use for** chat / general use, one-shot coding, science / reasoning, instruction following
 - **avoid for** agentic / tool use, planning, real-world bug fixing
 - **runs at** UD-Q8_K_XL, 32.6 gib, 10/11 of the weighted factors measured it
-- **evidence** lmarena.rating 1452 p79; gbench.oneshot p51; aa5.speed p5; gbench python 89%; reddit 116 mentions at 81% approval
+- **evidence** lmarena.rating 1452 p79; gbench.oneshot p51; aa5.speed p3; gbench python 89%; reddit 116 mentions at 81% approval
 - **confidence in that evidence** high
 
 arena lmarena.rating p79 and gbench one-shot gbench.oneshot p51 against
-agentic weakness; also the slowest decode measured here, aa5.speed p5. it
+agentic weakness; also the slowest decode measured here, aa5.speed p3. it
 writes well and does not drive.
 
 #### 26. qwen3.6 27b
@@ -1541,12 +1541,12 @@ coding and mid-pack planning among dense 27b weights.
 - **use for** coding, agentic / tool use, planning, long context
 - **avoid for** latency-sensitive work
 - **runs at** UD-Q8_K_XL, 33.3 gib, 4/11 of the weighted factors measured it
-- **evidence** aa4.scicode p42; gbench.decision 0.257 p47; reddit 208 mentions at 85% approval; aa5.speed p20; gbench kotlin 60%
+- **evidence** aa4.scicode p42; gbench.decision 0.257 p47; reddit 208 mentions at 85% approval; aa5.speed p18; gbench kotlin 60%
 - **confidence in that evidence** high
 
 reddit 208 mentions at 85% approval, and the phrase that keeps coming back is
 daily driver. gbench decision-making sits mid-pack at gbench.decision p47,
-while slow decode, aa5.speed p20, is the price.
+while slow decode, aa5.speed p18, is the price.
 
 #### 27. qwen3.5 122b a10b
 
@@ -1571,7 +1571,7 @@ hold a tool loop.
 - **use for** one-shot coding, chat / general use, instruction following, translation
 - **avoid for** agentic / tool use, science / reasoning, long context
 - **runs at** UD-Q8_K_XL, 25.7 gib, 10/11 of the weighted factors measured it
-- **evidence** gbench.oneshot 0.304 p38; lmarena.rating 1438 p68; aa4.terminalbench p46; hf-discussions 109 mentions at 90% approval
+- **evidence** gbench.oneshot 0.304 p38; lmarena.rating 1438 p65; aa4.terminalbench p46; hf-discussions 109 mentions at 90% approval
 - **confidence in that evidence** high
 
 aa gbench.agentic p1 with gbench one-shot gbench.oneshot p38 is as clean a
@@ -1586,7 +1586,7 @@ predict, on a harness built from commits made after its release.
 - **use for** real-world bug fixing, autocomplete / fim, agentic / tool use, coding agents on a latency budget
 - **avoid for** science / reasoning, physics
 - **runs at** UD-Q8_K_XL, 80.4 gib, 5/11 of the weighted factors measured it
-- **evidence** swerebench.resolved 47.7 p78; aa5.speed 64 tok/s p22; aa4.scicode p23; reddit 60 mentions at 53% approval
+- **evidence** swerebench.resolved 47.7 p78; aa5.speed 63 tok/s p21; aa4.scicode p23; reddit 60 mentions at 53% approval
 - **confidence in that evidence** high
 
 the gap is the interesting part: swerebench.resolved p78 against aa4.scicode
@@ -1621,7 +1621,7 @@ anything agentic.
 - **use for** cheap local chat, high-throughput drafts
 - **avoid for** agentic / tool use, real-world bug fixing, instruction following
 - **runs at** Q8_0, 11.3 gib, 6/11 of the weighted factors measured it
-- **evidence** aa5.speed p86; aa4.tau2 p49; swerebench.resolved p3
+- **evidence** aa5.speed p94; aa4.tau2 p49; swerebench.resolved p3
 - **confidence in that evidence** medium
 
 #### 32. lfm3-vl 2b
@@ -1661,11 +1661,11 @@ nearly everything else.
 - **use for** latency-sensitive chat, a second slot beside a large model, drafting
 - **avoid for** coding, science / reasoning, agentic / tool use
 - **runs at** Q8_0, 7.8 gib, 5/11 of the weighted factors measured it
-- **evidence** aa5.speed p72; aa4.non_hallucination p79; aa4.scicode p6; aa4.terminalbench p38; aa4.intelligence p31; hf-discussions 20 mentions at 67% approval
+- **evidence** aa5.speed p71; aa4.non_hallucination p79; aa4.scicode p6; aa4.terminalbench p38; aa4.intelligence p31; hf-discussions 20 mentions at 67% approval
 - **confidence in that evidence** medium
 
 a 7.9b/1.3b moe, and the question is what that is worth. coding aa4.scicode
-p6 and agentic aa4.terminalbench p38 say not much; aa5.speed 176 tok/s p72
+p6 and agentic aa4.terminalbench p38 say not much; aa5.speed 178 tok/s p71
 sits in the upper third of artificial analysis's timing table, and
 aa4.non_hallucination p79 is the other axis reading well. one gotcha: the
 card says to run it with MTP, and it cannot -- the base checkpoints "ship the
@@ -1764,7 +1764,7 @@ suite and on little else.
 artificial analysis has it flagged deprecated, and m2.7 leads on most of what
 they share -- gpqa, hle, instruction following, long context. what it does
 not lead on is tool use: aa4.tau2 p90 here against p63 there, and not speed
-either at aa5.speed 102 tok/s p47. that is the whole case for reaching back a
+either at aa5.speed 102 tok/s p44. that is the whole case for reaching back a
 version.
 
 #### 41. granite 4.2 3b
@@ -1775,11 +1775,11 @@ inventing, at a real cost in reasoning.
 - **use for** classification and extraction where a wrong answer costs more than no answer, on-device work at 3b
 - **avoid for** reasoning, long-context retrieval
 - **runs at** Q8_0, 3.6 gib, 8/11 of the weighted factors measured it
-- **evidence** aa4.non_hallucination p86; aa5.speed p17; aa4.intelligence p26; aa4.lcr p23; hf-discussions 13 mentions at 50% approval, none of it a rating
+- **evidence** aa4.non_hallucination p86; aa5.speed p16; aa4.intelligence p26; aa4.lcr p23; hf-discussions 13 mentions at 50% approval, none of it a rating
 - **confidence in that evidence** medium
 
 aa4.non_hallucination p86 on artificial analysis' non-hallucination measure
-is the reason to pick it; speed is not, at aa5.speed p17 on that same
+is the reason to pick it; speed is not, at aa5.speed p16 on that same
 harness. the index is aa4.intelligence p26, mid-field for its size, and
 aa4.lcr p23 on long-context reasoning is in the bottom band against the whole
 roster, low enough that it forgets what it read. ibm's own gguf, fifteen
@@ -1811,12 +1811,12 @@ fast, sees images, and measured on more axes than anything else its size.
 - **use for** high-throughput work, vision on a small box
 - **avoid for** reasoning, agentic work
 - **runs at** Q8_0, 3.4 gib, 5/11 of the weighted factors measured it
-- **evidence** aa5.speed p79; aa4.mmmu_pro p6; aa4.intelligence p2; nineteen facets, and no forum mentions
+- **evidence** aa5.speed p75; aa4.mmmu_pro p6; aa4.intelligence p2; nineteen facets, and no forum mentions
 - **confidence in that evidence** medium
 
 nineteen artificial analysis facets, the deepest evidence of any model under
 4.5b on this roster, and the picture they paint is of a fast generalist
-rather than a strong one: aa5.speed p79 tokens per second, aa4.mmmu_pro p6 on
+rather than a strong one: aa5.speed p75 tokens per second, aa4.mmmu_pro p6 on
 vision, and aa4.intelligence p2 overall, which is last among the models added
 with it. aa4.terminalbench p2 on terminal-bench is zero. mistral asks for a
 temperature below 0.1 in production, the coldest recommendation here after
@@ -1833,7 +1833,7 @@ up.
 - **use for** rag and tool-grounded pipelines on a small budget, high-throughput extraction and classification, anywhere apache 2.0 is the requirement
 - **avoid for** closed-book knowledge work, coding, agentic / tool use
 - **runs at** Q8_0, 8.7 gib, 9/11 of the weighted factors measured it
-- **evidence** aa4.non_hallucination p74; aa5.speed p25; aa4.omniscience_index p55; aa4.intelligence p32; aa4.terminalbench p28; aa4.omniscience p28; scored by aa alone
+- **evidence** aa4.non_hallucination p74; aa5.speed p48; aa4.omniscience_index p55; aa4.intelligence p32; aa4.terminalbench p28; aa4.omniscience p28; scored by aa alone
 - **confidence in that evidence** medium
 
 it keeps most of the 30b's calibration -- aa4.non_hallucination p74, close to
@@ -1874,7 +1874,7 @@ the best pure language play measured here.
 - **use for** high-throughput generation, go, c++ and java work
 - **avoid for** coding indices, agentic / tool use, chat / general use
 - **runs at** Q8_0, 59.0 gib, 10/11 of the weighted factors measured it
-- **evidence** aa5.speed 257 tok/s p89; gbench go 100%; gbench cpp 100%; reddit 62 mentions at 83% approval
+- **evidence** aa5.speed 255 tok/s p87; gbench go 100%; gbench cpp 100%; reddit 62 mentions at 83% approval
 - **confidence in that evidence** high
 
 100% gbench success in go, c++ and java against aa coding and agentic near
@@ -2689,7 +2689,7 @@ of what a third party measured.
 - **use for** high-throughput generation, maths problems
 - **avoid for** agentic / tool use, long context, real-world bug fixing
 - **runs at** UD-Q8_K_XL, 37.7 gib, 1/11 of the weighted factors measured it
-- **evidence** aa5.speed 187 tok/s p74; card.aime 98.2 p96; aa4.lcr p15; card.swebench_verified p4
+- **evidence** aa5.speed 201 tok/s p78; card.aime 98.2 p96; aa4.lcr p15; card.swebench_verified p4
 - **confidence in that evidence** medium
 
 card.aime 98.2 p96 is its own claim; the third-party numbers around it sit
@@ -3618,7 +3618,7 @@ model over a terse correct one.
 | glm-5.3-flash | 5 | - | - | - |
 | deepseek v4.1 flash 1214 | 6 | - | - | - |
 | ling 3.2 air | 7 | - | - | - |
-| inkling 2 mini | 8 | 1368 | 12,265 | 1559 |
+| inkling 2 mini | 8 | 1364 | 13,719 | 1561 |
 | nanbeige4.3 33b | 9 | - | - | - |
 | deepseek v4 flash 0731 | 10 | - | - | - |
 | qwen3.8 27b | 11 | - | - | - |
@@ -3635,18 +3635,18 @@ model over a terse correct one.
 | nemotron 3.5 lightning | 22 | - | - | - |
 | lfm3 1.7b | 23 | - | - | - |
 | gemma 4 12b | 24 | - | - | - |
-| gemma 4 31b | 25 | 1452 | 6,097 | 1371 |
+| gemma 4 31b | 25 | 1452 | 6,089 | 1371 |
 | qwen3.6 27b | 26 | - | - | - |
 | qwen3.5 122b a10b | 27 | - | - | - |
 | gemma 4 26b a4b | 28 | - | - | - |
 | qwen3 coder next | 29 | - | - | - |
 | step 3.7 flash | 30 | - | - | - |
-| gpt-oss-20b | 31 | 1318 | 10,387 | - |
+| gpt-oss-20b | 31 | 1318 | 10,384 | - |
 | lfm3-vl 2b | 32 | - | - | - |
 | muse glimmer | 33 | - | - | - |
 | ling 3.0 tiny | 34 | - | - | - |
 | qwen3.5 397b a17b | 35 | - | - | - |
-| beam 1.0 501b | 36 | 1433 | 3,958 | 1438 |
+| beam 1.0 501b | 36 | 1432 | 3,956 | 1438 |
 | qwen3.5-9b | 37 | - | - | - |
 | k2 horizon 3.7b | 38 | - | - | - |
 | gemma-4-e4b-it | 39 | - | - | - |
@@ -3656,7 +3656,7 @@ model over a terse correct one.
 | ministral 3 3b | 43 | - | - | - |
 | granite 4.2 8b | 44 | - | - | - |
 | granite 4.2 30b | 45 | - | - | - |
-| gpt-oss-120b | 46 | 1352 | 30,049 | - |
+| gpt-oss-120b | 46 | 1352 | 30,029 | - |
 | aescode 32b | 47 | - | - | - |
 | bonsai 2 27b | 48 | - | - | - |
 | bonsai 27b | 49 | - | - | - |
@@ -4077,7 +4077,7 @@ unscored by anything for its first two weeks, which is why it is written up
 here. artificial analysis carries it at aa4.intelligence 33.7 p79,
 aa4.terminalbench 0.798 p89, aa4.tau_banking 0.48 p95, aa4.gdpval 0.459 p78
 and aa4.omniscience_index -9.983 p67; GBENCH has since scored it at
-gbench.overall 0.344 p56 and lmarena at lmarena.rating 1438 p65. swe-rebench
+gbench.overall 0.344 p56 and lmarena at lmarena.rating 1439 p68. swe-rebench
 still carries nothing for it.
 
 **its card claims a large generational gain, and the comparison has to be
@@ -4208,8 +4208,8 @@ Studio's rocm runtime, with the direct llama.cpp rocm binary failing to
 enumerate gfx1151 at all, which matches the general strix halo picture below.
 
 **it is slower than qwen3.6 27b at the same quant, despite the same
-architecture.** the independent harness agrees -- aa5.speed 38 tok/s p7
-against qwen3.6 27b's 58 tok/s p20 -- and so do two reports from the forums:
+architecture.** the independent harness agrees -- aa5.speed 38 tok/s p6
+against qwen3.6 27b's 58 tok/s p18 -- and so do two reports from the forums:
 45 t/s to 35 t/s on a 2080ti at UD-Q4_K_XL with MTP, and 45-50 t/s to 30 t/s
 on a 3060 Ti + 4070 Ti Super. a third reporter with R9700s says the speeds
 are identical. the likely reconciliation is MTP draft acceptance -- one full
@@ -4348,7 +4348,7 @@ takes images in, according to its own config
 | 22 | inkling 2 mini | NVFP4 ggml-org | 16.4 | llama.cpp, unslothai/llama.cpp, vllm | 76% | **54.8** |
 | 23 | mimo v2.5 | UD-IQ1_M unsloth, over the box | 86.2 | llama.cpp, unslothai/llama.cpp, vllm | 35% | **49.7** |
 | 24 | minimax m3 | UD-IQ1_M unsloth, over the box | 120.4 | llama.cpp, unslothai/llama.cpp, vllm | 94% | **49.6** |
-| 25 | qwen3.8 27b | UD-Q8_K_XL unsloth | 29.3 | gufo, llama.cpp, unslothai/llama.cpp, vllm | 82% | **48.4** |
+| 25 | qwen3.8 27b | UD-Q8_K_XL unsloth | 29.3 | gufo, llama.cpp, unslothai/llama.cpp, vllm | 82% | **48.6** |
 | 26 | inkling small | UD-IQ3_S unsloth | 100.1 | unslothai/llama.cpp, vllm | 59% | **43.1** |
 | 27 | ling 3.0 flash vl | Q6_K bartowski | 102.2 | llama.cpp, unslothai/llama.cpp, vllm | 29% | **43.1** |
 | 28 | nemotron 3.5 super vl | UD-Q6_K_XL unsloth | 112.7 | llama.cpp, unslothai/llama.cpp, vllm | 76% | **37.1** |
@@ -4359,7 +4359,7 @@ takes images in, according to its own config
 | 33 | gemma 4 12b | UD-Q8_K_XL unsloth | 12.7 | llama.cpp, unslothai/llama.cpp, vllm | 71% | **34.0** |
 | 34 | qwen3.6 27b | UD-Q8_K_XL unsloth | 33.3 | llama.cpp, unslothai/llama.cpp, vllm | 29% | **33.7** |
 | 35 | qwen3.5 122b a10b | UD-Q6_K_XL unsloth | 106.0 | llama.cpp, unslothai/llama.cpp, vllm | 59% | **33.4** |
-| 36 | gemma 4 26b a4b | UD-Q8_K_XL unsloth | 25.7 | llama.cpp, unslothai/llama.cpp, vllm | 94% | **32.4** |
+| 36 | gemma 4 26b a4b | UD-Q8_K_XL unsloth | 25.7 | llama.cpp, unslothai/llama.cpp, vllm | 94% | **32.2** |
 | 37 | step 3.7 flash | Q4_K_S stepfun-ai | 103.8 | llama.cpp, unslothai/llama.cpp, vllm | 29% | **31.4** |
 | 38 | lfm3-vl 2b | Q8_0 LiquidAI | 1.7 | llama.cpp, unslothai/llama.cpp, vllm | 59% | **31.1** |
 | 39 | muse glimmer | UD-Q8_K_XL unsloth | 30.1 | llama.cpp, unslothai/llama.cpp, vllm | 94% | **30.7** |
@@ -4417,46 +4417,46 @@ several things
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
-| 1 | moss-transcribe | Q8_0 cstr | 3.3 | crispasr | 42% | **79.0** |
-| 2 | granite-speech-5.0-2b | Q8_0 ibm-granite | 1.8 | - | 42% | **77.3** |
-| 3 | granite-speech-3.3-8b | Q8_0 cstr | 4.5 | crispasr | 42% | **75.5** |
-| 4 | granite-speech-3.3 | - | - | crispasr | 42% | **74.3** |
-| 5 | kyutai-stt-2.6b | - | - | crispasr | 42% | **72.5** |
-| 6 | qwen3-asr-1.7b | Q8_0 cstr | 2.3 | crispasr | 63% | **70.3** |
-| 7 | hojo-asr-v1 | Q4_K cstr | 4.1 | crispasr | 42% | **69.6** |
-| 8 | higgs-stt | Q8_0 audio-cpp | 2.9 | audio.cpp | 42% | **67.8** |
-| 9 | nemotron 3.5 transcribe 30b a4b | Q4_K Jmica | 21.7 | audio.cpp | 32% | **65.8** |
-| 10 | voxtral-small-24b | - | - | - | 74% | **65.5** |
-| 11 | moss-transcribe-diarize | Q8_0 cstr | 1.3 | crispasr | 42% | **64.8** |
-| 12 | canary-qwen-2.5b | Q8_0 cstr | 4.1 | crispasr | 74% | **63.7** |
-| 13 | ark-asr-0.6b | - | - | - | 42% | **63.0** |
-| 14 | granite-speech-4.1 | - | - | crispasr | 42% | **60.1** |
-| 15 | granite-speech-4.1-nar | - | - | crispasr | 42% | **57.1** |
-| 16 | ark-asr | Q8_0 cstr | 4.0 | crispasr | 42% | **54.1** |
-| 17 | qwen3-asr-0.6b | Q8_0 audio-cpp | 1.1 | audio.cpp | 63% | **53.8** |
-| 18 | voxtral-mini-3b-2507 | Q8_0 cstr | 4.6 | crispasr | 74% | **51.2** |
-| 19 | granite speech 5.0 470m turboctc | Q8_0 audio-cpp | 0.5 | audio.cpp | 42% | **50.6** |
-| 20 | omniasr-llm | Q4_K cstr | 1.0 | crispasr | 21% | **48.8** |
-| 21 | parakeet-tdt-0.6b-v3 | Q8_0 cstr | 0.6 | crispasr | 74% | **48.2** |
-| 22 | granite-4.0-1b-speech | - | - | crispasr | 42% | **47.6** |
-| 23 | cohere-transcribe-03-2026 | Q8_0 cstr | 2.3 | crispasr | 95% | **46.0** |
-| 24 | distil-whisper-v3.5 | - | - | - | 42% | **45.9** |
-| 25 | phonon-2 | Q8_0 cstr | 0.6 | crispasr | 42% | **44.7** |
-| 26 | funasr | Q4_K cstr | 0.8 | crispasr | 42% | **42.9** |
-| 27 | whisper-large-v3 | - | - | - | 74% | **41.8** |
-| 28 | parakeet-tdt-0.6b-v2 | Q8_0 cstr | 0.6 | crispasr | 74% | **40.8** |
-| 29 | canary-1b-v2 | Q8_0 cstr | 1.0 | crispasr | 42% | **38.1** |
-| 30 | parakeet-ctc-1.1b | Q8_0 cstr | 1.1 | crispasr | 42% | **37.0** |
-| 31 | vibevoice-asr | Q8_0 cstr | 8.8 | crispasr | 42% | **35.2** |
-| 32 | gemma-4-e4b-it | UD-Q8_K_XL unsloth | 8.1 | llama.cpp, unslothai/llama.cpp, vllm | 65% | **33.5** |
-| 33 | owsm-ctc | Q8_0 audio-cpp | 1.2 | audio.cpp | 42% | **32.2** |
-| 34 | audio8-asr-0.1b | BF16 Audio8 | 0.6 | audio.cpp | 42% | **30.4** |
-| 35 | whisper-large-v3-turbo | Q8_0 ggerganov | 0.8 | crispasr, whisper.cpp | 74% | **30.2** |
-| 36 | voxtral-mini-4b-realtime-2602 | Q8_0 cstr | 4.4 | crispasr | 42% | **28.7** |
-| 37 | nemotron-3.5-asr-streaming-0.6b | Q8_0 audio-cpp | 0.9 | audio.cpp | 42% | **27.5** |
-| 38 | niagara asr | F32 audio-cpp | 0.2 | audio.cpp | 42% | **25.7** |
-| 39 | gemma-4-e2b-it | UD-Q8_K_XL unsloth | 4.9 | llama.cpp, unslothai/llama.cpp, vllm | 40% | **25.4** |
-| 40 | gemma 4 12b | UD-Q8_K_XL unsloth | 12.7 | llama.cpp, unslothai/llama.cpp, vllm | 45% | **24.6** |
+| 1 | cohere-transcribe-2.0 | Q8_0 cstr | 2.1 | crispasr | 84% | **92.0** |
+| 2 | cohere-transcribe-2.0-nano | Q8_0 cstr | 0.5 | crispasr | 84% | **85.7** |
+| 3 | nemotron 3.5 transcribe 30b a4b | Q4_K Jmica | 21.7 | audio.cpp | 84% | **75.5** |
+| 4 | qwen3-asr-1.7b | Q8_0 cstr | 2.3 | crispasr | 53% | **71.8** |
+| 5 | hojo-asr-v1 | Q4_K cstr | 4.1 | crispasr | 20% | **70.4** |
+| 6 | higgs-stt | Q8_0 audio-cpp | 2.9 | audio.cpp | 20% | **65.4** |
+| 7 | granite-speech-5.0-2b | Q8_0 ibm-granite | 1.8 | - | 42% | **64.5** |
+| 8 | ark-asr-0.6b | - | - | - | 42% | **64.3** |
+| 9 | moss-transcribe-diarize | Q8_0 cstr | 1.3 | crispasr | 42% | **64.2** |
+| 10 | canary-qwen-2.5b | Q8_0 cstr | 4.1 | crispasr | 63% | **60.7** |
+| 11 | ark-asr | Q8_0 cstr | 4.0 | crispasr | 20% | **60.2** |
+| 12 | voxtral-small-24b | - | - | - | 84% | **59.4** |
+| 13 | granite-speech-4.1 | - | - | crispasr | 42% | **56.3** |
+| 14 | granite-speech-4.1-nar | - | - | crispasr | 42% | **51.3** |
+| 15 | qwen3-asr-0.6b | Q8_0 audio-cpp | 1.1 | audio.cpp | 42% | **50.1** |
+| 16 | moss-transcribe | Q8_0 cstr | 3.3 | crispasr | 20% | **47.5** |
+| 17 | phonon-2 | Q8_0 cstr | 0.6 | crispasr | 20% | **47.5** |
+| 18 | voxtral-mini-3b-2507 | Q8_0 cstr | 4.6 | crispasr | 84% | **47.1** |
+| 19 | distil-whisper-v3.5 | - | - | - | 20% | **44.9** |
+| 20 | granite speech 5.0 470m turboctc | Q8_0 audio-cpp | 0.5 | audio.cpp | 20% | **44.9** |
+| 21 | granite-4.0-1b-speech | - | - | crispasr | 20% | **44.9** |
+| 22 | granite-speech-3.3 | - | - | crispasr | 20% | **42.5** |
+| 23 | granite-speech-3.3-8b | Q8_0 cstr | 4.5 | crispasr | 20% | **42.5** |
+| 24 | parakeet-tdt-0.6b-v3 | Q8_0 cstr | 0.6 | crispasr | 84% | **41.4** |
+| 25 | kyutai-stt-2.6b | - | - | crispasr | 20% | **41.1** |
+| 26 | funasr | Q4_K cstr | 0.8 | crispasr | 20% | **39.8** |
+| 27 | canary-1b-v2 | Q8_0 cstr | 1.0 | crispasr | 42% | **38.5** |
+| 28 | whisper-large-v3 | - | - | - | 84% | **38.0** |
+| 29 | vibevoice-asr | Q8_0 cstr | 8.8 | crispasr | 42% | **36.7** |
+| 30 | parakeet-tdt-0.6b-v2 | Q8_0 cstr | 0.6 | crispasr | 84% | **36.3** |
+| 31 | parakeet-ctc-1.1b | Q8_0 cstr | 1.1 | crispasr | 20% | **34.6** |
+| 32 | owsm-ctc | Q8_0 audio-cpp | 1.2 | audio.cpp | 42% | **32.8** |
+| 33 | cohere-transcribe-03-2026 | Q8_0 cstr | 2.3 | crispasr | 74% | **31.5** |
+| 34 | voxtral-mini-4b-realtime-2602 | Q8_0 cstr | 4.4 | crispasr | 42% | **27.6** |
+| 35 | audio8-asr-0.1b | BF16 Audio8 | 0.6 | audio.cpp | 20% | **26.8** |
+| 36 | whisper-large-v3-turbo | Q8_0 ggerganov | 0.8 | crispasr, whisper.cpp | 84% | **26.4** |
+| 37 | nemotron-3.5-asr-streaming-0.6b | Q8_0 audio-cpp | 0.9 | audio.cpp | 42% | **25.2** |
+| 38 | gemma 4 12b | UD-Q8_K_XL unsloth | 12.7 | llama.cpp, unslothai/llama.cpp, vllm | 24% | **24.9** |
+| 39 | niagara asr | F32 audio-cpp | 0.4 | audio.cpp | 20% | **24.6** |
+| 40 | gemma-4-e4b-it | UD-Q8_K_XL unsloth | 8.1 | llama.cpp, unslothai/llama.cpp, vllm | 44% | **21.9** |
 | 41 | audio flamingo 3 | Q4_K audio-cpp | 10.2 | audio.cpp | 0% | **-** |
 | 42 | canary 180m flash | Q8_0 audio-cpp | 0.2 | audio.cpp | 0% | **-** |
 | 43 | canary-1b-flash | - | - | - | 0% | **-** |
@@ -4472,54 +4472,56 @@ several things
 | 53 | fun-asr-mlt-nano | Q4_K cstr | 0.8 | crispasr | 0% | **-** |
 | 54 | gemma 4 12b agentic | Q8_0 yuxinlu1 | 11.8 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
 | 55 | gemma 4 12b coder | Q8_0 yuxinlu1 | 11.8 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
-| 56 | gigaam | Q4_K cstr | 0.6 | crispasr | 0% | **-** |
-| 57 | glm-asr | - | - | crispasr | 0% | **-** |
-| 58 | granite-speech-4.1-plus | - | - | crispasr | 0% | **-** |
-| 59 | haas ja v1.0 | Q8_0 audio-cpp | 0.8 | audio.cpp | 0% | **-** |
-| 60 | hikari medium | Q8_0 cstr | 0.8 | crispasr | 0% | **-** |
-| 61 | hojo-asr multi v1 | Q4_K cstr | 4.1 | crispasr | 0% | **-** |
-| 62 | hubert-large | Q4_K cstr | 0.2 | crispasr | 0% | **-** |
-| 63 | hviske asr | Q8_0 mirek190 | 2.3 | audio.cpp | 0% | **-** |
-| 64 | hviske v6 | Q8_0 audio-cpp | 1.5 | audio.cpp | 0% | **-** |
-| 65 | index-echo-s2tt | Q8_0 audio-cpp | 13.4 | audio.cpp | 0% | **-** |
-| 66 | inkling | UD-IQ1_S unsloth, over the box | 251.6 | unslothai/llama.cpp, vllm | 10% | **-** |
-| 67 | inkling small | UD-IQ3_S unsloth | 100.1 | unslothai/llama.cpp, vllm | 0% | **-** |
-| 68 | kroko community asr | Q8_0 audio-cpp | 0.2 | audio.cpp | 0% | **-** |
-| 69 | kyutai-stt | - | - | crispasr | 0% | **-** |
-| 70 | lfm2-audio | Q8_0 cstr | 1.9 | crispasr | 0% | **-** |
-| 71 | lfm2-audio-jp | Q8_0 LiquidAI | 1.7 | audio.cpp | 0% | **-** |
-| 72 | lfm3-audio 2b | Q8_0 LiquidAI | 1.7 | audio.cpp, llama.cpp, unslothai/llama.cpp | 0% | **-** |
-| 73 | lfm3-omni 2b | Q8_0 LiquidAI | 1.7 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
-| 74 | medgemma 2 e4b | UD-Q8_K_XL unsloth | 8.1 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
-| 75 | mega-asr | - | - | crispasr | 0% | **-** |
-| 76 | mimo v2.5 | UD-IQ1_M unsloth, over the box | 86.2 | llama.cpp, unslothai/llama.cpp, vllm | 5% | **-** |
-| 77 | mimo v2.6 flash | IQ2_XS TrevorJS, over the box | 91.9 | llama.cpp, unslothai/llama.cpp, vllm | 10% | **-** |
-| 78 | mimo v2.6 pro | Q2_K ggml-org, over the box | 390.0 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
-| 79 | mimo-asr | Q4_K cstr | 4.2 | crispasr | 0% | **-** |
-| 80 | ming-3.0 audio tiny | Q8_0 audio-cpp | 12.7 | audio.cpp | 0% | **-** |
-| 81 | mini-omni2 | - | - | crispasr | 0% | **-** |
-| 82 | moonshine | Q8_0 cstr | 0.1 | crispasr | 0% | **-** |
-| 83 | moonshine-streaming | Q4_K cstr | 0.0 | crispasr | 0% | **-** |
-| 84 | moss-audio | Q4_K cstr | 3.8 | crispasr | 0% | **-** |
-| 85 | multitalker-parakeet-streaming-0.6b-v1 | Q8_0 handy-computer | 0.8 | transcribe.cpp | 0% | **-** |
-| 86 | muse spark open | UD-IQ1_S unsloth, over the box | 163.6 | llama.cpp, unslothai/llama.cpp, vllm | 5% | **-** |
-| 87 | nemotron 3.5 bolt e4b | UD-Q8_K_XL unsloth | 7.6 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
-| 88 | omniasr | Q8_0 cstr | 1.0 | crispasr | 0% | **-** |
-| 89 | omniasr-llm-unlimited | Q4_K cstr | 1.0 | crispasr | 0% | **-** |
-| 90 | owsm | Q8_0 audio-cpp | 1.1 | audio.cpp | 0% | **-** |
-| 91 | paraformer | Q4_K cstr | 0.1 | crispasr | 0% | **-** |
-| 92 | parakeet-ctc-0.6b | Q8_0 cstr | 0.6 | crispasr | 0% | **-** |
-| 93 | parakeet-ctc-1.1b-ja | Q8_0 cstr | 1.1 | crispasr | 0% | **-** |
-| 94 | parakeet-unified-en-0.6b | Q8_0 handy-computer | 0.7 | transcribe.cpp | 0% | **-** |
-| 95 | qwen3-asr-ja-anime | - | - | - | 0% | **-** |
-| 96 | raon-speech 9b | Q8_0 cstr | 8.5 | crispasr | 0% | **-** |
-| 97 | reazonspeech | Q4_K cstr | 0.4 | crispasr | 0% | **-** |
-| 98 | sensevoice-small | Q4_K cstr | 0.1 | crispasr | 0% | **-** |
-| 99 | underdog bark 3 | F16 audio-cpp | 1.2 | audio.cpp | 0% | **-** |
-| 100 | vibevoice asr streaming | Q8_0 audio-cpp | 9.2 | audio.cpp | 0% | **-** |
-| 101 | vibevoice-bitnet | TQ2 cstr | 1.5 | crispasr | 0% | **-** |
-| 102 | wav2vec2-xlsr-en | - | - | crispasr | 0% | **-** |
-| 103 | whistle asr | F32 audio-cpp | 0.2 | audio.cpp | 0% | **-** |
+| 56 | gemma-4-e2b-it | UD-Q8_K_XL unsloth | 4.9 | llama.cpp, unslothai/llama.cpp, vllm | 19% | **-** |
+| 57 | gigaam | Q4_K cstr | 0.6 | crispasr | 0% | **-** |
+| 58 | glm-asr | - | - | crispasr | 0% | **-** |
+| 59 | granite-speech-4.1-plus | - | - | crispasr | 0% | **-** |
+| 60 | haas ja v1.0 | Q8_0 audio-cpp | 0.8 | audio.cpp | 0% | **-** |
+| 61 | hikari medium | Q8_0 cstr | 0.8 | crispasr | 0% | **-** |
+| 62 | hojo-asr multi v1 | Q4_K cstr | 4.1 | crispasr | 0% | **-** |
+| 63 | hubert-large | Q4_K cstr | 0.2 | crispasr | 0% | **-** |
+| 64 | hviske asr | Q8_0 mirek190 | 2.3 | audio.cpp | 0% | **-** |
+| 65 | hviske v6 | Q8_0 audio-cpp | 1.5 | audio.cpp | 0% | **-** |
+| 66 | index-echo-s2tt | Q8_0 audio-cpp | 13.4 | audio.cpp | 0% | **-** |
+| 67 | inkling | UD-IQ1_S unsloth, over the box | 251.6 | unslothai/llama.cpp, vllm | 9% | **-** |
+| 68 | inkling small | UD-IQ3_S unsloth | 100.1 | unslothai/llama.cpp, vllm | 0% | **-** |
+| 69 | kroko community asr | Q8_0 audio-cpp | 0.2 | audio.cpp | 0% | **-** |
+| 70 | kyutai-stt | - | - | crispasr | 0% | **-** |
+| 71 | lfm2-audio | Q8_0 cstr | 1.9 | crispasr | 0% | **-** |
+| 72 | lfm2-audio-jp | Q8_0 LiquidAI | 1.7 | audio.cpp | 0% | **-** |
+| 73 | lfm3-audio 2b | Q8_0 LiquidAI | 1.7 | audio.cpp, llama.cpp, unslothai/llama.cpp | 0% | **-** |
+| 74 | lfm3-omni 2b | Q8_0 LiquidAI | 1.7 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
+| 75 | medgemma 2 e4b | UD-Q8_K_XL unsloth | 8.1 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
+| 76 | mega-asr | - | - | crispasr | 0% | **-** |
+| 77 | mimo v2.5 | UD-IQ1_M unsloth, over the box | 86.2 | llama.cpp, unslothai/llama.cpp, vllm | 4% | **-** |
+| 78 | mimo v2.6 flash | IQ2_XS TrevorJS, over the box | 91.9 | llama.cpp, unslothai/llama.cpp, vllm | 9% | **-** |
+| 79 | mimo v2.6 pro | Q2_K ggml-org, over the box | 390.0 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
+| 80 | mimo-asr | Q4_K cstr | 4.2 | crispasr | 0% | **-** |
+| 81 | ming-3.0 audio tiny | Q8_0 audio-cpp | 12.7 | audio.cpp | 0% | **-** |
+| 82 | mini-omni2 | - | - | crispasr | 0% | **-** |
+| 83 | moonshine | Q8_0 cstr | 0.1 | crispasr | 0% | **-** |
+| 84 | moonshine-streaming | Q4_K cstr | 0.0 | crispasr | 0% | **-** |
+| 85 | moss-audio | Q4_K cstr | 3.8 | crispasr | 0% | **-** |
+| 86 | multitalker-parakeet-streaming-0.6b-v1 | Q8_0 handy-computer | 0.8 | transcribe.cpp | 0% | **-** |
+| 87 | muse spark open | UD-IQ1_S unsloth, over the box | 163.6 | llama.cpp, unslothai/llama.cpp, vllm | 4% | **-** |
+| 88 | nemotron 3.5 bolt e4b | UD-Q8_K_XL unsloth | 7.6 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
+| 89 | omniasr | Q8_0 cstr | 1.0 | crispasr | 0% | **-** |
+| 90 | omniasr-llm | Q4_K cstr | 1.0 | crispasr | 0% | **-** |
+| 91 | omniasr-llm-unlimited | Q4_K cstr | 1.0 | crispasr | 0% | **-** |
+| 92 | owsm | Q8_0 audio-cpp | 1.1 | audio.cpp | 0% | **-** |
+| 93 | paraformer | Q4_K cstr | 0.1 | crispasr | 0% | **-** |
+| 94 | parakeet-ctc-0.6b | Q8_0 cstr | 0.6 | crispasr | 0% | **-** |
+| 95 | parakeet-ctc-1.1b-ja | Q8_0 cstr | 1.1 | crispasr | 0% | **-** |
+| 96 | parakeet-unified-en-0.6b | Q8_0 handy-computer | 0.7 | transcribe.cpp | 0% | **-** |
+| 97 | qwen3-asr-ja-anime | - | - | - | 0% | **-** |
+| 98 | raon-speech 9b | Q8_0 cstr | 8.5 | crispasr | 0% | **-** |
+| 99 | reazonspeech | Q4_K cstr | 0.4 | crispasr | 0% | **-** |
+| 100 | sensevoice-small | Q4_K cstr | 0.1 | crispasr | 0% | **-** |
+| 101 | underdog bark 3 | F16 audio-cpp | 1.2 | audio.cpp | 0% | **-** |
+| 102 | vibevoice asr streaming | Q8_0 audio-cpp | 9.2 | audio.cpp | 0% | **-** |
+| 103 | vibevoice-bitnet | TQ2 cstr | 1.5 | crispasr | 0% | **-** |
+| 104 | wav2vec2-xlsr-en | - | - | crispasr | 0% | **-** |
+| 105 | whistle asr | F32 audio-cpp | 0.2 | audio.cpp | 0% | **-** |
 
 ### text to audio
 
@@ -4527,84 +4529,88 @@ speech synthesis
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
-| 1 | fish drama 3 | Q4_K Jmica | 22.9 | audio.cpp | 55% | **82.5** |
-| 2 | breeze-tts-2 | Q8_0 cstr | 3.2 | crispasr | 55% | **77.5** |
-| 3 | ming-3.0 tts 0.5b | Q8_0 audio-cpp | 1.6 | audio.cpp | 55% | **72.6** |
-| 4 | fish-s2-pro | Q8_0 audio-cpp | 5.9 | audio.cpp | 55% | **67.6** |
-| 5 | step-audio-editx | - | - | - | 55% | **62.7** |
-| 6 | voxtral-tts | Q8_0 audio-cpp | 4.4 | audio.cpp | 55% | **57.8** |
-| 7 | kokoro-v1 | Q8_0 audio-cpp | 0.2 | audio.cpp | 55% | **52.8** |
-| 8 | magpie-tts-357m | Q8_0 audio-cpp | 1.4 | audio.cpp | 55% | **47.2** |
-| 9 | maya1 | Q8_0 audio-cpp | 3.8 | audio.cpp | 55% | **42.2** |
-| 10 | chatterbox | Q4_K cstr | 0.4 | crispasr | 64% | **40.2** |
-| 11 | zonos-tts | Q8_0 cstr | 1.6 | crispasr | 55% | **32.4** |
-| 12 | vibevoice-7b | Q8_0 audio-cpp | 9.8 | audio.cpp | 55% | **27.4** |
-| 13 | vibevoice-1.5b | Q8_0 cstr | 2.9 | crispasr | 55% | **22.5** |
-| 14 | xtts v2 | Q4_0 onicubag | 0.3 | audio.cpp | 55% | **17.5** |
-| 15 | audio8 tts preview 0.6b | Q8_0 js-byte | 1.3 | audio.cpp | 0% | **-** |
-| 16 | audio8 tts realistic air | Q8_0 cstr | 1.4 | crispasr | 0% | **-** |
-| 17 | auk | Q8_0 audio-cpp | 7.0 | audio.cpp | 0% | **-** |
-| 18 | bark | Q4_K cstr | 0.2 | crispasr | 0% | **-** |
-| 19 | chatterbox turbo | Q8_0 audio-cpp | 0.7 | audio.cpp | 0% | **-** |
-| 20 | confucius4-tts | F32 audio-cpp | 7.6 | audio.cpp | 0% | **-** |
-| 21 | cosyvoice3-tts | Q8_0 audio-cpp | 2.1 | audio.cpp | 0% | **-** |
-| 22 | csm | Q8_0 cstr | 1.9 | crispasr | 0% | **-** |
-| 23 | dia | Q8_0 cstr | 1.6 | crispasr | 0% | **-** |
-| 24 | dots.tts | Q8_0 audio-cpp | 2.8 | audio.cpp | 0% | **-** |
-| 25 | dramabox | Q8_0 audio-cpp | 17.6 | audio.cpp | 0% | **-** |
-| 26 | echo-tts | Q8_0 dignome | 2.8 | audio.cpp | 0% | **-** |
-| 27 | fastpitch | Q4_K cstr | 0.2 | crispasr | 0% | **-** |
-| 28 | fireredaudio | Q8_0 audio-cpp | 13.0 | audio.cpp | 0% | **-** |
-| 29 | fireredtts3 | Q8_0 audio-cpp | 3.9 | audio.cpp | 0% | **-** |
-| 30 | glm-tts | Q8_0 mirek190 | 4.8 | audio.cpp | 0% | **-** |
-| 31 | gradium phonon 31m | Q8_0 gradium | 0.1 | audio.cpp | 0% | **-** |
-| 32 | habibi-tts | F32 trklou | 1.3 | audio.cpp | 0% | **-** |
-| 33 | indextts | Q4_K cstr | 0.3 | crispasr | 0% | **-** |
-| 34 | indextts2 | Q8_0 audio-cpp | 3.4 | audio.cpp | 0% | **-** |
-| 35 | inflect micro v2 | F32 audio-cpp | 0.1 | audio.cpp | 0% | **-** |
-| 36 | irodori-tts | - | - | audio.cpp | 0% | **-** |
-| 37 | kitten tts 2 | Q4_0 audio-cpp | 2.5 | audio.cpp | 0% | **-** |
-| 38 | kitten tts mini 0.8 | F32 audio-cpp | 0.3 | audio.cpp | 0% | **-** |
-| 39 | kugelaudio | Q8_0 audio-cpp | 9.1 | audio.cpp | 0% | **-** |
-| 40 | lfm3-audio 2b | Q8_0 LiquidAI | 1.7 | audio.cpp, llama.cpp, unslothai/llama.cpp | 0% | **-** |
-| 41 | lfm3-omni 2b | Q8_0 LiquidAI | 1.7 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
-| 42 | llama-outetts 1.0 | Q8_0 mirek190 | 2.8 | audio.cpp | 0% | **-** |
-| 43 | ltx-2.5 | Q2_K unsloth | 7.9 | stable-diffusion.cpp | 0% | **-** |
-| 44 | ming-3.0 audio tiny | Q8_0 audio-cpp | 12.7 | audio.cpp | 0% | **-** |
-| 45 | minimax-h3 | Q8_0 unsloth | 19.9 | stable-diffusion.cpp | 0% | **-** |
-| 46 | miotts | Q8_0 cstr | 0.8 | crispasr | 0% | **-** |
-| 47 | miotts 1.7b | Q8_0 audio-cpp | 2.0 | audio.cpp | 0% | **-** |
-| 48 | moss-tts | Q8_0 cstr | 9.8 | crispasr | 0% | **-** |
-| 49 | moss-tts-local | Q8_0 cstr | 5.3 | crispasr | 0% | **-** |
-| 50 | moss-tts-nano | Q8_0 audio-cpp | 0.2 | audio.cpp | 0% | **-** |
-| 51 | moss-ttsd | Q8_0 christopherthompson81 | 12.2 | audio.cpp | 0% | **-** |
-| 52 | moss-voicegenerator | BF16 audio-cpp | 5.6 | audio.cpp | 0% | **-** |
-| 53 | neutts 2e | F32 audio-cpp | 2.8 | audio.cpp | 0% | **-** |
-| 54 | omnivoice | Q8_0 cstr | 1.1 | crispasr | 0% | **-** |
-| 55 | orpheus | Q8_0 cstr | 3.7 | crispasr | 0% | **-** |
-| 56 | outetts | Q8_0 cstr | 1.2 | crispasr | 0% | **-** |
-| 57 | parler-tts | Q8_0 cstr | 1.0 | crispasr | 0% | **-** |
-| 58 | personaplex | Q8_0 audio-cpp | 10.2 | audio.cpp | 0% | **-** |
-| 59 | piper tts | F32 audio-cpp | 0.1 | audio.cpp | 0% | **-** |
-| 60 | plapre 3 | F32 audio-cpp | 2.1 | audio.cpp | 0% | **-** |
-| 61 | pocket-tts | Q4_K cstr | 0.1 | crispasr | 0% | **-** |
-| 62 | qwen3-tts-0.6b-customvoice | Q8_0 cstr | 0.9 | crispasr | 0% | **-** |
-| 63 | qwen3-tts-1.7b-base | Q8_0 cstr | 1.9 | crispasr | 0% | **-** |
-| 64 | qwen3-tts-1.7b-customvoice | Q8_0 cstr | 1.9 | crispasr | 9% | **-** |
-| 65 | qwen3-tts-1.7b-voicedesign | Q8_0 cstr | 1.9 | crispasr | 0% | **-** |
-| 66 | sanotts nano | F32 ampixa | 0.0 | audio.cpp | 0% | **-** |
-| 67 | sidon | F32 audio-cpp | 0.9 | audio.cpp | 0% | **-** |
-| 68 | soprano | Q8_0 WalkingCat | 0.1 | audio.cpp | 0% | **-** |
-| 69 | sopro v2 turbo | F32 samuel-vitorino | 0.6 | audio.cpp | 0% | **-** |
-| 70 | speecht5 | F16 cstr | 0.6 | crispasr | 0% | **-** |
-| 71 | supertonic-3 | Q8_0 audio-cpp | 0.2 | audio.cpp | 0% | **-** |
-| 72 | tada | Q4_K cstr | 2.4 | crispasr | 0% | **-** |
-| 73 | vevo2 | Q8_0 audio-cpp | 3.0 | audio.cpp | 0% | **-** |
-| 74 | vibevoice-realtime-0.5b | Q8_0 cstr | 1.1 | - | 0% | **-** |
-| 75 | vieneu-tts v3 turbo | Q8_0 pnnbao-ump | 0.2 | audio.cpp | 0% | **-** |
-| 76 | voxcpm 0.5b | Q8_0 audio-cpp | 0.8 | audio.cpp | 0% | **-** |
-| 77 | voxcpm2-tts | Q8_0 cstr | 2.6 | crispasr | 0% | **-** |
-| 78 | zipvoice | Q8_0 davidxifeng | 0.1 | audio.cpp | 0% | **-** |
+| 1 | fish drama 3 | Q4_K Jmica | 22.9 | audio.cpp | 81% | **80.3** |
+| 2 | breeze-tts-2 | Q8_0 cstr | 3.2 | crispasr | 67% | **68.8** |
+| 3 | ming-3.0 tts 0.5b | Q8_0 audio-cpp | 1.6 | audio.cpp | 67% | **68.7** |
+| 4 | kokoro-v1 | Q8_0 audio-cpp | 0.2 | audio.cpp | 81% | **66.7** |
+| 5 | gradium phonon 31m | Q8_0 gradium | 0.1 | audio.cpp | 24% | **63.9** |
+| 6 | step-audio-editx | - | - | - | 43% | **62.0** |
+| 7 | fish-s2-pro | Q8_0 audio-cpp | 5.9 | audio.cpp | 57% | **60.2** |
+| 8 | vibevoice-realtime-0.5b | Q8_0 cstr | 1.1 | - | 24% | **58.6** |
+| 9 | qwen3-tts-1.7b-customvoice | Q8_0 cstr | 1.9 | crispasr | 29% | **56.2** |
+| 10 | supertonic-3 | Q8_0 audio-cpp | 0.2 | audio.cpp | 24% | **55.6** |
+| 11 | pocket-tts | Q4_K cstr | 0.1 | crispasr | 24% | **54.4** |
+| 12 | qwen3-tts-1.7b-base | Q8_0 cstr | 1.9 | crispasr | 24% | **52.9** |
+| 13 | echo-tts | Q8_0 dignome | 2.8 | audio.cpp | 24% | **52.7** |
+| 14 | voxtral-tts | Q8_0 audio-cpp | 4.4 | audio.cpp | 67% | **51.9** |
+| 15 | lfm3-audio 2b | Q8_0 LiquidAI | 1.7 | audio.cpp, llama.cpp, unslothai/llama.cpp | 24% | **49.7** |
+| 16 | cosyvoice3-tts | Q8_0 audio-cpp | 2.1 | audio.cpp | 24% | **48.7** |
+| 17 | magpie-tts-357m | Q8_0 audio-cpp | 1.4 | audio.cpp | 81% | **47.7** |
+| 18 | chatterbox | Q4_K cstr | 0.4 | crispasr | 62% | **47.3** |
+| 19 | omnivoice | Q8_0 cstr | 1.1 | crispasr | 24% | **47.0** |
+| 20 | higgs-tts-3-4b | Q8_0 audio-cpp | 4.8 | audio.cpp | 67% | **46.4** |
+| 21 | moss-tts | Q8_0 cstr | 9.8 | crispasr | 24% | **44.0** |
+| 22 | maya1 | Q8_0 audio-cpp | 3.8 | audio.cpp | 57% | **39.3** |
+| 23 | auk | Q8_0 audio-cpp | 7.0 | audio.cpp | 24% | **38.6** |
+| 24 | speecht5 | F16 cstr | 0.6 | crispasr | 24% | **37.8** |
+| 25 | voxcpm2-tts | Q8_0 cstr | 2.6 | crispasr | 24% | **36.7** |
+| 26 | zonos-tts | Q8_0 cstr | 1.6 | crispasr | 43% | **33.8** |
+| 27 | vibevoice-7b | Q8_0 audio-cpp | 9.8 | audio.cpp | 43% | **30.2** |
+| 28 | xtts v2 | Q4_0 onicubag | 0.3 | audio.cpp | 43% | **21.8** |
+| 29 | vibevoice-1.5b | Q8_0 cstr | 2.9 | crispasr | 67% | **16.4** |
+| 30 | audio8 tts preview 0.6b | Q8_0 js-byte | 1.3 | audio.cpp | 0% | **-** |
+| 31 | audio8 tts realistic air | Q8_0 cstr | 1.4 | crispasr | 0% | **-** |
+| 32 | bark | Q4_K cstr | 0.2 | crispasr | 0% | **-** |
+| 33 | chatterbox turbo | Q8_0 audio-cpp | 0.7 | audio.cpp | 0% | **-** |
+| 34 | confucius4-tts | F32 audio-cpp | 7.6 | audio.cpp | 0% | **-** |
+| 35 | csm | Q8_0 cstr | 1.9 | crispasr | 0% | **-** |
+| 36 | dia | Q8_0 cstr | 1.6 | crispasr | 0% | **-** |
+| 37 | dots.tts | Q8_0 audio-cpp | 2.8 | audio.cpp | 0% | **-** |
+| 38 | dramabox | Q8_0 audio-cpp | 17.6 | audio.cpp | 0% | **-** |
+| 39 | fastpitch | Q4_K cstr | 0.2 | crispasr | 0% | **-** |
+| 40 | fireredaudio | Q8_0 audio-cpp | 13.0 | audio.cpp | 0% | **-** |
+| 41 | fireredtts3 | Q8_0 audio-cpp | 3.9 | audio.cpp | 0% | **-** |
+| 42 | glm-tts | Q8_0 mirek190 | 4.8 | audio.cpp | 0% | **-** |
+| 43 | habibi-tts | F32 trklou | 1.3 | audio.cpp | 0% | **-** |
+| 44 | hyperflow-h3 | - | - | - | 0% | **-** |
+| 45 | indextts | Q4_K cstr | 0.3 | crispasr | 0% | **-** |
+| 46 | indextts2 | Q8_0 audio-cpp | 3.4 | audio.cpp | 0% | **-** |
+| 47 | inflect micro v2 | F32 audio-cpp | 0.1 | audio.cpp | 0% | **-** |
+| 48 | irodori-tts | - | - | audio.cpp | 0% | **-** |
+| 49 | kitten tts 2 | Q4_0 audio-cpp | 2.5 | audio.cpp | 0% | **-** |
+| 50 | kitten tts mini 0.8 | F32 audio-cpp | 0.3 | audio.cpp | 0% | **-** |
+| 51 | kugelaudio | Q8_0 audio-cpp | 9.1 | audio.cpp | 0% | **-** |
+| 52 | lfm3-omni 2b | Q8_0 LiquidAI | 1.7 | llama.cpp, unslothai/llama.cpp, vllm | 0% | **-** |
+| 53 | llama-outetts 1.0 | Q8_0 mirek190 | 2.8 | audio.cpp | 0% | **-** |
+| 54 | ltx-2.5 | Q2_K unsloth | 7.9 | stable-diffusion.cpp | 0% | **-** |
+| 55 | magi-2 | - | - | - | 0% | **-** |
+| 56 | ming-3.0 audio tiny | Q8_0 audio-cpp | 12.7 | audio.cpp | 0% | **-** |
+| 57 | minimax-h3 | Q8_0 unsloth | 19.9 | stable-diffusion.cpp | 0% | **-** |
+| 58 | miotts | Q8_0 cstr | 0.8 | crispasr | 0% | **-** |
+| 59 | miotts 1.7b | Q8_0 audio-cpp | 2.0 | audio.cpp | 0% | **-** |
+| 60 | moss-tts-local | Q8_0 cstr | 5.3 | crispasr | 0% | **-** |
+| 61 | moss-tts-nano | Q8_0 audio-cpp | 0.2 | audio.cpp | 0% | **-** |
+| 62 | moss-ttsd | Q8_0 christopherthompson81 | 12.2 | audio.cpp | 0% | **-** |
+| 63 | moss-voicegenerator | BF16 audio-cpp | 5.6 | audio.cpp | 0% | **-** |
+| 64 | neutts 2e | F32 audio-cpp | 2.8 | audio.cpp | 0% | **-** |
+| 65 | orpheus | Q8_0 cstr | 3.7 | crispasr | 0% | **-** |
+| 66 | outetts | Q8_0 cstr | 1.2 | crispasr | 0% | **-** |
+| 67 | parler-tts | Q8_0 cstr | 1.0 | crispasr | 0% | **-** |
+| 68 | personaplex | Q8_0 audio-cpp | 10.2 | audio.cpp | 0% | **-** |
+| 69 | pika-h3-flex | - | - | - | 0% | **-** |
+| 70 | piper tts | F32 audio-cpp | 0.1 | audio.cpp | 0% | **-** |
+| 71 | plapre 3 | F32 audio-cpp | 2.1 | audio.cpp | 0% | **-** |
+| 72 | qwen3-tts-0.6b-customvoice | Q8_0 cstr | 0.9 | crispasr | 0% | **-** |
+| 73 | qwen3-tts-1.7b-voicedesign | Q8_0 cstr | 1.9 | crispasr | 0% | **-** |
+| 74 | sanotts nano | F32 ampixa | 0.0 | audio.cpp | 0% | **-** |
+| 75 | sidon | F32 audio-cpp | 0.9 | audio.cpp | 0% | **-** |
+| 76 | soprano | Q8_0 WalkingCat | 0.1 | audio.cpp | 0% | **-** |
+| 77 | sopro v2 turbo | F32 samuel-vitorino | 0.6 | audio.cpp | 0% | **-** |
+| 78 | tada | Q4_K cstr | 2.4 | crispasr | 0% | **-** |
+| 79 | vevo2 | Q8_0 audio-cpp | 3.0 | audio.cpp | 0% | **-** |
+| 80 | vieneu-tts v3 turbo | Q8_0 pnnbao-ump | 0.2 | audio.cpp | 0% | **-** |
+| 81 | voxcpm 0.5b | Q8_0 audio-cpp | 0.8 | audio.cpp | 0% | **-** |
+| 82 | zipvoice | Q8_0 davidxifeng | 0.1 | audio.cpp | 0% | **-** |
 
 ### text to image
 
@@ -4612,25 +4618,28 @@ image generation
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
-| 1 | qwen-image-2.1 | Q8_0 unsloth | 7.1 | stable-diffusion.cpp | 95% | **77.0** |
-| 2 | ming-image-0.2 | Q2_K Xylolabs | 2.5 | stable-diffusion.cpp | 32% | **72.5** |
-| 3 | fibo-2.0-dev | Q8_0 molbal | 8.3 | stable-diffusion.cpp | 64% | **69.8** |
-| 4 | minimax-h3-image | Q8_0 unsloth | 20.5 | stable-diffusion.cpp | 32% | **69.1** |
-| 5 | ideogram-4 | Q4_0 leejet | 5.3 | stable-diffusion.cpp | 64% | **67.0** |
-| 6 | flux-3-image-klein | Q8_0 unsloth | 5.7 | stable-diffusion.cpp | 32% | **62.2** |
-| 7 | krea-2-turbo | Q8_0 vantagewithai | 12.8 | stable-diffusion.cpp | 31% | **56.7** |
-| 8 | flux-2-dev | Q8_0 unsloth | 32.6 | stable-diffusion.cpp | 100% | **54.6** |
-| 9 | z-image-turbo | Q8_0 unsloth | 6.7 | stable-diffusion.cpp | 100% | **41.4** |
-| 10 | ernie-image-turbo | Q8_0 unsloth | 8.1 | stable-diffusion.cpp | 32% | **41.2** |
-| 11 | flux-2-klein-9b | Q8_0 unsloth | 9.5 | stable-diffusion.cpp | 69% | **39.5** |
-| 12 | sd3.5-large | Q8_0 city96 | 8.2 | stable-diffusion.cpp | 32% | **37.8** |
-| 13 | flux-1-kontext-dev | Q8_0 unsloth | 12.2 | stable-diffusion.cpp | 36% | **29.2** |
-| 14 | flux-1-schnell | Q8_0 unsloth | 11.8 | stable-diffusion.cpp | 32% | **27.5** |
-| 15 | flux-2-klein-4b | Q8_0 unsloth | 4.0 | stable-diffusion.cpp | 69% | **26.0** |
-| 16 | flux-1-dev | Q8_0 unsloth | 12.2 | stable-diffusion.cpp | 69% | **23.9** |
-| 17 | krea-2-raw | Q8_0 vantagewithai | 12.8 | stable-diffusion.cpp | 0% | **-** |
-| 18 | ovis-image-7b | Q8_0 leejet | 7.3 | stable-diffusion.cpp | 0% | **-** |
-| 19 | qwen-image-edit-2511 | Q8_0 unsloth | 20.8 | - | 5% | **-** |
+| 1 | qwen-image-2.1 | Q8_0 unsloth | 7.1 | stable-diffusion.cpp | 95% | **78.4** |
+| 2 | ming-image-0.2 | Q2_K Xylolabs | 2.5 | stable-diffusion.cpp | 32% | **73.0** |
+| 3 | fibo-2.0-dev | Q8_0 molbal | 8.3 | stable-diffusion.cpp | 64% | **72.2** |
+| 4 | minimax-h3-image | Q8_0 unsloth | 20.5 | stable-diffusion.cpp | 32% | **70.1** |
+| 5 | ideogram-4 | Q4_0 leejet | 5.3 | stable-diffusion.cpp | 64% | **69.8** |
+| 6 | cosmos3-super-t2i | - | - | - | 64% | **65.0** |
+| 7 | flux-3-image-klein | Q8_0 unsloth | 5.7 | stable-diffusion.cpp | 32% | **64.2** |
+| 8 | krea-2-turbo | Q8_0 vantagewithai | 12.8 | stable-diffusion.cpp | 31% | **55.3** |
+| 9 | flux-2-dev | Q8_0 unsloth | 32.6 | stable-diffusion.cpp | 100% | **55.0** |
+| 10 | hunyuan-image-3.0-instruct | - | - | - | 32% | **50.0** |
+| 11 | hidream-o1-image | Q8_0 moonbox-dev | 8.6 | - | 64% | **47.6** |
+| 12 | ernie-image-turbo | Q8_0 unsloth | 8.1 | stable-diffusion.cpp | 32% | **38.3** |
+| 13 | sd3.5-large | Q8_0 city96 | 8.2 | stable-diffusion.cpp | 32% | **35.8** |
+| 14 | z-image-turbo | Q8_0 unsloth | 6.7 | stable-diffusion.cpp | 100% | **35.3** |
+| 15 | flux-2-klein-9b | Q8_0 unsloth | 9.5 | stable-diffusion.cpp | 69% | **33.9** |
+| 16 | flux-1-kontext-dev | Q8_0 unsloth | 12.2 | stable-diffusion.cpp | 36% | **28.8** |
+| 17 | flux-1-schnell | Q8_0 unsloth | 11.8 | stable-diffusion.cpp | 32% | **27.0** |
+| 18 | flux-2-klein-4b | Q8_0 unsloth | 4.0 | stable-diffusion.cpp | 69% | **23.3** |
+| 19 | flux-1-dev | Q8_0 unsloth | 12.2 | stable-diffusion.cpp | 69% | **23.1** |
+| 20 | krea-2-raw | Q8_0 vantagewithai | 12.8 | stable-diffusion.cpp | 0% | **-** |
+| 21 | ovis-image-7b | Q8_0 leejet | 7.3 | stable-diffusion.cpp | 0% | **-** |
+| 22 | qwen-image-edit-2511 | Q8_0 unsloth | 20.8 | - | 5% | **-** |
 
 ### text to video
 
@@ -4638,13 +4647,16 @@ video generation models run on stable-diffusion.cpp
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
-| 1 | minimax-h3 | Q8_0 unsloth | 19.9 | stable-diffusion.cpp | 95% | **74.4** |
-| 2 | ltx-2.5 | Q2_K unsloth | 7.9 | stable-diffusion.cpp | 48% | **33.9** |
-| 3 | wan2.2-t2v-a14b | Q2_K QuantStack | 9.9 | stable-diffusion.cpp | 48% | **33.9** |
-| 4 | hunyuan-video | Q3_K_S city96 | 5.7 | stable-diffusion.cpp | 5% | **-** |
-| 5 | liveavatar | NVFP4 audio-cpp | 17.0 | audio.cpp | 0% | **-** |
-| 6 | ltx-video | Q8_0 city96 | 2.0 | stable-diffusion.cpp | 0% | **-** |
-| 7 | wan-2.1-t2v-14b | Q8_0 city96 | 14.8 | stable-diffusion.cpp | 5% | **-** |
+| 1 | minimax-h3 | Q8_0 unsloth | 19.9 | stable-diffusion.cpp | 95% | **81.7** |
+| 2 | hyperflow-h3 | - | - | - | 48% | **62.9** |
+| 3 | magi-2 | - | - | - | 48% | **50.0** |
+| 4 | pika-h3-flex | - | - | - | 48% | **37.1** |
+| 5 | wan2.2-t2v-a14b | Q2_K QuantStack | 9.9 | stable-diffusion.cpp | 48% | **33.9** |
+| 6 | ltx-2.5 | Q2_K unsloth | 7.9 | stable-diffusion.cpp | 48% | **24.2** |
+| 7 | hunyuan-video | Q3_K_S city96 | 5.7 | stable-diffusion.cpp | 5% | **-** |
+| 8 | liveavatar | NVFP4 audio-cpp | 17.0 | audio.cpp | 0% | **-** |
+| 9 | ltx-video | Q8_0 city96 | 2.0 | stable-diffusion.cpp | 0% | **-** |
+| 10 | wan-2.1-t2v-14b | Q8_0 city96 | 14.8 | stable-diffusion.cpp | 5% | **-** |
 
 ### text to embeddings
 
@@ -4705,8 +4717,8 @@ pipeline
 
 | # | model | quant | size (gib) | runs on | evidence | quality |
 |--:|---|---|--:|---|--:|--:|
-| 1 | nemotron-3-diar | Q8_0 nvidia | 0.1 | crispasr | 100% | **81.0** |
-| 2 | pyannote-seg-3.0 | F32 cstr | 0.0 | crispasr | 100% | **10.0** |
+| 1 | nemotron-3-diar | Q8_0 nvidia | 0.1 | crispasr | 100% | **87.7** |
+| 2 | pyannote-seg-3.0 | F32 cstr | 0.0 | crispasr | 5% | **-** |
 | 3 | sortformer diarization | F32 nvidia | 0.5 | audio.cpp | 0% | **-** |
 | 4 | sortformer diarization v2.1 | - | - | audio.cpp | 0% | **-** |
 | 5 | titanet-large | F16 cstr | 0.0 | crispasr | 0% | **-** |
@@ -5782,7 +5794,9 @@ two hardware facts drive every recommendation below:
 | clef-2 |  |  |  |  |  |  |  |  |  |  | yes |  |  |  |  |  |  |  |  |
 | clef-flash |  |  |  |  |  |  |  |  |  |  | yes |  |  |  |  |  |  |  |  |
 | coder390 efficientthink 27b |  |  |  |  |  |  |  |  |  |  |  | yes |  |  |  |  |  |  |  |
-| cohere-transcribe-03-2026 |  |  |  |  |  |  |  |  |  | yes | yes |  |  |  |  |  |  |  |  |
+| cohere-transcribe-03-2026 |  |  |  |  |  |  |  |  |  | yes |  |  |  |  |  |  |  |  |  |
+| cohere-transcribe-2.0 |  |  |  |  |  |  |  |  |  | yes | yes |  |  |  |  |  |  |  |  |
+| cohere-transcribe-2.0-nano |  |  |  |  |  |  |  |  |  | yes | yes |  |  |  |  |  |  |  |  |
 | cohere-transcribe-arabic-07-2026 |  |  |  |  |  |  |  |  |  | yes |  |  |  |  |  |  |  |  |  |
 | cosyvoice3-tts |  |  |  |  |  |  |  |  |  | yes |  |  |  |  |  |  |  |  |  |
 | csm |  |  |  |  |  |  |  |  |  | yes | yes |  |  |  |  |  |  |  |  |

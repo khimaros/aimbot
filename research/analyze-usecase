@@ -199,6 +199,14 @@ SOURCES = {
     "open-asr": {"label": "open asr leaderboard", "file": "data/open-asr.json",
                  "url": "https://huggingface.co/spaces/hf-audio/open_asr_leaderboard",
                  "model_url": "https://huggingface.co/%s"},
+    "open-tts": {"label": "open tts leaderboard", "file": "data/open-tts.json",
+                 "url": "https://huggingface.co/spaces/hf-audio/open_tts_leaderboard",
+                 "model_url": "https://huggingface.co/%s"},
+    "voicearena-tts": {"label": "voice arena tts", "file": "data/voicearena-tts.json",
+                       "url": "https://voicearena.com/"},
+    "voicearena-diar": {"label": "voice arena diarization-bench",
+                        "file": "data/voicearena-diar.json",
+                        "url": "https://voicearena.com/diarization-bench"},
     "aa-t2i": {"label": "artificial analysis text-to-image",
                "file": "data/artificial-analysis-image.json",
                "url": "https://artificialanalysis.ai/image/leaderboard/text-to-image"},
@@ -567,25 +575,54 @@ def accuracy(wer):
     return None if wer is None else round((1 - wer) * 100, 2)
 
 
-def speech_facets(speech, arena, voicearena, ids, open_asr=None):
-    """Facets for a model one of the speech boards scores.
+OPEN_ASR_PUBLIC6 = (
+    "AMI-Cleaned", "Earnings22-Cleaned-AA-chunked", "Gigaspeech-Cleaned",
+    "SPGISpeech", "Voice Arena Monsoon", "Voxpopuli-AA-Cleaned",
+)
+
+
+def speech_facets(speech, arena, voicearena, ids, open_asr=None,
+                  open_tts=None, voicearena_tts=None, voicearena_diar=None):
+    """Facets for a model one of the speech or diarization boards scores.
 
     Nothing here is scored against a text model: no text model carries these
-    keys, so each one's percentile cohort is the speech roster that shares it.
+    keys, so each one's percentile cohort is the speech/diarization roster that
+    shares it.
     """
     out = {}
-    # the open ASR leaderboard, which already stores an accuracy: its collector
-    # inverts the word error rate on the way in, so unlike the boards below
-    # there is nothing to flip here. eight datasets behind one mean, against
-    # artificial analysis' single index
-    oasr = (open_asr or {}).get(ids.get("open-asr")) or {}
-    if oasr.get("accuracy") is not None:
+    # the open ASR leaderboard moved from 8 public datasets to a 9-dataset
+    # v1.21 suite (dropping LibriSpeech, adding URGENT24 + Private splits).
+    # mixing delisted old-suite averages with live v1.21 averages gave retired
+    # models an artificial +1.5-2% accuracy boost. emit `open-asr.accuracy`
+    # only for current-suite rows (falling back to all rows if no v1.21 rows
+    # exist, e.g. in legacy fixtures) and emit `open-asr.public` over the 6
+    # shared public datasets so `successors` maps retired models onto v1.21.
+    oasr_all = open_asr or {}
+    has_v121 = any((r or {}).get("suite") == "v1.21" for r in oasr_all.values())
+    oasr = oasr_all.get(ids.get("open-asr")) or {}
+    ds = oasr.get("datasets") or {}
+    pub6 = [ds[k]["accuracy"] for k in OPEN_ASR_PUBLIC6
+            if isinstance(ds.get(k), dict) and ds[k].get("accuracy") is not None]
+    if len(pub6) == len(OPEN_ASR_PUBLIC6):
+        out["open-asr.public"] = {
+            "value": round(sum(pub6) / len(pub6), 2),
+            "label": "transcription accuracy (6 public datasets)",
+            "unit": "share", "group": "open asr leaderboard",
+            "ref": ref("open-asr", ids.get("open-asr"),
+                       "mean accuracy over 6 shared public datasets", oasr)}
+    if oasr.get("accuracy") is not None and (not has_v121 or oasr.get("suite") == "v1.21"):
         out["open-asr.accuracy"] = {
             "value": oasr["accuracy"], "label": "transcription accuracy",
             "unit": "share", "group": "open asr leaderboard",
             "ref": ref("open-asr", ids.get("open-asr"),
                        "100 - %.2f mean WER over %d datasets"
-                       % (oasr.get("wer") or 0, len(oasr.get("datasets") or {})), oasr)}
+                       % (oasr.get("wer") or 0, len(ds)), oasr)}
+    if oasr.get("entity_match") is not None:
+        out["open-asr.entity"] = {
+            "value": oasr["entity_match"], "label": "named entity match",
+            "unit": "share", "group": "open asr leaderboard",
+            "ref": ref("open-asr", ids.get("open-asr"),
+                       "average named entity match on open asr", oasr)}
 
     stt = (speech.get("speech-to-text") or {}).get(ids.get("aa-stt")) or {}
     v = accuracy(stt.get("aaWerIndex"))
@@ -624,6 +661,65 @@ def speech_facets(speech, arena, voicearena, ids, open_asr=None):
             "ref": ref("tts-arena", ids.get("tts-arena"),
                        "%s votes, +-%s" % (ta.get("totalVotes"), ta.get("uncertainty")),
                        ta)}
+
+    ot = (open_tts or {}).get(ids.get("open-tts")) or {}
+    if ot.get("accuracy") is not None:
+        out["open-tts.accuracy"] = {
+            "value": round(ot["accuracy"], 2),
+            "label": "intelligibility (100 - ER)",
+            "unit": "share", "group": "open tts leaderboard",
+            "ref": ref("open-tts", ids.get("open-tts"),
+                       "100 - %.2f%% English average ER" % (ot.get("er") or 0), ot)}
+    if ot.get("utmos") is not None:
+        out["open-tts.utmos"] = {
+            "value": round(ot["utmos"], 2),
+            "label": "naturalness (UTMOS)",
+            "unit": "score", "group": "open tts leaderboard",
+            "ref": ref("open-tts", ids.get("open-tts"),
+                       "English UTMOS22 naturalness score (1-5)", ot)}
+    if ot.get("sim") is not None:
+        out["open-tts.sim"] = {
+            "value": round(ot["sim"], 2),
+            "label": "voice clone similarity (SIM)",
+            "unit": "share", "group": "open tts leaderboard",
+            "ref": ref("open-tts", ids.get("open-tts"),
+                       "WavLM speaker similarity on voice cloning", ot)}
+
+    vat_all = voicearena_tts or {}
+    vat = vat_all.get(ids.get("voicearena-tts")) or {}
+    if vat.get("elo") is not None:
+        out["voicearena-tts.elo"] = {
+            "value": vat["elo"], "label": "synthesis elo (US English)",
+            "unit": "elo", "group": "voice arena tts",
+            "samples": vat.get("samples"),
+            "board": [r["elo"] for r in vat_all.values() if r.get("elo") is not None],
+            "ref": ref("voicearena-tts", ids.get("voicearena-tts"),
+                       "US English Elo over %s votes (+-%s)"
+                       % (vat.get("samples"), vat.get("ci")), vat)}
+
+    vad_all = voicearena_diar or {}
+    vad = vad_all.get(ids.get("voicearena-diar")) or {}
+    if vad.get("accuracy") is not None:
+        open_accs = [r["accuracy"] for r in vad_all.values()
+                     if r.get("open_weights") and r.get("accuracy") is not None]
+        out["voicearena-diar.accuracy"] = {
+            "value": vad["accuracy"],
+            "label": "diarization accuracy (100 - DER)",
+            "unit": "share", "group": "voice arena diarization",
+            "board": open_accs,
+            "ref": ref("voicearena-diar", ids.get("voicearena-diar"),
+                       "100 - %.2f%% DER (0.25s collar, %s sessions)"
+                       % (vad.get("der_025") or 0, vad.get("sessions")), vad)}
+    if vad.get("speaker_count") is not None:
+        open_cnts = [r["speaker_count"] for r in vad_all.values()
+                     if r.get("open_weights") and r.get("speaker_count") is not None]
+        out["voicearena-diar.speaker_count"] = {
+            "value": vad["speaker_count"],
+            "label": "exact speaker count accuracy",
+            "unit": "share", "group": "voice arena diarization",
+            "board": open_cnts,
+            "ref": ref("voicearena-diar", ids.get("voicearena-diar"),
+                       "exact speaker count over %s sessions" % vad.get("sessions"), vad)}
 
     # one facet per language, the way gbench already gets one per language: the
     # whole reason to carry voice arena is that the slices disagree, and an
@@ -1221,7 +1317,10 @@ def build(bt, registry):
     sent, cards = load("sentiment"), load("model-cards")
     speech = load("artificial-analysis-speech")
     open_asr = (load("open-asr") or {}).get("models") or {}
+    open_tts = (load("open-tts") or {}).get("models") or {}
     arena, voicearena = load("tts-arena"), load("voicearena")
+    voicearena_tts = (load("voicearena-tts") or {}).get("models") or {}
+    voicearena_diar = (load("voicearena-diar") or {}).get("models") or {}
     pictures, showdown = load("artificial-analysis-image"), load("genai-showdown")
     jev = load("jevbench").get("systems") or {}
     jev_revision = (load("jevbench").get("meta") or {}).get("revision")
@@ -1265,7 +1364,8 @@ def build(bt, registry):
         facets.update(epoch_facets(epoch, ids.get("epoch")))
         facets.update(card_facets(cards.get(repo), repo, bt.CARD_BIAS))
         facets.update(community_facet(sent.get(short) or {}))
-        facets.update(speech_facets(speech, arena, voicearena, ids, open_asr))
+        facets.update(speech_facets(speech, arena, voicearena, ids, open_asr,
+                                    open_tts, voicearena_tts, voicearena_diar))
         facets.update(image_facets(pictures, lm_images, ids, lm_edits, showdown))
         facets.update(video_facets(videos, lm_videos, ids, lm_open))
         facets.update(jev_facets(jev, ids, jev_revision))

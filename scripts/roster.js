@@ -743,6 +743,7 @@ function can(m) {
   // what jevbench measures, and the two have to agree or the derive scores a
   // model the page then leaves out of the factor's denominator
   if (m.kind === 'decision') out.add('decides');
+  if (m.kind === 'diarize') out.add('diarizes');
   return out;
 }
 
@@ -1410,7 +1411,7 @@ const MODALITY_ABOUT = {
   text: ['text'], t2t: ['text'], v2t: ['text'],
   any2t: ['text', 'transcribes'],
   a2t: ['transcribes'], t2a: ['synthesizes'], t2i: ['draws'],
-  t2v: ['animates'], t2e: [], decision: ['decides'], diar: [], post: [], mt: [],
+  t2v: ['animates'], t2e: [], decision: ['decides'], diar: ['diarizes'], post: [], mt: [],
 };
 
 // chip ids that were renamed, old -> new, so a share link or a script written

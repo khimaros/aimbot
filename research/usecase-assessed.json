@@ -461,13 +461,13 @@
     "long recordings without chunking",
     "speech synthesis"
    ],
-   "notes": "the open asr leaderboard gives it {open-asr.accuracy}. the checkpoint is cc-by-nc-4.0, and audio.cpp's catalog lists it as community-supported with a gguf conversion that is local-only, so there is no public gguf to fetch. the card's examples truncate audio at 30 seconds, and its hotword boosting can over-bias decoding when the boost is set high.",
+   "notes": "the open asr leaderboard's public-clean slice gives it {open-asr.public}. the checkpoint is cc-by-nc-4.0, and audio.cpp's catalog lists it as community-supported with a gguf conversion that is local-only, so there is no public gguf to fetch. the card's examples truncate audio at 30 seconds, and its hotword boosting can over-bias decoding when the boost is set high.",
    "confidence": "low",
    "evidence": [
     "kind speech, audio -> text",
     "card: compact multilingual asr with a 0.1b language-model component",
     "audio.cpp family audio8_asr, tasks asr",
-    "{open-asr.accuracy}"
+    "{open-asr.public}"
    ],
    "assessed_on": "2026-10-21"
   },
@@ -644,13 +644,13 @@
     "transcripts that need punctuation or casing",
     "live streaming, which abr sells separately"
    ],
-   "notes": "the open asr leaderboard gives it {open-asr.accuracy}, low in that cohort for a model this small. output is lowercase english with no punctuation. this is the non-causal batch model; the streaming variant with punctuation is commercial. the licence is abr's own open licence, linked from the card, so read it before shipping.",
+   "notes": "the open asr leaderboard's public-clean slice gives it {open-asr.public}, low in that cohort for a model this small. output is lowercase english with no punctuation. this is the non-causal batch model; the streaming variant with punctuation is commercial. the licence is abr's own open licence, linked from the card, so read it before shipping.",
    "confidence": "low",
    "evidence": [
     "kind speech, audio -> text",
     "card: 38m-parameter ssm with attention, trained on about 50k hours",
     "audio.cpp family niagara_asr, tasks asr",
-    "{open-asr.accuracy}"
+    "{open-asr.public}"
    ],
    "assessed_on": "2026-10-21"
   },
@@ -954,7 +954,7 @@
    "assessed_on": "2026-10-21"
   },
   "CohereLabs/cohere-transcribe-03-2026": {
-   "one_liner": "cohere's 2b conformer-encoder transcriber for 14 languages, at {open-asr.accuracy} on the open asr board.",
+   "one_liner": "cohere's 2b conformer-encoder transcriber for 14 languages, at {open-asr.public} on the open asr public-clean slice.",
    "use_for": [
     "speech to text",
     "multilingual batch transcription",
@@ -965,13 +965,13 @@
     "speech synthesis",
     "realtime streaming"
    ],
-   "notes": "{open-asr.accuracy} on the open asr leaderboard and {aa-stt.accuracy} on artificial analysis; voice arena has it at {voicearena.us-english} on us english and {voicearena.arabic} on arabic, so accuracy varies a lot by language. the gguf card warns that the tokenizer holds language tokens for 183 languages while the model supports 14, and a code outside the list decodes fluently in the wrong language with no error, so pin the language. audio.cpp runs it offline only. apache 2.0.",
+   "notes": "{open-asr.public} on the open asr public-clean slice and {aa-stt.accuracy} on artificial analysis; voice arena has it at {voicearena.us-english} on us english and {voicearena.arabic} on arabic, so accuracy varies a lot by language. the gguf card warns that the tokenizer holds language tokens for 183 languages while the model supports 14, and a code outside the list decodes fluently in the wrong language with no error, so pin the language. audio.cpp runs it offline only. apache 2.0.",
    "confidence": "medium",
    "evidence": [
     "kind speech, audio -> text",
     "card: 14 supported languages; out-of-list codes fail silently",
     "audio.cpp family cohere_asr, tasks asr",
-    "{open-asr.accuracy}",
+    "{open-asr.public}",
     "{aa-stt.accuracy}",
     "{voicearena.us-english}",
     "{voicearena.arabic}"
@@ -1140,7 +1140,7 @@
    "assessed_on": "2026-10-21"
   },
   "ibm-granite/granite-speech-5.0-470m-turboctc": {
-   "one_liner": "ibm's 470m english-only conformer ctc transcriber, built for speed, at {open-asr.accuracy} on the open asr board.",
+   "one_liner": "ibm's 470m english-only conformer ctc transcriber, built for speed, at {open-asr.public} on the open asr public-clean slice.",
    "use_for": [
     "english speech to text",
     "high-throughput transcription"
@@ -1149,13 +1149,13 @@
     "non-english speech",
     "speech translation"
    ],
-   "notes": "{open-asr.accuracy} on the open asr leaderboard. the card pitches it at low-latency, high-throughput english transcription; decoding is greedy ctc, so there is no prompt to bias it with. it was trained on about 60,000 hours of public english audio. audio.cpp supports it offline and streaming. apache 2.0.",
+   "notes": "{open-asr.public} on the open asr public-clean slice. the card pitches it at low-latency, high-throughput english transcription; decoding is greedy ctc, so there is no prompt to bias it with. it was trained on about 60,000 hours of public english audio. audio.cpp supports it offline and streaming. apache 2.0.",
    "confidence": "low",
    "evidence": [
     "kind speech, audio -> text",
     "card: english only, ctc with greedy decoding",
     "audio.cpp family granite5asr, tasks asr",
-    "{open-asr.accuracy}"
+    "{open-asr.public}"
    ],
    "assessed_on": "2026-10-21"
   },
@@ -1956,7 +1956,7 @@
    "evidence": [
     "kind speech, audio -> text",
     "crispasr backend ark-asr",
-    "{open-asr.accuracy}"
+    "{open-asr.public}"
    ],
    "assessed_on": "2026-09-16"
   },
@@ -2048,7 +2048,7 @@
    "evidence": [
     "kind speech, audio -> text",
     "crispasr backend funasr",
-    "{open-asr.accuracy}"
+    "{open-asr.public}"
    ],
    "assessed_on": "2026-09-16"
   },
@@ -3129,7 +3129,7 @@
    "avoid_for": ["other languages"],
    "notes": "the open asr board lists it, which is outside evidence for the card's accuracy claim.",
    "confidence": "medium",
-   "evidence": ["{open-asr.accuracy}", "card: derived from parakeet-tdt-0.6b-v3"],
+   "evidence": ["{open-asr.public}", "card: derived from parakeet-tdt-0.6b-v3"],
    "assessed_on": "2026-10-31"
   },
   "gradium/phonon-31m-en": {
@@ -3226,12 +3226,12 @@
     "multi-speaker audio needing labels -- use MOSS-Transcribe-Diarize",
     "synthesis"
    ],
-   "notes": "the open asr board puts it at {open-asr.accuracy}, and the one discussion about that figure questions it: a user reports \"a suspicious transcript-matching pattern in the MOSS-Transcribe-preview-2B evaluation results\" {q:780f09b0} and asks about its \"generalization ability\" {q:e579df35}. read the score as unreproduced.",
+   "notes": "the open asr board's public-clean slice puts it at {open-asr.public} (it is not on the current v1.21 suite), and the one discussion about that figure questions it: a user reports \"a suspicious transcript-matching pattern in the MOSS-Transcribe-preview-2B evaluation results\" {q:780f09b0} and asks about its \"generalization ability\" {q:e579df35}. read the score as unreproduced.",
    "confidence": "low",
    "evidence": [
     "kind speech, audio -> text",
     "crispasr backend moss-transcribe",
-    "{open-asr.accuracy}"
+    "{open-asr.public}"
    ],
    "assessed_on": "2026-09-16"
   },
@@ -3347,8 +3347,7 @@
     "kind speech, audio -> text",
     "crispasr backend qwen3, against the 1.7b's qwen3-1.7b",
     "no gguf anywhere",
-    "{open-asr.accuracy}",
-    "{voicearena.us-english}"
+    "{open-asr.accuracy}"
    ],
    "assessed_on": "2026-09-16"
   },
@@ -4218,7 +4217,7 @@
    "assessed_on": "2026-09-16"
   },
   "bosonai/higgs-audio-v3-stt": {
-   "one_liner": "the transcription half of boson's higgs-audio v3, near the top of the open asr board and with no conversion to run.",
+   "one_liner": "the transcription half of boson's higgs-audio v3, near the top of the open asr public-clean slice.",
    "use_for": [
     "tracking the higgs-audio stack",
     "tracking one of the most accurate open transcribers"
@@ -4231,7 +4230,7 @@
     "kind speech, audio -> text",
     "crispasr backend higgs-stt",
     "no gguf anywhere",
-    "{open-asr.accuracy}"
+    "{open-asr.public}"
    ],
    "assessed_on": "2026-09-16"
   },
@@ -4419,24 +4418,20 @@
    "assessed_on": "2026-09-08"
   },
   "facebook/omniASR-LLM-300M": {
-   "one_liner": "the LLM-decoder variant of the same omnilingual line, against the CTC head beside it.",
+   "one_liner": "the 300m LLM-decoder variant of meta's omnilingual asr line, against the CTC head beside it.",
    "use_for": [
-    "low-resource transcription where a decoder beats a CTC head",
-    "arabic and romanian transcription"
+    "low-resource multilingual transcription where a decoder beats a CTC head"
    ],
    "avoid_for": [
-    "english and vietnamese transcription",
     "latency-bound work, where the CTC variant is cheaper",
     "synthesis"
    ],
-   "notes": "voice arena scores it per language, and the spread is the finding: {voicearena.arabic} and {voicearena.romanian} against {voicearena.us-english} and {voicearena.vietnamese}, with portuguese between at {voicearena.portuguese}. a pick for the languages it leads on, not a general transcriber.",
+   "notes": "voice arena's omniasr row benchmarks the 7b checkpoint rather than this 300m model, so no external accuracy board scores this size here yet.",
    "confidence": "low",
    "evidence": [
     "kind speech, audio -> text",
     "crispasr backend omniasr-llm",
-    "an `unlimited` long-context conversion sits under the same backend",
-    "{voicearena.arabic}",
-    "{voicearena.us-english}"
+    "an `unlimited` long-context conversion sits under the same backend"
    ],
    "assessed_on": "2026-09-16"
   },
@@ -4886,7 +4881,7 @@
    "assessed_on": "2026-10-21"
   },
   "ibm-granite/granite-speech-3.3-2b": {
-   "one_liner": "the oldest of the granite transcribers crispasr carries, and on the open asr board still ahead of the 4.1 line that followed it.",
+   "one_liner": "the oldest of the granite transcribers crispasr carries, superseded by granite speech 4.1 and 5.0.",
    "use_for": [
     "tracking the granite speech lineage"
    ],
@@ -4898,7 +4893,7 @@
     "kind speech, audio -> text",
     "crispasr backend granite",
     "no gguf anywhere",
-    "{open-asr.accuracy}"
+    "{open-asr.public}"
    ],
    "assessed_on": "2026-10-21"
   },
@@ -7203,6 +7198,174 @@
     "no third-party leaderboard carries gigachat4 yet; llama.cpp PR 32767 open"
    ],
    "assessed_on": "2026-12-04"
+  },
+  "CohereLabs/cohere-transcribe-2.0": {
+   "one_liner": "cohere's 2b apache 2.0 transcriber across 14 languages with 10 ms word timestamps, leading open-weight ASR on both artificial analysis and open asr v1.21.",
+   "use_for": [
+    "highest-accuracy local transcription across 14 supported languages",
+    "diarized transcription pipelines paired with nemotron-3-diar in crispasr",
+    "commercial deployment under apache 2.0"
+   ],
+   "avoid_for": [
+    "languages outside its 14 supported languages",
+    "speech synthesis"
+   ],
+   "notes": "leads open-weight transcribers on both boards: {aa-stt.accuracy} on artificial analysis and {open-asr.accuracy} on open asr v1.21 ({open-asr.public} on the 6 public datasets, {open-asr.entity} named-entity match). emits native 10 ms word timestamps and runs natively in both crispasr (cohere_v2 backend) and audio.cpp (cohere_asr2 family).",
+   "confidence": "high",
+   "evidence": [
+    "kind speech, audio -> text",
+    "crispasr backend cohere_v2; audio.cpp family cohere_asr2",
+    "{aa-stt.accuracy}",
+    "{open-asr.accuracy}",
+    "{open-asr.entity}"
+   ],
+   "assessed_on": "2026-12-31"
+  },
+  "CohereLabs/cohere-transcribe-2.0-nano": {
+   "one_liner": "cohere's 450m apache 2.0 fast transcriber for 14 languages with word timestamps, beating much larger models at 0.5 gib q8_0.",
+   "use_for": [
+    "high-throughput or low-memory local transcription",
+    "cpu-friendly diarized transcription in crispasr or audio.cpp",
+    "commercial deployment under apache 2.0"
+   ],
+   "avoid_for": [
+    "languages outside its 14 supported languages",
+    "speech synthesis"
+   ],
+   "notes": "delivers {aa-stt.accuracy} on artificial analysis and {open-asr.accuracy} on open asr v1.21 ({open-asr.public} on the 6 public datasets) at a fraction of the 2b model's footprint and compute. runs natively in both crispasr (cohere_v2 backend) and audio.cpp (cohere_asr2 family).",
+   "confidence": "high",
+   "evidence": [
+    "kind speech, audio -> text",
+    "crispasr backend cohere_v2; audio.cpp family cohere_asr2",
+    "{aa-stt.accuracy}",
+    "{open-asr.accuracy}",
+    "{open-asr.entity}"
+   ],
+   "assessed_on": "2026-12-31"
+  },
+  "bosonai/higgs-tts-3-4b": {
+   "one_liner": "boson ai's 4b multilingual conversational TTS with zero-shot cloning and inline style control, supported natively by audio.cpp.",
+   "use_for": [
+    "expressive multilingual speech synthesis and zero-shot voice cloning in audio.cpp",
+    "non-commercial research and prototyping"
+   ],
+   "avoid_for": [
+    "commercial deployment (research and non-commercial license)",
+    "ultra-small footprints where kokoro-v1 or phonon-31m fit"
+   ],
+   "notes": "scores {aa-tts.elo} on artificial analysis TTS alongside {open-tts.utmos} UTMOS and {open-tts.accuracy} accuracy on the open TTS leaderboard. ships native q8_0 and bf16 packages in audio.cpp's higgs_audio_tts family.",
+   "confidence": "medium",
+   "evidence": [
+    "kind speech, text -> audio",
+    "audio.cpp family higgs_audio_tts",
+    "{aa-tts.elo}",
+    "{open-tts.utmos}",
+    "{open-tts.accuracy}"
+   ],
+   "assessed_on": "2026-12-31"
+  },
+  "nvidia/Cosmos3-Super-Text2Image": {
+   "one_liner": "nvidia's openmdw-1.1 text-to-image model from the cosmos 3 family, scoring strongly on both artificial analysis and lmarena.",
+   "use_for": [
+    "permissive open-weight text-to-image generation via diffusers, sglang-diffusion, or vllm-omni"
+   ],
+   "avoid_for": [
+    "local gguf serving until a stable-diffusion.cpp port exists"
+   ],
+   "notes": "earns {aa-t2i.elo} on artificial analysis image and {lmarena-t2i.rating} on lmarena text-to-image under the permissive openmdw-1.1 license. no local gguf runtime port is tracked yet.",
+   "confidence": "medium",
+   "evidence": [
+    "kind image, text -> image",
+    "{aa-t2i.elo}",
+    "{lmarena-t2i.rating}"
+   ],
+   "assessed_on": "2026-12-31"
+  },
+  "tencent/HunyuanImage-3.0-Instruct": {
+   "one_liner": "tencent's native multimodal image generation and editing checkpoint on artificial analysis image.",
+   "use_for": [
+    "tracking tencent's open-weight multimodal image generation line"
+   ],
+   "avoid_for": [
+    "local gguf serving (no stable-diffusion.cpp port tracked)"
+   ],
+   "notes": "scores {aa-t2i.elo} on artificial analysis image (delisted from the live chart on 2026-12-15). no local gguf runtime conversion is tracked yet.",
+   "confidence": "low",
+   "evidence": [
+    "kind image, text -> image",
+    "{aa-t2i.elo}"
+   ],
+   "assessed_on": "2026-12-31"
+  },
+  "HiDream-ai/HiDream-O1-Image": {
+   "one_liner": "hidream's MIT-licensed unified pixel-level transformer for text-to-image and editing without external VAE or text encoder.",
+   "use_for": [
+    "permissive MIT text-to-image and image editing via transformers",
+    "tracking unified single-transformer image models"
+   ],
+   "avoid_for": [
+    "stable-diffusion.cpp (detector does not recognize its gguf architecture yet)"
+   ],
+   "notes": "scores {aa-t2i.elo} on artificial analysis image and {lmarena-t2i.rating} on lmarena text-to-image. moonbox publishes standalone gguf conversions, though stable-diffusion.cpp does not currently detect the architecture.",
+   "confidence": "medium",
+   "evidence": [
+    "kind image, text -> image",
+    "{aa-t2i.elo}",
+    "{lmarena-t2i.rating}"
+   ],
+   "assessed_on": "2026-12-31"
+  },
+  "videorebirth/hyperflow": {
+   "one_liner": "video rebirth's distilled minimax-h3 audio-video model, currently the top open-weight video generator on artificial analysis.",
+   "use_for": [
+    "highest-ranked open-weight audio-video generation on artificial analysis",
+    "tracking distilled minimax-h3 video derivatives"
+   ],
+   "avoid_for": [
+    "permissive commercial use without checking the minimax-h3 community license",
+    "local gguf serving until a stable-diffusion.cpp port is verified"
+   ],
+   "notes": "leads open-weight video models on artificial analysis at {aa-t2v.elo}, built as a distilled adapter over minimax-h3 under the minimax-h3 community license.",
+   "confidence": "low",
+   "evidence": [
+    "kind video, text + image -> video + audio",
+    "{aa-t2v.elo}"
+   ],
+   "assessed_on": "2026-12-31"
+  },
+  "sand-ai/MAGI-2": {
+   "one_liner": "sand.ai's 482b MoE (27b active) joint audio-video generator, ranking second among open-weight video models on artificial analysis.",
+   "use_for": [
+    "cluster-scale open-weight audio-video generation",
+    "tracking sparse MoE video-audio foundation models"
+   ],
+   "avoid_for": [
+    "single-workstation local serving (482b total parameters, no gguf port)"
+   ],
+   "notes": "scores {aa-t2v.elo} on artificial analysis video, generating synchronized video and audio in one pass under the magi model community license.",
+   "confidence": "low",
+   "evidence": [
+    "kind video, text -> video + audio",
+    "{aa-t2v.elo}"
+   ],
+   "assessed_on": "2026-12-31"
+  },
+  "Pika-Labs/Pika-H3-Flex": {
+   "one_liner": "pika's open-weight audio-video generator adapted from minimax-h3 under the minimax-h3 community license.",
+   "use_for": [
+    "open-weight image-to-video and audio-video generation on diffusers pipelines"
+   ],
+   "avoid_for": [
+    "permissive commercial use without checking the minimax-h3 community license",
+    "local gguf serving (no stable-diffusion.cpp port tracked)"
+   ],
+   "notes": "scores {aa-t2v.elo} on artificial analysis video, built as an open-weight adapter over minimax-h3.",
+   "confidence": "low",
+   "evidence": [
+    "kind video, text + image -> video + audio",
+    "{aa-t2v.elo}"
+   ],
+   "assessed_on": "2026-12-31"
   }
  }
 }

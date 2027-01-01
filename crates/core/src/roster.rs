@@ -346,7 +346,7 @@ pub const MODALITIES: &[ModalityDef] = &[
         k: "diar",
         t: "diarization",
         help: "diarization weights loaded via --diarize alongside or instead of an ASR pipeline",
-        about: &[],
+        about: &["diarizes"],
     },
     ModalityDef {
         k: "post",
@@ -3905,6 +3905,9 @@ impl Roster {
         }
         if m.kind == "decision" {
             out.insert("decides");
+        }
+        if m.kind == "diarize" {
+            out.insert("diarizes");
         }
         out
     }

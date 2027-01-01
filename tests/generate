@@ -802,6 +802,41 @@ def hardware_aware_speculative_n_max_scales_with_bandwidth_and_flops():
         eq(n_explicit, 12, "explicit speculative.n_max overrides automatic sizing")
 
 
+@test
+def crispasr_diarize_model_emits_flag_and_tracks_hf_ref():
+    with tempfile.TemporaryDirectory() as out:
+        cfg = os.path.join(out, "models.yaml")
+        swap = os.path.join(out, "llama-swap.yaml")
+        with open(cfg, "w") as f:
+            f.write(
+                "hardware: {ram_gib: 128, reserve_gib: 12}\n"
+                "engines:\n"
+                "  crispasr:\n"
+                "    enabled: true\n"
+                "    asr:\n"
+                "      diarize_method: sortformer\n"
+                "      diarize_model: hf://nvidia/Nemotron-3-Diarization:Nemotron-3-Diarization.q8_0.gguf\n"
+                "selection:\n"
+                "  groups:\n"
+                "    default: {default: true, swap: true}\n"
+                "  models:\n"
+                "    qwen3-asr:\n"
+                "      model: Qwen/Qwen3-ASR-1.7B\n"
+                "      quant: Q8_0\n"
+            )
+        r = aimbot("generate", "--config", cfg, "--out", swap)
+        eq(r.returncode, 0, "generate exits 0: %s" % r.stderr)
+        doc = yaml.safe_load(open(swap))
+        macro = doc["macros"]["crispasr-server"]
+        eq("--diarize-method sortformer" in macro, True, "emits --diarize-method:\n%s" % macro)
+        eq("--diarize-model ${models_dir}/nvidia/Nemotron-3-Diarization/"
+           "Nemotron-3-Diarization.q8_0.gguf" in macro, True,
+           "rewrites hf:// diarize_model to models_dir link:\n%s" % macro)
+        refs = set(aimbot("refs", "--config", cfg).stdout.splitlines())
+        eq("nvidia/Nemotron-3-Diarization\tNemotron-3-Diarization.q8_0.gguf" in refs, True,
+           "refs tracks crispasr diarize_model weight: %s" % refs)
+
+
 def main():
     build = subprocess.run(["mise", "exec", "--", "cargo", "build", "--release", "--quiet"],
                            cwd=ROOT)
